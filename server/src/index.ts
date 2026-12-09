@@ -122,7 +122,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: '/', 'Set-Cookie': `orq=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}` });
       return res.end();
     }
-    const PUBLIC = ['/login.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/sw.js', '/favicon.ico'];
+    const PUBLIC = ['/login.html', '/manifest.webmanifest', '/icon.svg', '/logo.svg', '/jost-500.woff2', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/sw.js', '/favicon.ico'];
     if (PUBLIC.includes(p)) return serveFile(req, res, path.join(WEB_DIST, p), { 'Cache-Control': p === '/sw.js' ? 'no-cache' : 'public, max-age=3600' });
     if (p === '/logout') { res.writeHead(302, { Location: '/login.html', 'Set-Cookie': 'orq=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
     if (p === '/login') { res.writeHead(302, { Location: '/login.html' }); return res.end(); }

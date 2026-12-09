@@ -1,3 +1,5 @@
+/* Marca: Jost (SIL Open Font License), solo para el nombre de Orquesta. */
+@font-face { font-family: 'Jost'; src: url('/jost-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 /* Orquesta — sistema visual (PLAN.md §5.2), calcado de las maquetas aprobadas. */
 :root {
   --bg: #0E1015; --bg-side: #0B0D11; --bg-panel: #0C0E12; --bg-raise: #16181D; --bg-menu: #1A1C22;
@@ -712,3 +714,10 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .ico.ag-opencode { background: rgba(157,140,240,.16); color: var(--queue); } .ico.big.ag-opencode { background: var(--queue); color: #fff; }
 .acc-seg { width: 100%; } .acc-seg button { flex: 1; font-size: 12.5px; } .acc-seg button:disabled { opacity: .45; }
 .acp-models { max-height: min(50vh, 380px); overflow: auto; }
+
+.brand { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.brand-mark, .brand-mark svg { width: 84px; height: 84px; display: block; }
+[data-theme="light"] { --logo-white: #4A505C; }
+.wordmark { font-family: 'Jost', var(--font, system-ui), sans-serif; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; color: var(--text); line-height: 1; padding-left: .24em; }
+.brand .wordmark { font-size: 26px; }
+.brand.row { flex-direction: row; gap: 10px; } .brand.row .brand-mark, .brand.row .brand-mark svg { width: 30px; height: 30px; } .brand.row .wordmark { font-size: 19px; }

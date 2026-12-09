@@ -2,6 +2,6 @@
   "name": "orquesta-escritorio",
   "private": true,
   "version": "1.0.0",
-  "scripts": { "tauri": "tauri", "iconos": "tauri icon ../web/public/icon-512.png", "build": "tauri build" },
+  "scripts": { "tauri": "tauri", "iconos": "tauri icon app-icon.png", "build": "tauri build" },
   "devDependencies": { "@tauri-apps/cli": "^2" }
 }

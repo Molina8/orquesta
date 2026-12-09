@@ -11,7 +11,7 @@ import { Panel, usePanel } from './Panels';
 import { PendingCard, pendingHeadline } from './Pending';
 import { ProjectDialog, openProjectDialog } from './ProjectDialog';
 import { SessionMenu, Sidebar, Usage, sessionSubtitle, useGrouped } from './Sidebar';
-import { Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu } from './ui';
+import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu } from './ui';
 import { Historial } from './Historial';
 import { Partitura } from './Partitura';
 import { Servidor } from './Servidor';
@@ -199,8 +199,7 @@ function Welcome() {
   const needs = sessions.filter((s) => s.pending.length);
   return (
     <div className="splash"><div className="box">
-      <span className="ico big"><Icon n="claude" /></span>
-      <h2>Orquesta</h2>
+      <Brand />
       <div className="t2" style={{ fontSize: 13, textAlign: 'center' }}>{sessions.filter((s) => s.status === 'working').length} trabajando · {needs.length} te necesitan · {projects.length === 1 ? "1 proyecto" : `${projects.length} proyectos`}</div>
       {needs.map((s) => <button key={s.id} className="pick" style={{ marginTop: 8, borderColor: 'var(--att-border)' }} onClick={() => go(`s/${s.id}`)}><Status ind="needs" />{s.name}<span className="t2">{ago(s.pending[0]?.at)}</span></button>)}
       <div className="btns" style={{ marginTop: 16, flexWrap: 'nowrap', justifyContent: 'center' }}>
@@ -389,7 +388,7 @@ function MobileHome() {
   return (
     <div className="m-home">
       <div className="m-scroll">
-        <div className="m-head"><h1>Orquesta</h1>
+        <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
           <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={menu.open} aria-label="Ajustes"><Icon n="server" /></button></div></div>
         <div className="m-sub">{machine} · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
         <div style={{ margin: '4px 16px 6px' }}><Parte compact /></div>

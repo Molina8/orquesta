@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/marca/cabecera-oscura.png">
+  <img alt="Orquesta" src="docs/marca/cabecera-clara.png">
+</picture>
+
 # Orquesta
 
 Una interfaz para usar **Claude Code** desde el móvil (PWA) y el escritorio, con las sesiones corriendo en tu propia máquina. Organiza el trabajo en proyectos y sesiones, enseña un chat limpio (qué se hace y por qué, con los detalles plegados) y deja que una sesión «directora» lance y coordine otras.
@@ -114,5 +119,7 @@ cd web && npx vite --host 127.0.0.1    # web en caliente contra el servidor de 1
 Las pruebas de interfaz con Playwright están en `tools/`. El diseño y las decisiones están en `PLAN.md` y `docs/`.
 
 ## Licencia
+
+El logo está en `docs/marca/` (símbolo en SVG, generado con `web/brand/simbolo.mjs`). La tipografía del nombre es [Jost](https://github.com/indestructible-type/Jost), con licencia SIL Open Font License 1.1.
 
 [MIT](LICENSE).

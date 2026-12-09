@@ -1,3 +1,4 @@
+import logoSvg from '../../public/logo.svg?raw';
 // Piezas pequeñas: menús emergentes, diálogos, anillos de uso e indicadores de estado.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -114,4 +115,10 @@ export function SessionIcon({ s, size }: { s?: { role?: string | null; status?: 
   const dir = s?.role === 'directora';
   const ag = s?.agent && s.agent !== 'claude' ? s.agent : '';
   return <span className={['ico', size, dir ? 'dir' : '', ag ? 'ag-' + ag : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')}><Icon n={dir ? 'batuta' : ag ? AGENT_ICON[ag] : 'claude'} /></span>;
+}
+
+/** Logo de Orquesta: símbolo y nombre. */
+const LOGO = logoSvg.replace(/#F4F4F2/g, 'var(--logo-white, #F4F4F2)').replace('<svg ', '<svg aria-hidden="true" ');
+export function Brand({ row }: { row?: boolean }) {
+  return <div className={'brand' + (row ? ' row' : '')}><span className="brand-mark" dangerouslySetInnerHTML={{ __html: LOGO }} /><span className="wordmark">Orquesta</span></div>;
 }

@@ -35,8 +35,8 @@ jobs:
         with:
           workspaces: './desktop/src-tauri -> target'
       - run: npm install
-      - name: Iconos a partir del de la PWA
-        run: npx tauri icon ../web/public/icon-512.png
+      - name: Iconos a partir del logo
+        run: npx tauri icon app-icon.png
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
