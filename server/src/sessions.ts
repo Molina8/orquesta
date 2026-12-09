@@ -21,7 +21,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
 type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void };
-export type Statusline = { model?: string; context?: number; rate5h?: number; rate7d?: number; version?: string; cost?: number; at?: number };
+export type Statusline = { model?: string; context?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(100);
@@ -590,6 +590,9 @@ export function statusline(s: Session, d: any) {
   s.statusline = {
     model: d.model?.display_name, context: d.context_window?.used_percentage,
     rate5h: d.rate_limits?.five_hour?.used_percentage, rate7d: d.rate_limits?.seven_day?.used_percentage,
+    // Cuándo se reinicia cada ventana (Claude Code lo da en segundos Unix; aquí, en milisegundos).
+    reset5h: d.rate_limits?.five_hour?.resets_at ? d.rate_limits.five_hour.resets_at * 1000 : undefined,
+    reset7d: d.rate_limits?.seven_day?.resets_at ? d.rate_limits.seven_day.resets_at * 1000 : undefined,
     version: d.version, cost: d.cost?.total_cost_usd, at: Date.now(),
   };
   s.save({ statusline: JSON.stringify(s.statusline) });

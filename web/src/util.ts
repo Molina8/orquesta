@@ -238,3 +238,36 @@ export const effortLabel = (e?: string | null) => EFFORTS.find((x) => x.id === e
 export const familyOf = (m?: string | null) => (m || '').toLowerCase().match(/(opus|sonnet|haiku|[a-z]+)(?=[\s-]\d|$)/)?.[1] || null;
 export const COLOR_HEX: Record<string, string> = { coral: '#D97757', amber: '#F5B544', green: '#4ADE80', teal: '#2DD4BF', blue: '#7AA2F7', violet: '#9D8CF0', pink: '#F0508C', gray: '#8B9099' };
 export const colorBg = (c: string) => `color-mix(in srgb, ${COLOR_HEX[c] || COLOR_HEX.violet} 20%, transparent)`;
+
+// ---------- uso de la suscripción de Claude (ventana de 5 horas y semanal) ----------
+export type ClaudeUsage = { h5?: number; d7?: number; r5?: number; r7?: number };
+/** La lectura más reciente de cualquier sesión. Si la ventana ya se reinició, vale 0 hasta la próxima lectura. */
+export function claudeUsage(sessions: Session[]): ClaudeUsage | null {
+  const x = sessions.filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
+  if (!x) return null;
+  const now = Date.now(), age = now - x.at!;
+  const win = (v: number | undefined, reset: number | undefined, span: number) => {
+    if (v === undefined) return { v: undefined, r: undefined };
+    if (reset) return reset <= now ? { v: 0, r: undefined } : { v, r: reset };
+    return { v: age < span ? v : undefined, r: undefined }; // lecturas antiguas sin hora de reinicio
+  };
+  const a = win(x.rate5h, x.reset5h, 5 * 3600e3), b = win(x.rate7d, x.reset7d, 7 * 864e5);
+  return { h5: a.v, r5: a.r, d7: b.v, r7: b.r };
+}
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+/** «hoy a las 18:40», «mañana a las 09:00», «el jueves a las 10:00». Corto: «18:40», «mañ», «jue». */
+export function resetWhen(ts: number, short = false) {
+  const d = new Date(ts), now = new Date();
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
+  if (short) return days === 0 ? hhmm(ts) : days === 1 ? 'mañ.' : DIAS[d.getDay()].slice(0, 3);
+  return `${days === 0 ? 'hoy' : days === 1 ? 'mañana' : 'el ' + DIAS[d.getDay()]} a las ${hhmm(ts)}`;
+}
+/** «2 h 10 min», «35 min», «3 días». */
+export function untilText(ts: number) {
+  const m = Math.max(1, Math.round((ts - Date.now()) / 60e3));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  const dd = Math.round(h / 24);
+  return dd === 1 ? '1 día' : `${dd} días`;
+}

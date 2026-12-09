@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
-import { ago, bytes, dur, hhmm } from '../util';
+import { ago, bytes, claudeUsage, dur, hhmm, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
 import { AgentesSection } from './Agentes';
 
@@ -28,10 +28,7 @@ export function Servidor() {
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
 
   const pts = r ? (range === '30m' ? r.short : r.long) : [];
-  const usage = useMemo(() => {
-    const x = [...sessions].filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
-    return x ? { h5: Date.now() - x.at! < 5 * 3600e3 ? x.rate5h : undefined, d7: x.rate7d } : null;
-  }, [sessions]);
+  const usage = useMemo(() => claudeUsage(sessions), [sessions, r]);
   const setLimit = (k: keyof Limits, v: number) => api('/api/limits', { method: 'PATCH', body: { [k]: v } }).then(load).catch((e) => toast(e.message, 'err'));
   const claudeTotal = r ? r.sessions.reduce((a, s) => a + s.rss, 0) + r.others.reduce((a, s) => a + s.rss, 0) : 0;
   const maxRss = r ? Math.max(1, ...r.sessions.map((s) => s.rss), ...r.others.map((o) => o.rss)) : 1;
@@ -52,7 +49,10 @@ export function Servidor() {
           <Tile label="Memoria" value={sys ? `${sys.ram} %` : '–'} sub={sys ? `${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(0)} GB${sys.swapTotal ? ` · swap ${((sys.swapUsed || 0) / 2 ** 30).toFixed(1)} de ${(sys.swapTotal / 2 ** 30).toFixed(0)} GB` : ''}` : ''} p={sys?.ram} warn={r?.limits.frenoRam} />
           <Tile label="Agentes" value={bytes(claudeTotal)} sub={`${r?.sessions.length || 0} en Orquesta · ${r?.others.length || 0} fuera`} />
           <Tile label="Disco" value={r?.disk ? `${Math.round((1 - r.disk.free / r.disk.total) * 100)} %` : '–'} sub={r?.disk ? `${bytes(r.disk.free)} libres` : ''} p={r?.disk ? (1 - r.disk.free / r.disk.total) * 100 : undefined} />
-          <Tile label="Uso de Claude" value={usage?.h5 !== undefined ? `${Math.round(usage.h5)} %` : '–'} sub={usage?.d7 !== undefined ? `en 5 horas · ${Math.round(usage.d7)} % esta semana` : 'en 5 horas'} p={usage?.h5} />
+          <Tile label="Claude · 5 horas" value={usage?.h5 !== undefined ? `${Math.round(usage.h5)} %` : '–'} p={usage?.h5}
+            sub={usage?.r5 ? `se reinicia ${resetWhen(usage.r5)} · en ${untilText(usage.r5)}` : 'de la ventana de 5 horas'} />
+          <Tile label="Claude · semana" value={usage?.d7 !== undefined ? `${Math.round(usage.d7)} %` : '–'} p={usage?.d7}
+            sub={usage?.r7 ? `se reinicia ${resetWhen(usage.r7)} · en ${untilText(usage.r7)}` : 'de la semana'} />
         </div>
 
         <div className="page-h" style={{ marginTop: 26, marginBottom: 8 }}><h2 className="sub-h">Historial</h2>

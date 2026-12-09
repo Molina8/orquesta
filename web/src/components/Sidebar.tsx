@@ -1,8 +1,8 @@
 // Barra lateral: proyectos con sus sesiones (o agrupadas por estado) y la píldora de uso.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, colorBg, indicator, modelName, type Indicator } from '../util';
+import { STATUS_TEXT, ago, claudeUsage, colorBg, indicator, modelName, resetWhen, untilText, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, Status, ask, useMenu } from './ui';
 import { openProjectDialog } from './ProjectDialog';
@@ -232,21 +232,21 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
 export function Usage({ onClick }: { onClick?: () => void }) {
   const sys = useStore((s) => s.system);
   const sessions = useStore((s) => s.sessions);
-  // La lectura de uso más reciente de cualquier sesión; si tiene más de 5 horas ya no vale para la ventana de 5 h.
-  const sl = useMemo(() => {
-    const x = [...sessions].filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
-    if (!x) return undefined;
-    const age = Date.now() - x.at!;
-    return { rate5h: age < 5 * 3600e3 ? x.rate5h : undefined, rate7d: age < 7 * 864e5 ? x.rate7d : undefined };
-  }, [sessions]);
+  // Uso de la suscripción de Claude: la lectura más reciente y cuándo se reinicia cada ventana.
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
+  const u = useMemo(() => claudeUsage(sessions), [sessions, tick]);
   const [hover, setHover] = useState(false);
-  const c = (p: number | undefined, label: string, work?: boolean) => (
-    <span><span><Ring p={p || 0} c={(p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : work ? 'var(--work)' : undefined} /><b>{p === undefined ? '–' : `${Math.round(p)}%`}</b></span><small>{label}</small></span>
+  const c = (p: number | undefined, label: string, work?: boolean, tip?: string) => (
+    <span title={tip}><span><Ring p={p || 0} c={(p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : work ? 'var(--work)' : undefined} /><b>{p === undefined ? '–' : `${Math.round(p)}%`}</b></span><small>{label}</small></span>
   );
+  const win = (p: number | undefined, reset: number | undefined, name: string, short: string) =>
+    c(p, reset ? `${short} · ${resetWhen(reset, true)}` : name, false,
+      p === undefined ? `Uso de ${name}: aún no hay lectura` : `Uso de ${name}: ${Math.round(p)} %` + (reset ? `. Se reinicia ${resetWhen(reset)} (dentro de ${untilText(reset)}).` : ''));
   return (
     <button className="usage" onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       title={sys ? `Carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos · RAM ${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(1)} GB` : ''} data-hover={hover}>
-      {c(sl?.rate5h, '5 horas')}{c(sl?.rate7d, 'semana')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
+      {win(u?.h5, u?.r5, 'la ventana de 5 horas', '5 h')}{win(u?.d7, u?.r7, 'la semana', 'sem')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
     </button>
   );
 }
