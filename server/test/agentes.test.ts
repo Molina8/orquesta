@@ -41,3 +41,12 @@ test('Claude Code con OpenRouter: base, token y todos los modelos al elegido', (
   for (const k of ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL']) assert.equal(env[k], 'anthropic/claude-sonnet-4.6');
   assert.throws(() => claudeProviderEnv('xai', null), /no se puede usar con Claude Code/);
 });
+
+test('estadoSesion de Codex usa su orden oficial «codex login status»', async () => {
+  const { estadoCodex } = await import('../src/agentes.ts');
+  const dir = fs.mkdtempSync(path.join(process.env.ORQ_DATA!, 'bin-'));
+  const falso = (code: number) => { const f = path.join(dir, `codex-${code}`); fs.writeFileSync(f, `#!/bin/sh\n[ "$1 $2" = "login status" ] && exit ${code}\nexit 9\n`, { mode: 0o755 }); return f; };
+  assert.equal(await estadoCodex(falso(0)), true);
+  assert.equal(await estadoCodex(falso(1)), false);
+  assert.equal(await estadoCodex('/no/existe/codex'), null);
+});

@@ -341,3 +341,25 @@ export function toolView(t: any, prev?: Item): { name: string; input: any; outpu
     default: return { name: title || t.kind || 'Paso', input: { ...raw, title }, output: text };
   }
 }
+
+/**
+ * ¿Tiene el agente la sesión iniciada? Se lo pregunta por ACP, su interfaz oficial: abre una sesión y la cierra.
+ * Nunca mira sus archivos de credenciales. 'login' = pide autenticarse; 'error' = no arranca o no responde.
+ */
+export async function probarSesion(cmd: string, args: string[], cwd: string, env: Record<string, string>, ms = 20e3): Promise<'ok' | 'login' | 'error'> {
+  let resultado: 'ok' | 'login' | 'error' = 'error';
+  const a = new AcpAgent({
+    cmd, args, cwd, env, itemsFile: '/dev/null',
+    onItems: () => {}, onBusy: () => {}, onPermission: () => () => {}, onInfo: () => {}, onExit: () => {},
+  });
+  (a as any).save = () => {}; // la sonda no guarda chat
+  try {
+    await Promise.race([a.start(), new Promise((_, ko) => setTimeout(() => ko(new Error('sin respuesta')), ms).unref())]);
+    resultado = 'ok';
+  } catch (e: any) {
+    resultado = /auth/i.test(e.message || '') ? 'login' : 'error';
+  } finally {
+    a.stop();
+  }
+  return resultado;
+}

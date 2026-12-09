@@ -6,7 +6,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import * as pty from 'node-pty';
 import {
-  ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, MAQUETAS, PORT, WEB_DIST, checkPassword, inside, isAuthed,
+  ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, PORT, WEB_DIST, checkPassword, inside, isAuthed,
 } from './config.ts';
 import * as S from './sessions.ts';
 import { createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
@@ -26,7 +26,7 @@ import { branchInfo, removeBranch } from './ramas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
-import { AGENTS, PROVIDERS, agentsView, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
+import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -137,12 +137,6 @@ const server = http.createServer(async (req, res) => {
       return await api(req, res, url, method);
     }
 
-    // Maquetas (Fase 0B).
-    if (p.startsWith('/maquetas')) {
-      const f = path.resolve(MAQUETAS, '.' + (p.slice('/maquetas'.length) || '/index.html'));
-      if (f !== MAQUETAS && !inside(f, MAQUETAS)) return json(res, 403, {});
-      return serveFile(req, res, fs.existsSync(f) && fs.statSync(f).isDirectory() ? path.join(f, 'index.html') : f);
-    }
     // Aplicación web (SPA).
     const f = path.resolve(WEB_DIST, '.' + p);
     if (inside(f, WEB_DIST) && fs.existsSync(f) && fs.statSync(f).isFile()) {
@@ -275,7 +269,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
   if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
   if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
-  if (p === '/api/agentes' && method === 'GET') return json(res, 200, agentsView());
+  if (p === '/api/agentes' && method === 'GET') {
+    // ?check=1 pregunta a los agentes si tienen la sesión iniciada (con caché); ?check=force, sin caché.
+    const check = new URL(req.url!, 'http://x').searchParams.get('check');
+    if (check) await Promise.all((Object.keys(AGENTS) as AgentId[]).map((a) => comprobarSesion(a, check === 'force')));
+    return json(res, 200, agentsView());
+  }
   if ((m = p.match(/^\/api\/proveedores\/(\w+)(\/probar)?$/))) {
     const id = m[1] as ProviderId;
     if (!PROVIDERS[id]) return json(res, 404, { error: 'Proveedor desconocido' });
@@ -414,6 +413,7 @@ ptyWss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const cmd = AGENTS[login] ? loginCommand(login) : null;
     if (!cmd) { ws.send('\r\n  Ese agente no tiene inicio de sesión por terminal.\r\n'); return ws.close(); }
     term = pty.spawn(cmd[0], cmd.slice(1), { name: 'xterm-256color', cols, rows, cwd: HOME, env: { ...env, NO_BROWSER: '1' } });
+    term.onExit(() => { comprobarSesion(login, true).catch(() => {}); });
   } else if (sid) {
     const s = S.sessions.get(sid);
     if (!s || !s.alive) { ws.send('\r\n  La sesión no está abierta.\r\n'); return ws.close(); }

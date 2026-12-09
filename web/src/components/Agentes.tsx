@@ -3,27 +3,43 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { portapapeles } from '../terminal';
 import { Icon } from '../icons';
 import { api, toast, type AgentId, type AgentsView } from '../store';
 import { ask } from './ui';
 
 let cache: AgentsView | null = null;
 const listeners = new Set<(v: AgentsView) => void>();
-export function loadAgents(force = false): Promise<AgentsView> {
-  if (cache && !force) return Promise.resolve(cache);
-  return api<AgentsView>('/api/agentes').then((v) => { cache = v; listeners.forEach((l) => l(v)); return v; });
+/** check: pregunta a los agentes si tienen la sesión iniciada ('force' sin caché, tras iniciar sesión). */
+export function loadAgents(force = false, check: boolean | 'force' = false): Promise<AgentsView> {
+  if (cache && !force && !check) return Promise.resolve(cache);
+  return api<AgentsView>('/api/agentes' + (check ? `?check=${check === 'force' ? 'force' : 1}` : ''))
+    .then((v) => { cache = v; listeners.forEach((l) => l(v)); return v; });
 }
 export function useAgents() {
   const [v, setV] = useState<AgentsView | null>(cache);
-  useEffect(() => { listeners.add(setV); loadAgents().then(setV).catch(() => {}); return () => { listeners.delete(setV); }; }, []);
+  useEffect(() => {
+    listeners.add(setV);
+    loadAgents().then(setV).catch(() => {});
+    loadAgents(false, true).catch(() => {}); // y en segundo plano, el estado real de cada inicio de sesión
+    return () => { listeners.delete(setV); };
+  }, []);
   return v;
+}
+
+/** Botón y diálogo de inicio de sesión de un agente, para usarlo donde haga falta (Servidor, Nueva sesión…). */
+export function LoginButton({ agent, primary }: { agent: AgentsView['agents'][number]; primary?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className={'btn' + (primary ? ' go' : '')} onClick={() => setOpen(true)}><Icon n="login" size={14} />Iniciar sesión</button>
+    {open && <LoginDialog agent={{ id: agent.id, label: agent.label, hint: agent.loginHint }} onClose={() => { setOpen(false); loadAgents(true, 'force').catch(() => {}); }} />}
+  </>;
 }
 
 export const agentIcon = (a?: string) => (a || 'claude') as AgentId;
 
 export function AgentesSection() {
   const v = useAgents();
-  const [login, setLogin] = useState<{ id: AgentId; label: string; hint?: string } | null>(null);
   if (!v) return null;
   return <>
     <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Agentes y proveedores</h2>
@@ -35,20 +51,19 @@ export function AgentesSection() {
           <div className="ag-main">
             <div className="ag-h"><b>{a.label}</b>
               {!a.installed ? <span className="tag">No instalado</span>
-                : a.loggedIn === true ? <span className="tag ok">Listo</span>
-                : a.loggedIn === false && a.ownLogin ? <span className="tag att">Falta iniciar sesión</span>
-                : <span className="tag">Instalado</span>}
+                : a.loggedIn === true ? <span className="tag ok">{a.canLogin ? 'Sesión iniciada' : 'Listo'}</span>
+                : a.loggedIn === false ? <span className="tag att">Falta iniciar sesión</span>
+                : <span className="tag">{a.canLogin ? 'Comprobando…' : 'Instalado'}</span>}
             </div>
             {a.note && <div className="t2 ag-note">{a.note}</div>}
             {!a.installed && <div className="ag-note">Para instalarlo en el servidor: <code>{a.install}</code></div>}
           </div>
-          {a.installed && a.canLogin && <button className="btn" onClick={() => setLogin({ id: a.id, label: a.label, hint: a.loginHint })}><Icon n="login" size={14} />Iniciar sesión</button>}
+          {a.installed && a.canLogin && <LoginButton agent={a} primary={a.loggedIn === false} />}
         </div>
       ))}
     </div>
     <div className="t3" style={{ fontSize: 12.5, margin: '14px 0 8px' }}>Claves de API. Se guardan solo en el servidor (<code>~/.orquesta/config.json</code>, privado) y se pasan al agente al abrir la sesión.</div>
     <div className="agents">{v.providers.map((p) => <ProviderRow key={p.id} p={p} />)}</div>
-    {login && <LoginDialog agent={login} onClose={() => { setLogin(null); loadAgents(true).catch(() => {}); }} />}
   </>;
 }
 
@@ -99,6 +114,7 @@ function LoginDialog({ agent, onClose }: { agent: { id: AgentId; label: string; 
     if (!box.current) return;
     const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
     const term = new XTerm({ fontFamily: css('--mono') || 'monospace', fontSize: 13, cursorBlink: true, scrollback: 2000, theme: { background: css('--bg-menu'), foreground: css('--text'), cursor: css('--text') } });
+    portapapeles(term);
     const fit = new FitAddon(); term.loadAddon(fit); term.open(box.current);
     try { fit.fit(); } catch { /* sin tamaño aún */ }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';

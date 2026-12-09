@@ -13,7 +13,6 @@ export const ADJ_DIR = path.join(DATA, 'adjuntos');
 export const CACHE_DIR = path.join(DATA, 'cache');
 export const PROJECTS_DIR = path.join(HOME, 'proyectos');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
-export const MAQUETAS = path.join(ROOT, 'docs', 'maquetas');
 export const CONVENTIONS = path.join(ROOT, 'claude', 'convenciones.md');
 export const DIRECTORA = path.join(ROOT, 'claude', 'directora.md');
 export const STATUSLINE = path.join(ROOT, 'server', 'statusline.sh');

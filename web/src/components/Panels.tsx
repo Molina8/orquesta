@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { portapapeles } from '../terminal';
 import { Icon } from '../icons';
 import { act, api, go, setPrefs, toast, usePrefs, type Session } from '../store';
 import { ask } from './ui';
@@ -54,6 +55,7 @@ function TerminalPanel({ s, head }: { s: Session; head: Head }) {
       fontFamily: cssVar('--mono') || 'monospace', fontSize: 12.5, lineHeight: 1.15, cursorBlink: true, allowProposedApi: true, scrollback: 4000,
       theme: { background: cssVar('--bg-panel'), foreground: cssVar('--text'), cursor: cssVar('--text'), selectionBackground: light ? 'rgba(0,0,0,.15)' : 'rgba(255,255,255,.18)' },
     });
+    portapapeles(term);
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current);

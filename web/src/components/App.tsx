@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
-import { agentIcon, useAgents } from './Agentes';
+import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
@@ -159,7 +159,6 @@ function AppMenu({ close }: { close: () => void }) {
     <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={() => { close(); go('servidor'); }} />
     <MenuItem icon="map" label="Partitura" hint="Quién dirige a quién y la línea de tiempo" onClick={() => { close(); go('mapa'); }} />
     <MenuItem icon="clock" label="Historial" hint="Archivadas y todas las conversaciones" onClick={() => { close(); go('historial'); }} />
-    <MenuItem icon="grid" label="Maquetas de diseño" onClick={() => { close(); window.open('/maquetas/', '_blank'); }} />
     <MenuItem icon="logout" label="Cerrar sesión en este dispositivo" onClick={() => { location.href = '/logout'; }} />
   </>;
 }
@@ -269,6 +268,9 @@ function NewSession({ projectId }: { projectId?: string }) {
         placeholder={suggestions.length ? `Modelo (p. ej. ${suggestions[0]})` : 'Modelo (opcional: si no, el que tenga el agente; se puede cambiar en el chat)'} />
         <datalist id="orq-modelos">{suggestions.map((m) => <option key={m} value={m} />)}</datalist></>}
       {adef && !adef.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>{adef.label} no está instalado en el servidor. Mira Servidor → Agentes y proveedores.</div>}
+      {adef?.installed && adef.canLogin && adef.loggedIn === false && !provider && <div className="login-need">
+        <Icon n="alert" size={15} /><span>{adef.label} no tiene la sesión iniciada en el servidor.</span><LoginButton agent={adef} primary />
+      </div>}
       {!accounts.some((a) => a.ok) && adef?.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>Para usar {adef.label} añade una clave de API en Servidor → Agentes y proveedores.</div>}
       <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="seg role-seg" style={{ marginTop: 8 }}>

@@ -1,6 +1,6 @@
 /* Marca: Jost (SIL Open Font License), solo para el nombre de Orquesta. */
 @font-face { font-family: 'Jost'; src: url('/jost-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-/* Orquesta — sistema visual (PLAN.md §5.2), calcado de las maquetas aprobadas. */
+/* Orquesta — sistema visual. */
 :root {
   --bg: #0E1015; --bg-side: #0B0D11; --bg-panel: #0C0E12; --bg-raise: #16181D; --bg-menu: #1A1C22;
   --s1: rgba(255,255,255,.035); --s2: rgba(255,255,255,.065); --s3: rgba(255,255,255,.10);
@@ -727,3 +727,6 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .rc-i { display: grid; place-items: center; color: var(--t2); }
 .rchip, .pchip { display: inline-flex; align-items: center; gap: 6px; }
 .rc-pick { width: 52px; flex: none; display: grid; place-items: center; cursor: pointer; color: var(--t2); }
+.login-need { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--att-bg); color: var(--att); font-size: 13px; width: 100%; }
+.login-need span { flex: 1; color: var(--text); } .login-need .btn { flex: none; }
+.login-dlg { color: var(--text); }

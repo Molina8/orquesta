@@ -137,3 +137,15 @@ test('el chat se guarda en disco con permisos privados', async () => {
   const otra = arrancar({}, file);
   assert.equal(otra.a.items.length, guardado.length, 'al reabrir, recupera el chat guardado');
 });
+
+test('probarSesion: dice si el agente tiene la sesión iniciada, sin dejarlo abierto', async () => {
+  const { probarSesion } = await import('../src/acp.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sonda-'));
+  assert.equal(await probarSesion(process.execPath, [FALSO], dir, {}), 'ok');
+  assert.equal(await probarSesion(process.execPath, [FALSO], dir, { FALSO_SIN_LOGIN: '1' }), 'login');
+  assert.equal(await probarSesion('/no/existe/agente', [], dir, {}), 'error');
+  await new Promise((r) => setTimeout(r, 200));
+  const { execFileSync } = await import('node:child_process');
+  const vivos = execFileSync('ps', ['-eo', 'args']).toString().split('\n').filter((l) => l.includes('agente-falso.mjs') && !l.includes('--test'));
+  assert.equal(vivos.length, 0, 'la sonda cierra el agente');
+});

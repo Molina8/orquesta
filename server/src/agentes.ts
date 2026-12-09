@@ -5,7 +5,9 @@
 // settings.json privado de la sesión: nunca en la línea de órdenes, que cualquier usuario del sistema puede ver.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CFG, CLAUDE, HOME, saveCfg } from './config.ts';
+import { execFile } from 'node:child_process';
+import { CFG, CLAUDE, DATA, HOME, saveCfg } from './config.ts';
+import { probarSesion } from './acp.ts';
 
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
 export type ProviderId = 'openrouter' | 'xai' | 'openai';
@@ -82,14 +84,42 @@ export function setProviderKey(p: ProviderId, key: string | null) {
 }
 const mask = (k: string) => (k.length > 10 ? `${k.slice(0, 5)}…${k.slice(-4)}` : '••••');
 
-/** Si el agente ya tiene una sesión iniciada por su cuenta (sin leer nunca el contenido de sus credenciales). */
-function loggedIn(a: AgentId): boolean | null {
-  const exists = (...p: string[]) => fs.existsSync(path.join(HOME, ...p));
-  if (a === 'codex') return exists('.codex', 'auth.json');
-  if (a === 'antigravity') return exists('.gemini', 'antigravity-cli') ? null : false; // su formato no es público: lo sabremos al abrir sesión
-  if (a === 'claude') return true;
-  return null;
+/** Codex: su orden oficial `codex login status` (0 = con sesión). null si no se puede saber. */
+export function estadoCodex(bin: string): Promise<boolean | null> {
+  return new Promise((ok) => {
+    execFile(bin, ['login', 'status'], { timeout: 15e3 }, (err: any) => {
+      if (!err) return ok(true);
+      ok(typeof err.code === 'number' ? false : null); // código de salida ≠ 0: sin sesión; ENOENT o tiempo: no se sabe
+    });
+  });
 }
+
+// Estado de inicio de sesión de cada agente, preguntado al propio agente por su vía oficial (nunca leyendo credenciales).
+const LOGIN_TTL = 10 * 60e3;
+const login = new Map<AgentId, { ok: boolean | null; at: number }>();
+const comprobando = new Map<AgentId, Promise<void>>();
+export function marcarSesion(a: AgentId, ok: boolean) { login.set(a, { ok, at: Date.now() }); }
+export function comprobarSesion(a: AgentId, forzar = false): Promise<void> {
+  const def = AGENTS[a];
+  if (!def?.login || !findBin(def.bin)) return Promise.resolve();
+  const c = login.get(a);
+  if (!forzar && c && Date.now() - c.at < LOGIN_TTL) return Promise.resolve();
+  if (comprobando.has(a)) return comprobando.get(a)!;
+  const p = (async () => {
+    let ok: boolean | null = null;
+    if (a === 'codex') ok = await estadoCodex(findBin('codex') || local('codex'));
+    else {
+      const dir = path.join(DATA, 'cache', 'sonda');
+      fs.mkdirSync(dir, { recursive: true });
+      const r = await probarSesion(agentBin(a), def.args, dir, {});
+      ok = r === 'ok' ? true : r === 'login' ? false : null;
+    }
+    login.set(a, { ok, at: Date.now() });
+  })().finally(() => comprobando.delete(a));
+  comprobando.set(a, p);
+  return p;
+}
+const loggedIn = (a: AgentId): boolean | null => (a === 'claude' || a === 'opencode' ? true : login.get(a)?.ok ?? null);
 
 export function agentsView() {
   return {

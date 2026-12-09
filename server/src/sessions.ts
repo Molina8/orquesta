@@ -14,7 +14,7 @@ import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, type AcpInfo } from './acp.ts';
-import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, type AgentId, type ProviderId } from './agentes.ts';
+import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
@@ -274,6 +274,7 @@ async function launchAcp(s: Session, resume: boolean) {
   changed();
   try {
     const sid = await a.start(resume ? s.row.acp_session : null);
+    if (!s.row.provider) marcarSesion(s.agent, true);
     s.save({ acp_session: sid });
     // El modelo elegido al crearla (si el agente lo deja cambiar por ACP).
     if (s.row.model && a.info.models.some((m) => m.id === s.row.model) && a.info.model !== s.row.model) await a.setModel(s.row.model).catch(() => {});
@@ -282,6 +283,7 @@ async function launchAcp(s: Session, resume: boolean) {
     a.stop();
     s.alive = false;
     setStatus(s, 'ended');
+    if (/auth/i.test(e.message) && !s.row.provider) marcarSesion(s.agent, false);
     const msg = /auth/i.test(e.message) ? `${AGENTS[s.agent].label} necesita que inicies sesión: Servidor → Agentes y proveedores → Iniciar sesión.` : `No se pudo abrir ${AGENTS[s.agent].label}: ${e.message}`;
     a.notice(msg);
   }
