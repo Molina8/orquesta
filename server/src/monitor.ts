@@ -59,6 +59,16 @@ async function sample() {
     const cpu = tree.reduce((a, p) => a + cpuOf(p), 0) / TICK / dt * 100;
     sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - s.row.stopped_at : null });
   }
+  // Agentes ACP (Antigravity, Codex, OpenCode…): procesos hijos de Orquesta, sin tmux.
+  for (const s of S.sessions.values()) {
+    const pid = s.acp?.pid;
+    if (!pid) continue;
+    const tree = descendants(pid, kids);
+    tree.forEach((p) => owned.add(p));
+    const rss = tree.reduce((a, p) => a + (procs.get(p)?.rss || 0), 0);
+    const cpu = tree.reduce((a, p) => a + cpuOf(p), 0) / TICK / dt * 100;
+    sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - s.row.stopped_at : null });
+  }
   // Otros Claude Code de este usuario (terminal, VS Code, esta propia conversación…), fuera de Orquesta.
   const others: OtherClaude[] = [];
   const uptime = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);

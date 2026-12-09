@@ -26,6 +26,7 @@ import { branchInfo, removeBranch } from './ramas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
+import { AGENTS, PROVIDERS, agentsView, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -274,6 +275,14 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
   if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
   if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
+  if (p === '/api/agentes' && method === 'GET') return json(res, 200, agentsView());
+  if ((m = p.match(/^\/api\/proveedores\/(\w+)(\/probar)?$/))) {
+    const id = m[1] as ProviderId;
+    if (!PROVIDERS[id]) return json(res, 404, { error: 'Proveedor desconocido' });
+    if (m[2] && method === 'POST') return json(res, 200, await testProvider(id));
+    if (method === 'PUT') { const b = await body(req); if (!String(b.key || '').trim()) return json(res, 400, { error: 'Falta la clave' }); setProviderKey(id, String(b.key)); return json(res, 200, agentsView()); }
+    if (method === 'DELETE') { setProviderKey(id, null); return json(res, 200, agentsView()); }
+  }
   if (p === '/api/actualizaciones' && method === 'GET') return json(res, 200, await checkUpdates(url.searchParams.has('force')));
   if (p === '/api/voz' && method === 'GET') return json(res, 200, { ok: voiceAvailable() });
   if (p === '/api/voz' && method === 'POST') {
@@ -397,12 +406,18 @@ wss.on('connection', (ws: Client) => {
 ptyWss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   const u = new URL(req.url || '/', BASE);
   const cols = Math.max(20, Number(u.searchParams.get('cols')) || 100), rows = Math.max(5, Number(u.searchParams.get('rows')) || 30);
-  const sid = u.searchParams.get('session'), pid = u.searchParams.get('project');
+  const sid = u.searchParams.get('session'), pid = u.searchParams.get('project'), login = u.searchParams.get('login') as AgentId | null;
   let term: pty.IPty;
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'es_ES.UTF-8' } as Record<string, string>;
-  if (sid) {
+  if (login) {
+    // Inicio de sesión de un agente: su propia orden oficial, en una terminal. Las credenciales las guarda él.
+    const cmd = AGENTS[login] ? loginCommand(login) : null;
+    if (!cmd) { ws.send('\r\n  Ese agente no tiene inicio de sesión por terminal.\r\n'); return ws.close(); }
+    term = pty.spawn(cmd[0], cmd.slice(1), { name: 'xterm-256color', cols, rows, cwd: HOME, env: { ...env, NO_BROWSER: '1' } });
+  } else if (sid) {
     const s = S.sessions.get(sid);
     if (!s || !s.alive) { ws.send('\r\n  La sesión no está abierta.\r\n'); return ws.close(); }
+    if (s.isAcp) { ws.send(`\r\n  ${AGENTS[s.agent].label} no corre en una terminal: usa «Shell» para abrir una en el proyecto.\r\n`); return ws.close(); }
     term = pty.spawn('tmux', [...TMUX_ARGS, 'attach-session', '-t', s.row.tmux_name], { name: 'xterm-256color', cols, rows, cwd: s.row.cwd, env });
   } else {
     const proj = pid ? q.project(pid) : null;

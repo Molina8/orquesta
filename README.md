@@ -14,6 +14,7 @@ Orquesta no sustituye a Claude Code ni usa el Agent SDK: cada sesión es un `cla
 - **Control del servidor**: CPU, memoria, disco y uso de Claude; límites por sesión, freno automático y botón de parar todo.
 - **Avisos** Web Push, paleta de órdenes, recetas, tareas programadas, vista previa web de lo que estás desarrollando e historial con búsqueda.
 - **App de escritorio** (Tauri 2) para Windows y macOS.
+- **Varios agentes**: además de Claude Code (con tu suscripción o con OpenRouter), Antigravity, Codex y OpenCode (Grok de xAI, OpenRouter, OpenAI o sus modelos gratuitos), usados tal cual por su protocolo oficial ACP.
 
 ## Requisitos
 
@@ -21,6 +22,26 @@ Orquesta no sustituye a Claude Code ni usa el Agent SDK: cada sesión es un `cla
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) instalado y con sesión iniciada (`~/.local/bin/claude`, o indica otra ruta con `ORQ_CLAUDE`).
 - Recomendado: [Tailscale](https://tailscale.com) para llegar desde el móvil sin abrir nada a internet.
 - Opcional, para el dictado: Python 3 con `faster-whisper` en `~/.orquesta/voz`.
+- Opcional, otros agentes (Orquesta detecta los que haya en `~/.local/bin` o en el `PATH`):
+  - Antigravity: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  - Codex: `npm install -g --prefix ~/.local @agentclientprotocol/codex-acp @openai/codex`
+  - OpenCode: `npm install -g --prefix ~/.local opencode-ai`
+
+## Agentes y proveedores
+
+Cada sesión la mueve un agente, que eliges al crearla. Se configuran en **Servidor → Agentes y proveedores**.
+
+| Agente | Cómo se usa | Cuenta |
+|---|---|---|
+| Claude Code | En tmux, como siempre | Tu suscripción, o una clave de OpenRouter |
+| Antigravity | `agy acp` (ACP) | Tu cuenta de Google, con su propio inicio de sesión |
+| Codex | `codex-acp` (ACP) | Tu cuenta de ChatGPT, o una clave de OpenAI |
+| OpenCode | `opencode acp` (ACP) | Claves de xAI (Grok), OpenRouter u OpenAI, o sus modelos gratuitos |
+
+- Los agentes que no son Claude Code se usan **sin modificar y por su interfaz oficial** ([Agent Client Protocol](https://agentclientprotocol.com)). Orquesta nunca lee, copia ni reutiliza sus credenciales: el inicio de sesión lo hace el propio agente (botón «Iniciar sesión», que abre su orden oficial en una terminal).
+- Antigravity en concreto solo se usa por ACP, que es lo que permiten sus [términos](https://antigravity.google/terms): nada de manejar su interfaz de terminal ni de usarlo como proxy de modelos.
+- Las claves de API se guardan en `~/.orquesta/config.json` (permisos 600) y se pasan al agente por entorno o por el `settings.json` privado de la sesión, nunca en la línea de órdenes.
+- Con OpenRouter, Claude Code funciona mejor con modelos de Anthropic; con otros puede fallar el uso de herramientas.
 
 ## Instalación
 

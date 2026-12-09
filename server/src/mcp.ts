@@ -17,7 +17,9 @@ const TOOLS = [
         nombre: { type: 'string', description: 'Nombre corto y claro, en español (p. ej. «Tests del login»).' },
         tarea: { type: 'string', description: 'Instrucciones completas y autosuficientes: la hija no ve tu conversación.' },
         carpeta: { type: 'string', description: 'Carpeta de trabajo. Por defecto, la tuya.' },
-        modelo: { type: 'string', enum: ['opus', 'sonnet', 'haiku'], description: 'Por defecto, el tuyo. Usa haiku para tareas mecánicas.' },
+        modelo: { type: 'string', description: 'Con Claude Code: opus, sonnet o haiku (por defecto, el tuyo; haiku para tareas mecánicas). Con otro agente, el id de modelo que use ese agente (p. ej. xai/grok-4.7 en OpenCode).' },
+        agente: { type: 'string', enum: ['claude', 'antigravity', 'codex', 'opencode'], description: 'Qué agente hace la tarea. Por defecto, Claude Code. Usa otro solo si el usuario lo pide o si está configurado en Servidor → Agentes.' },
+        proveedor: { type: 'string', enum: ['openrouter', 'xai', 'openai'], description: 'Clave de API con la que trabaja (opcional). OpenCode necesita una: xai para Grok.' },
         razonamiento: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
         modo: { type: 'string', enum: ['default', 'acceptEdits', 'plan', 'auto'], description: 'Permisos. Por defecto, los tuyos.' },
         rama_propia: { type: 'boolean', description: 'Trabaja en su propia rama de git (copia aparte de la carpeta). Úsalo cuando varias hijas vayan a editar el mismo proyecto a la vez, para que no se pisen. Luego tendrás que llevar cada rama a la principal.' },
@@ -74,8 +76,11 @@ async function call(me: S.Session, name: string, a: any): Promise<string> {
       if (depth(me) >= MAX_DEPTH) throw new Error('Ya estás en el nivel máximo de anidación: haz la tarea tú directamente.');
       const c = await S.createSession({
         projectId: me.row.project_id || undefined, cwd: a.carpeta || me.row.cwd, name: String(a.nombre || '').slice(0, 80),
-        prompt: String(a.tarea || ''), model: a.modelo || me.row.model || undefined, effort: a.razonamiento || undefined,
-        mode: a.modo || me.row.mode || undefined, parentId: me.id, branch: !!a.rama_propia,
+        prompt: String(a.tarea || ''), effort: a.razonamiento || undefined, parentId: me.id, branch: !!a.rama_propia,
+        // El modelo y el modo de la directora solo se heredan si la hija usa el mismo agente.
+        agent: a.agente || undefined, provider: a.proveedor || undefined,
+        model: a.modelo || ((a.agente || 'claude') === me.agent ? me.row.model : null) || undefined,
+        mode: a.modo || ((a.agente || 'claude') === me.agent ? me.row.mode : null) || undefined,
       });
       return JSON.stringify({ id: c.id, nombre: c.row.name, estado: ESTADO[c.status] || c.status, ...(c.rama ? { rama: c.rama.branch, carpeta: c.row.cwd } : {}), nota: 'Te avisaré con un mensaje [Orquesta] cuando termine.' });
     }

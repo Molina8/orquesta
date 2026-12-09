@@ -1,7 +1,8 @@
 // Ventana principal: barra de título, barra lateral, chat y panel; en el iPhone, inicio y chat a pantalla completa.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
-import { act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type Session } from '../store';
+import { AGENT_LABEL, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { agentIcon, useAgents } from './Agentes';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
@@ -223,25 +224,53 @@ function NewSession({ projectId }: { projectId?: string }) {
   const [busy, setBusy] = useState(false);
   const [role, setRole] = useState<'' | 'directora'>('');
   const [branch, setBranch] = useState(false);
-  const pick = useMenu();
+  const pick = useMenu(), agentMenu = useMenu();
+  // Agente, cuenta (tu suscripción o una clave de API) y modelo; se recuerda lo último que elegiste.
+  const agents = useAgents();
+  const [agent, setAgentRaw] = useState<AgentId>((localStorage.getItem('orq-agente') as AgentId) || 'claude');
+  const [provider, setProviderRaw] = useState<string>(localStorage.getItem(`orq-cuenta-${agent}`) || '');
+  const [agentModel, setAgentModel] = useState<string>(localStorage.getItem(`orq-modelo-${agent}-${provider}`) || '');
+  const setAgent = (a: AgentId) => { setAgentRaw(a); localStorage.setItem('orq-agente', a); const pr = localStorage.getItem(`orq-cuenta-${a}`) || ''; setProviderRaw(pr); setAgentModel(localStorage.getItem(`orq-modelo-${a}-${pr}`) || ''); };
+  const setProvider = (pr: string) => { setProviderRaw(pr); localStorage.setItem(`orq-cuenta-${agent}`, pr); setAgentModel(localStorage.getItem(`orq-modelo-${agent}-${pr}`) || ''); };
+  const adef = agents?.agents.find((a) => a.id === agent);
+  const accounts = [...(adef?.ownLogin ? [{ id: '', label: agent === 'claude' ? 'Tu suscripción' : agent === 'opencode' ? 'Modelos de OpenCode' : 'Su propio inicio de sesión', ok: true }] : []),
+    ...(adef?.providers || []).map((id) => { const pv = agents?.providers.find((x) => x.id === id); return { id, label: pv ? `${pv.label} (clave de API)` : id, ok: !!pv?.set }; })];
+  // Sin cuenta válida elegida (p. ej. OpenCode sin suscripción), la primera clave que tengas.
+  useEffect(() => { if (!agents || !adef) return; if (!accounts.some((a) => a.id === provider && a.ok)) { const first = accounts.find((a) => a.ok); if (first && first.id !== provider) setProvider(first.id); } }, [agents, agent]);
+  const custom = agent !== 'claude' || !!provider; // el modelo lo escribe el usuario (o lo elige luego en el chat)
+  const suggestions = provider ? agents?.providers.find((x) => x.id === provider)?.models || [] : [];
   useEffect(() => { if (projectId) setPid(projectId); }, [projectId]);
   const p = projects.find((x) => x.id === pid);
   const start = async (prompt: string, attachments: string[]) => {
     if (!p) { openProjectDialog(); return; }
     setBusy(true);
     try {
-      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, model: model || undefined, effort: effort || undefined, mode: mode || undefined, prompt, attachments, role: role || undefined, branch: branch || undefined } });
+      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, role: role || undefined, branch: branch || undefined,
+        agent, provider: provider || undefined,
+        model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
+      if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
       go(`s/${s.id}`);
     } catch (e: any) { toast(e.message, 'err'); setBusy(false); }
   };
   return <>
     <div className="splash"><div className="box">
-      <SessionIcon s={{ role }} size="big" />
-      <h2>{role ? 'Directora' : 'Claude Code'}</h2>
+      <SessionIcon s={{ role, agent }} size="big" />
+      <h2>{role ? 'Directora' : AGENT_LABEL[agent]}</h2>
       <div className="t2" style={{ fontSize: 12.5 }}>{p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
       <button className="pick" style={{ marginTop: 14 }} onClick={pick.open}>
         {p ? <><span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
+      <button className="pick" style={{ marginTop: 8 }} onClick={agentMenu.open} title="Qué agente hace el trabajo">
+        <Icon n={agentIcon(agent)} size={14} />{AGENT_LABEL[agent]}{provider && <span className="t2">· {agents?.providers.find((x) => x.id === provider)?.label}</span>}<span className="t2"><Icon n="updown" size={13} /></span>
+      </button>
+      {accounts.length > 1 && <div className="seg acc-seg" style={{ marginTop: 8 }}>
+        {accounts.map((a) => <button key={a.id || 'propia'} className={provider === a.id ? 'on' : ''} disabled={!a.ok} title={a.ok ? '' : 'Añade la clave en Servidor → Agentes y proveedores'} onClick={() => setProvider(a.id)}>{a.label}</button>)}
+      </div>}
+      {custom && <><input className="field" style={{ marginTop: 8 }} list="orq-modelos" value={agentModel} onChange={(e) => setAgentModel(e.target.value)}
+        placeholder={suggestions.length ? `Modelo (p. ej. ${suggestions[0]})` : 'Modelo (opcional: si no, el que tenga el agente; se puede cambiar en el chat)'} />
+        <datalist id="orq-modelos">{suggestions.map((m) => <option key={m} value={m} />)}</datalist></>}
+      {adef && !adef.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>{adef.label} no está instalado en el servidor. Mira Servidor → Agentes y proveedores.</div>}
+      {!accounts.some((a) => a.ok) && adef?.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>Para usar {adef.label} añade una clave de API en Servidor → Agentes y proveedores.</div>}
       <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="seg role-seg" style={{ marginTop: 8 }}>
         <button className={!role ? 'on' : ''} onClick={() => setRole('')}><Icon n="claude" size={13} />Sesión</button>
@@ -249,17 +278,24 @@ function NewSession({ projectId }: { projectId?: string }) {
       </div>
       <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center', minHeight: 32 }}>{role
         ? 'Reparte el encargo entre varias sesiones que trabajan a la vez y te entrega el resultado unido.'
-        : 'Una sola sesión de Claude Code trabajando en este proyecto.'}</div>
+        : `Una sola sesión de ${AGENT_LABEL[agent]} trabajando en este proyecto.`}</div>
       <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
         <Icon n="branch" size={14} /><span><b>Rama propia</b><small>Trabaja en una copia aparte del proyecto, en su propia rama de git. Luego la llevas a la principal.</small></span>
         <span className={'switch' + (branch ? ' on' : '')}><i /></span>
       </button>
       <RecipeChips projectId={p?.id} />
-      {busy && <div className="checks"><div className="cur"><span className="st working" style={{ width: 14, height: 14 }} />Arrancando Claude Code</div></div>}
+      {busy && <div className="checks"><div className="cur"><span className="st working" style={{ width: 14, height: 14 }} />Arrancando {AGENT_LABEL[agent]}</div></div>}
     </div></div>
     <Composer onSend={start} model={model} effort={effort} mode={mode} autoFocus placeholder="¿Qué hacemos?"
-      setEffort={(e) => { setEffort(e); localStorage.setItem('orq-razonamiento', e); }}
-      setModel={(m) => { setModel(m); localStorage.setItem('orq-modelo', m); }} setMode={(m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
+      setEffort={custom ? undefined : (e) => { setEffort(e); localStorage.setItem('orq-razonamiento', e); }}
+      setModel={custom ? undefined : (m) => { setModel(m); localStorage.setItem('orq-modelo', m); }}
+      setMode={agent !== 'claude' ? undefined : (m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
+    {agentMenu.anchor && <Popover anchor={agentMenu.anchor} onClose={agentMenu.close}>
+      <div className="mh">Agente</div>
+      {(agents?.agents || []).map((a) => <MenuItem key={a.id} icon={agentIcon(a.id)} label={a.label} on={a.id === agent}
+        hint={!a.installed ? 'No instalado en el servidor' : a.id === 'claude' ? 'Tu suscripción de Claude u OpenRouter' : a.id === 'antigravity' ? 'Google: Gemini y más, con tu cuenta' : a.id === 'codex' ? 'OpenAI: con tu cuenta de ChatGPT o clave de API' : 'Grok (xAI), OpenRouter u OpenAI con tu clave'}
+        onClick={() => { agentMenu.close(); setAgent(a.id); }} />)}
+    </Popover>}
     {pick.anchor && <Popover anchor={pick.anchor} onClose={pick.close}>
       {projects.map((x) => <MenuItem key={x.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="pi" style={{ background: colorBg(x.color) }}>{x.icon}</span>{x.name}</span>} on={x.id === pid} onClick={() => { setPid(x.id); pick.close(); }} />)}
       <div className="sep" />

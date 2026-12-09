@@ -681,3 +681,34 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .qtray .qb:hover { background: var(--s2); color: var(--text); }
 .qtray .qb.x { padding: 3px 5px; display: grid; place-items: center; }
 .chip.how { color: var(--work); }
+
+/* Agentes y proveedores */
+.agents { display: flex; flex-direction: column; gap: 6px; }
+.agent { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--s1); font-size: 13.5px; }
+.agent.off { opacity: .75; }
+.ag-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--s2); color: var(--t2); }
+.ag-ico.claude { background: var(--claude-bg); color: var(--claude); }
+.ag-ico.antigravity { background: rgba(122,162,247,.16); color: var(--work); }
+.ag-ico.codex { background: rgba(74,222,128,.14); color: var(--ok); }
+.ag-ico.opencode { background: rgba(157,140,240,.16); color: var(--queue); }
+.ag-main { flex: 1; min-width: 0; }
+.ag-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ag-note { font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
+.ag-note a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-2); }
+.ag-btns { display: flex; gap: 6px; flex: none; align-items: center; }
+.ag-key { display: flex; gap: 6px; margin-top: 8px; } .ag-key .field { flex: 1; min-width: 0; margin: 0; }
+.tag { font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--s2); color: var(--t2); white-space: nowrap; }
+.tag.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.tag.att { color: var(--att); background: var(--att-bg); }
+.tag.err { color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+.btn.icon { padding: 6px 8px; }
+.login-dlg { width: min(760px, 100%); }
+.login-dlg .dlg-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.login-term { height: 320px; border-radius: 10px; overflow: hidden; background: var(--bg-menu); padding: 6px; border: 1px solid var(--border); }
+.login-dlg .dlg-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; }
+@media (max-width: 820px) { .agent { flex-wrap: wrap; } .ag-btns { width: 100%; justify-content: flex-end; } }
+.ico.ag-antigravity { background: rgba(122,162,247,.16); color: var(--work); } .ico.big.ag-antigravity { background: var(--work); color: #fff; }
+.ico.ag-codex { background: rgba(74,222,128,.14); color: var(--ok); } .ico.big.ag-codex { background: #10A37F; color: #fff; }
+.ico.ag-opencode { background: rgba(157,140,240,.16); color: var(--queue); } .ico.big.ag-opencode { background: var(--queue); color: #fff; }
+.acc-seg { width: 100%; } .acc-seg button { flex: 1; font-size: 12.5px; } .acc-seg button:disabled { opacity: .45; }
+.acp-models { max-height: min(50vh, 380px); overflow: auto; }

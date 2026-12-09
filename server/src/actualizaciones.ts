@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CFG, ROOT } from './config.ts';
 
-export const REPO = process.env.ORQ_REPO || (CFG as any).repo || 'Molina8/orquesta';
+export const REPO = process.env.ORQ_REPO || CFG.repo || 'Molina8/orquesta';
 export const VERSION: string = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'package.json'), 'utf8')).version;
 
 export type Update = {

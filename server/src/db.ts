@@ -33,6 +33,9 @@ for (const sql of [
   'ALTER TABLE sessions ADD COLUMN rama TEXT',
   'ALTER TABLE sessions ADD COLUMN ocultos TEXT',
   'ALTER TABLE sessions ADD COLUMN contexto TEXT',
+  'ALTER TABLE sessions ADD COLUMN agent TEXT',
+  'ALTER TABLE sessions ADD COLUMN provider TEXT',
+  'ALTER TABLE sessions ADD COLUMN acp_session TEXT',
 ]) { try { db.exec(sql); } catch { /* ya existe */ } }
 
 export type ProjectRow = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
@@ -41,6 +44,7 @@ export type SessionRow = {
   created_at: number; transcript_path: string | null; status: string; model: string | null; mode: string | null;
   statusline: string | null; last_activity: number | null; seen_at: number | null; stopped_at: number | null; effort: string | null; archived: number; sort: number;
   name_auto?: number; pinned?: number; role?: string | null; result?: string | null; rama?: string | null; ocultos?: string | null; contexto?: string | null;
+  agent?: string | null; provider?: string | null; acp_session?: string | null;
 };
 
 export const q = {
@@ -59,9 +63,9 @@ export const q = {
   allIds: () => new Map((db.prepare('SELECT id, archived FROM sessions').all() as { id: string; archived: number }[]).map((r) => [r.id, r.archived])),
   insertSession: (s: SessionRow) =>
     db.prepare(`INSERT INTO sessions (id, project_id, parent_id, name, cwd, token, tmux_name, created_at, transcript_path, status,
-      model, mode, statusline, last_activity, seen_at, stopped_at, effort, archived, sort, name_auto, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      model, mode, statusline, last_activity, seen_at, stopped_at, effort, archived, sort, name_auto, role, agent, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(s.id, s.project_id, s.parent_id, s.name, s.cwd, s.token, s.tmux_name, s.created_at, s.transcript_path, s.status,
-        s.model, s.mode, s.statusline, s.last_activity, s.seen_at, s.stopped_at, s.effort, s.archived, s.sort, s.name_auto ?? 0, s.role ?? null),
+        s.model, s.mode, s.statusline, s.last_activity, s.seen_at, s.stopped_at, s.effort, s.archived, s.sort, s.name_auto ?? 0, s.role ?? null, s.agent ?? null, s.provider ?? null),
   updateSession: (id: string, f: Partial<SessionRow>) => update('sessions', id, f),
 };
 

@@ -23,6 +23,11 @@ export const BASE = `http://127.0.0.1:${PORT}`;
 export const MACHINE = os.hostname();
 
 for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR, PROJECTS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// Datos privados: tokens de sesión, claves de API y conversaciones. Aunque tu carpeta personal sea legible por otros
+// usuarios del sistema, estas no lo son (también se corrigen instalaciones antiguas creadas con permisos abiertos).
+for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR]) try { fs.chmodSync(d, 0o700); } catch { /* sin permiso */ }
+try { for (const id of fs.readdirSync(SESS_DIR)) fs.chmodSync(path.join(SESS_DIR, id), 0o700); } catch { /* nada */ }
+for (const f of ['orquesta.db', 'orquesta.db-wal', 'orquesta.db-shm']) try { fs.chmodSync(path.join(DATA, f), 0o600); } catch { /* aún no existe */ }
 
 const CFG_FILE = path.join(DATA, 'config.json');
 if (!fs.existsSync(CFG_FILE)) {
@@ -31,7 +36,7 @@ if (!fs.existsSync(CFG_FILE)) {
   const password = `${pick()}-${pick()}-${pick()}-${crypto.randomInt(100, 999)}`;
   fs.writeFileSync(CFG_FILE, JSON.stringify({ password, secret: crypto.randomBytes(32).toString('hex') }, null, 2), { mode: 0o600 });
 }
-export const CFG: { password: string; secret: string; maxActivas?: number; frenoRam?: number; dormirHoras?: number; memoriaSesion?: number; vapid?: any; parteHora?: string | null; parteEnviado?: string; previewPublic?: number; vozModelo?: string; avisos?: Record<string, boolean> } = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+export const CFG: { password: string; secret: string; maxActivas?: number; frenoRam?: number; dormirHoras?: number; memoriaSesion?: number; vapid?: any; parteHora?: string | null; parteEnviado?: string; previewPublic?: number; vozModelo?: string; avisos?: Record<string, boolean>; proveedores?: Record<string, { key: string; at: number }>; repo?: string } = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
 export function saveCfg(patch: Partial<typeof CFG>) { Object.assign(CFG, patch); fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2), { mode: 0o600 }); }
 export const AUTH_TOKEN = crypto.createHmac('sha256', CFG.secret).update('orquesta-ok').digest('hex');
 

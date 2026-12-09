@@ -13,12 +13,14 @@ import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
+import { AcpAgent, type AcpInfo } from './acp.ts';
+import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, type AgentId, type ProviderId } from './agentes.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
-type Pending = { view: any; payload: any; res: ServerResponse };
+type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void };
 export type Statusline = { model?: string; context?: number; rate5h?: number; rate7d?: number; version?: string; cost?: number; at?: number };
 
 export const bus = new EventEmitter();
@@ -37,6 +39,11 @@ export class Session {
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
   busySince = 0;
+  /** Agente ACP (Antigravity, Codex, OpenCode…), si la sesión no es de Claude Code. */
+  acp: AcpAgent | null = null;
+  acpInfo: AcpInfo | null = null;
+  get agent(): AgentId { return (this.row.agent as AgentId) || 'claude'; }
+  get isAcp() { return AGENTS[this.agent]?.engine === 'acp'; }
   /** Mientras se mide el contexto, los ganchos de /context no deben cambiar el estado. */
   probe = 0;
   /** Rama propia (git worktree), si la sesión se abrió con ella. */
@@ -60,6 +67,8 @@ export class Session {
       statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, nameAuto: !!r.name_auto,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
+      agent: this.agent, provider: r.provider || null,
+      acp: this.isAcp ? { context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model, modes: this.acpInfo?.modes || [], mode: this.acpInfo?.mode || null, name: this.acpInfo?.agent } : null,
     };
   }
 }
@@ -100,10 +109,12 @@ async function reportToParent(s: Session) {
   if (!parent) return;
   // El Stop llega antes de que el transcript tenga escrito el último mensaje: espera y lee lo nuevo.
   await sleep(1500);
-  const fresh = await s.transcript.read().catch(() => []);
-  if (fresh.some((i) => !i.hidden)) bus.emit('items', s.id, fresh.filter((i) => !i.hidden));
+  if (!s.isAcp) {
+    const fresh = await s.transcript.read().catch(() => []);
+    if (fresh.some((i) => !i.hidden)) bus.emit('items', s.id, fresh.filter((i) => !i.hidden));
+  }
   if (s.status !== 'idle') return; // ha vuelto a trabajar: ya avisará cuando acabe
-  const its = s.transcript.visible;
+  const its = sessionItems(s);
   let lastUser = -1; for (let i = its.length - 1; i >= 0; i--) if (its[i].kind === 'user') { lastUser = i; break; }
   const turn = its.slice(lastUser + 1).filter((i) => i.kind === 'assistant');
   const last = turn.length ? turn.map((i) => i.text).join('\n\n').slice(-3500) : '(no ha escrito nada)';
@@ -147,6 +158,8 @@ function hookSettings(s: Session) {
     },
     statusLine: { type: 'command', command: `${STATUSLINE} ${BASE}/statusline/${s.row.token}` },
     permissions: { allow: ['mcp__orquesta'] },
+    // Proveedor de API en vez de tu suscripción: va aquí (archivo privado) y no en la línea de órdenes.
+    ...(s.row.provider ? { env: claudeProviderEnv(s.row.provider as ProviderId, s.row.model) } : {}),
   };
 }
 
@@ -163,13 +176,17 @@ function systemPrompt(s: Session) {
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
   const project = projectFor(o.projectId, o.cwd);
   let cwd = o.cwd ? path.resolve(o.cwd) : project.path;
   if (!fs.statSync(cwd).isDirectory()) throw new Error('La carpeta no existe');
+  const agent = (o.agent && AGENTS[o.agent as AgentId] ? o.agent : 'claude') as AgentId;
+  const provider = o.provider && PROVIDERS[o.provider as ProviderId] && AGENTS[agent].providers.includes(o.provider as ProviderId) ? o.provider as ProviderId : null;
+  if (provider && agent === 'claude') claudeProviderEnv(provider, o.model || null); // falla ya si falta la clave
+  if (AGENTS[agent].engine === 'acp') acpEnv(agent, provider, o.model || null);
   const id = crypto.randomUUID();
   const given = (o.name || '').trim();
   const name = given || titleFrom(o.prompt) || 'Sesión nueva';
@@ -180,7 +197,9 @@ export async function createSession(o: CreateOpts) {
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
     model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
+    agent: agent === 'claude' ? null : agent, provider,
   };
+  if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
   q.insertSession(row);
   const s = new Session(row);
   register(s);
@@ -195,19 +214,20 @@ const hasSystemdRun = fs.existsSync('/usr/bin/systemd-run') && !!process.env.XDG
 async function launch(s: Session, resume: boolean) {
   s.asleep = false;
   const dir = path.join(SESS_DIR, s.id);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.join(ADJ_DIR, s.id.slice(0, 8)), { recursive: true });
+  if (s.isAcp) return launchAcp(s, resume);
   const settingsFile = path.join(dir, 'settings.json');
-  fs.writeFileSync(settingsFile, JSON.stringify(hookSettings(s), null, 2));
+  writePrivate(settingsFile, JSON.stringify(hookSettings(s), null, 2));
   const mcpFile = path.join(dir, 'mcp.json');
-  fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { orquesta: { type: 'http', url: `${BASE}/mcp/${s.row.token}` } } }, null, 2));
+  writePrivate(mcpFile, JSON.stringify({ mcpServers: { orquesta: { type: 'http', url: `${BASE}/mcp/${s.row.token}` } } }, null, 2));
   const promptFile = path.join(dir, 'instrucciones.md');
-  fs.writeFileSync(promptFile, systemPrompt(s));
+  writePrivate(promptFile, systemPrompt(s));
   const args = [resume ? '--resume' : '--session-id', s.id, '--name', s.row.name, '--settings', settingsFile, '--add-dir', ADJ_DIR,
     '--mcp-config', mcpFile, '--append-system-prompt-file', promptFile];
   if (!s.row.model && s.statusline.model) s.save({ model: s.statusline.model.toLowerCase().match(/^[a-z]+/)?.[0] || null });
   if (s.row.model) args.push('--model', s.row.model);
-  if (s.row.effort) args.push('--effort', s.row.effort);
+  if (s.row.effort && !s.row.provider) args.push('--effort', s.row.effort);
   if (s.row.mode) args.push('--permission-mode', s.row.mode);
   await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
   // Cada sesión en su propio grupo de control: si se dispara de memoria, el sistema la frena a ella y no al resto.
@@ -222,6 +242,68 @@ async function launch(s: Session, resume: boolean) {
   changed();
   acceptStartupDialogs(s).catch(() => {});
 }
+
+const writePrivate = (f: string, data: string) => { fs.writeFileSync(f, data, { mode: 0o600 }); fs.chmodSync(f, 0o600); };
+
+/** Agente ACP: un proceso propio que habla por stdin/stdout, sin tmux (es la vía que permiten sus términos). */
+function acpFor(s: Session): AcpAgent {
+  if (s.acp) return s.acp;
+  const def = AGENTS[s.agent];
+  const dir = path.join(SESS_DIR, s.id);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const a = new AcpAgent({
+    cmd: agentBin(s.agent), args: def.args, cwd: s.row.cwd, env: {},
+    itemsFile: path.join(dir, 'chat.json'),
+    wrap: hasSystemdRun ? (cmd, args) => ['systemd-run', ['--user', '--scope', '--quiet', `--unit=orq-${s.id.slice(0, 8)}-${Date.now()}`, '-p', `MemoryHigh=${CFG.memoriaSesion || 3}G`, '-p', 'CPUWeight=80', '--', cmd, ...args]] : undefined,
+    mcpServers: [{ name: 'orquesta', url: `${BASE}/mcp/${s.row.token}` }],
+    onItems: (items) => { s.save({ last_activity: Date.now() }); bus.emit('items', s.id, items); },
+    onBusy: (busy) => setStatus(s, busy ? 'working' : 'idle'),
+    onInfo: (info) => { s.acpInfo = info; if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
+    onPermission: (v, resolve) => addPendingAcp(s, v, resolve),
+    onExit: () => { s.alive = false; if (s.status !== 'queued') setStatus(s, 'ended'); changed(); },
+  });
+  s.acp = a;
+  return a;
+}
+
+async function launchAcp(s: Session, resume: boolean) {
+  const a = acpFor(s);
+  a.setEnv(acpEnv(s.agent, (s.row.provider as ProviderId) || null, s.row.model));
+  s.alive = true;
+  s.save({ status: 'starting', last_activity: Date.now() });
+  changed();
+  try {
+    const sid = await a.start(resume ? s.row.acp_session : null);
+    s.save({ acp_session: sid });
+    // El modelo elegido al crearla (si el agente lo deja cambiar por ACP).
+    if (s.row.model && a.info.models.some((m) => m.id === s.row.model) && a.info.model !== s.row.model) await a.setModel(s.row.model).catch(() => {});
+    setStatus(s, 'idle');
+  } catch (e: any) {
+    a.stop();
+    s.alive = false;
+    setStatus(s, 'ended');
+    const msg = /auth/i.test(e.message) ? `${AGENTS[s.agent].label} necesita que inicies sesión: Servidor → Agentes y proveedores → Iniciar sesión.` : `No se pudo abrir ${AGENTS[s.agent].label}: ${e.message}`;
+    a.notice(msg);
+  }
+  changed();
+}
+
+function addPendingAcp(s: Session, v: { tool: string; input: any; title: string; always: boolean }, resolve: (d: { behavior?: string; always?: boolean }) => void) {
+  const reqId = crypto.randomUUID().slice(0, 8);
+  const view = { reqId, kind: 'permission', tool: v.tool, input: { ...v.input, description: v.input?.description || v.title }, suggestions: v.always ? [{ acp: true }] : [], at: Date.now() };
+  s.pending.set(reqId, { view, payload: {}, acp: resolve });
+  setStatus(s, 'needs_you'); changed();
+  bus.emit('attention', s, view);
+  // Si el agente retira la pregunta (cancelación), desaparece de Orquesta.
+  return () => { if (s.pending.delete(reqId)) { setStatus(s, s.pending.size ? 'needs_you' : (s.acp?.busy ? 'working' : 'idle')); changed(); } };
+}
+
+/** Separa del texto las líneas de adjuntos (para los agentes ACP, que reciben las imágenes aparte). */
+const splitAtts = (text: string) => {
+  const lines = text.split('\n');
+  const imgs = lines.filter((l) => l.startsWith('[Imagen adjunta: ')).map((l) => l.slice(17, -1));
+  return { text: lines.filter((l) => !l.startsWith('[Imagen adjunta: ')).join('\n'), imgs };
+};
 
 export async function resumeSession(s: Session) {
   if (s.alive) return;
@@ -278,6 +360,12 @@ export async function queueAction(s: Session, id: string, action: 'remove' | 'no
 }
 
 async function sendText(s: Session, text: string) {
+  if (s.isAcp) {
+    const { text: t, imgs } = splitAtts(text);
+    setStatus(s, 'working');
+    acpFor(s).prompt(t, imgs).catch((e) => console.error('acp', s.id.slice(0, 8), e.message));
+    return;
+  }
   await paste(s.row.tmux_name, text);
   setStatus(s, 'working');
 }
@@ -295,7 +383,8 @@ export async function send(s: Session, text: string, attachments: string[] = [],
   if (!s.alive) { enqueue(s, full); await resumeSession(s); return; }
   if (s.status === 'starting' || s.probe > Date.now()) { enqueue(s, full); return; }
   const busy = s.status === 'working' || s.status === 'needs_you';
-  if (busy && how === 'cola') { enqueue(s, full); return; }
+  // Los agentes ACP no leen mensajes a mitad de turno: «al momento» equivale a encolar.
+  if (busy && (how === 'cola' || (s.isAcp && how === 'ahora'))) { enqueue(s, full); return; }
   if (busy && how === 'parar') { enqueue(s, full, true); await interrupt(s); return; }
   if (s.row.name === 'Sesión nueva') { s.save({ name: titleFrom(text) || s.row.name }); changed(); }
   await sendText(s, full);
@@ -307,6 +396,7 @@ export async function send(s: Session, text: string, attachments: string[] = [],
  */
 export async function requestContext(s: Session): Promise<{ context: Contexto | null; fresh: boolean; reason?: string }> {
   const cached = s.contextInfo;
+  if (s.isAcp) return { context: null, fresh: false, reason: 'no-disponible' };
   if (!s.alive) return { context: cached, fresh: false, reason: 'cerrada' };
   if (s.status !== 'idle') return { context: cached, fresh: false, reason: s.status === 'working' ? 'trabajando' : 'ocupada' };
   // Si no ha pasado nada desde la última lectura, sigue siendo exacta: no gastamos contexto en repetirla.
@@ -333,12 +423,14 @@ function endProbe(s: Session) {
 }
 
 export async function interrupt(s: Session) {
+  if (s.isAcp) { s.acp?.cancel(); return; }
   await keys(s.row.tmux_name, 'Escape');
   for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Interrumpido desde Orquesta.' });
 }
 
 export async function kill(s: Session) {
   for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Sesión cerrada.' });
+  if (s.isAcp) { s.acp?.stop(); s.alive = false; setStatus(s, 'ended'); changed(); return; }
   await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
   s.alive = false; setStatus(s, 'ended'); changed();
 }
@@ -354,6 +446,7 @@ export async function archive(s: Session) {
 }
 
 export async function setMode(s: Session, target: string) {
+  if (s.isAcp) { if (s.acp?.alive) await s.acp.setMode(target); s.save({ mode: target }); changed(); return; }
   if (!s.alive) { s.save({ mode: target }); changed(); return; }
   for (let i = 0; i < 6; i++) {
     const cur = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
@@ -376,7 +469,8 @@ export async function setModel(s: Session, o: { model?: string; effort?: string 
   const f: Partial<SessionRow> = {};
   if (o.model) f.model = o.model;
   if (o.effort && EFFORTS.includes(o.effort)) f.effort = o.effort;
-  if (s.alive && (s.status === 'working' || s.status === 'needs_you' || s.status === 'starting')) throw new Error('Espera a que Claude termine para cambiarlo');
+  if (s.alive && (s.status === 'working' || s.status === 'needs_you' || s.status === 'starting')) throw new Error('Espera a que termine para cambiarlo');
+  if (s.isAcp) { s.save({ model: o.model || s.row.model }); if (o.model && s.acp?.alive) await s.acp.setModel(o.model); changed(); return; }
   s.save(f);
   if (s.alive) {
     await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
@@ -460,6 +554,7 @@ export function decide(s: Session, reqId: string, d: { behavior?: string; always
   const p = s.pending.get(reqId);
   if (!p) throw new Error('Esa petición ya no está pendiente');
   const { payload, res, view } = p;
+  if (p.acp) { s.pending.delete(reqId); p.acp(d); setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); return; }
   let out;
   if (view.kind === 'question' && d.behavior !== 'deny') {
     const updatedInput = { ...payload.tool_input, answers: d.answers || {} };
@@ -477,7 +572,7 @@ export function decide(s: Session, reqId: string, d: { behavior?: string; always
     out = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: d.message || 'El usuario lo ha denegado desde Orquesta.' } } };
   }
   s.pending.delete(reqId);
-  json(res, 200, out);
+  json(res!, 200, out);
   setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed();
 }
 
@@ -527,10 +622,13 @@ export function start() {
   importLegacy();
   for (const row of q.sessions()) {
     const s = new Session({ ...row, status: row.status === 'needs_you' ? 'working' : row.status });
+    // Los agentes ACP son procesos hijos de Orquesta: si se reinicia, se cierran y se retoman al escribirles.
+    if (s.isAcp) { acpFor(s); if (s.status !== 'queued') s.save({ status: 'ended' }); }
     register(s);
   }
   setInterval(async () => {
     for (const s of sessions.values()) {
+      if (s.isAcp) continue;
       try {
         if (!s.transcript.file && s.status !== 'ended' && s.status !== 'queued') {
           const f = await findTranscript(HOME, s.id);
@@ -560,7 +658,7 @@ export function start() {
       }
     }
     for (const s of sessions.values()) {
-      if (s.status === 'queued') continue;
+      if (s.status === 'queued' || s.isAcp) continue;
       const alive = live.has(s.row.tmux_name);
       if (alive !== s.alive) { s.alive = alive; if (!alive) setStatus(s, 'ended'); changed(); }
       if (!alive) continue;
@@ -581,4 +679,4 @@ export function start() {
   setInterval(() => reconcile().catch((e) => console.error('reconcile', e.message)), 2000);
 }
 
-export const sessionItems = (s: Session): Item[] => s.transcript.visible;
+export const sessionItems = (s: Session): Item[] => (s.isAcp ? acpFor(s).items.filter((i) => !i.hidden) : s.transcript.visible);

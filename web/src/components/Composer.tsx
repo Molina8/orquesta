@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDraft, onDraft, setDraft, type DraftAtt } from '../drafts';
 import { Icon } from '../icons';
-import { act, addOutbox, api, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
+import { AGENT_LABEL, act, addOutbox, api, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
 import { EFFORTS, MODES, effortLabel, familyOf, modeInfo, modelHint } from '../util';
 import { Thumbs } from './Media';
 import { useDictation } from '../voice';
@@ -109,7 +109,12 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
   const curEffort = (s ? s.effort : effort) || curInfo?.defaultEffort || null;
   const change = (body: { model?: string; effort?: string }) => { if (s) act(s.id, 'model', body).catch(() => {}); };
   const curMode = modeInfo(mode ?? s?.mode);
-  const ctx = s?.statusline?.context;
+  // Agentes ACP: sus propios modelos y modos. Claude Code con proveedor de API: el modelo elegido al crearla.
+  const acp = s?.acp || null;
+  const fixedModel = !acp && !!s?.provider;
+  const acpModel = acp ? acp.models.find((m) => m.id === acp.model)?.label || acp.model || 'Modelo' : null;
+  const acpMode = acp?.modes.find((m) => m.id === acp.mode);
+  const ctx = s?.acp ? s.acp.context ?? undefined : s?.statusline?.context;
 
   async function addFiles(files: FileList | File[]) {
     const k = key;
@@ -178,7 +183,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
         {atts.length > 0 && <Thumbs urls={atts.map((a) => a.url)} names={atts.map((a) => a.name)} small onRemove={(i) => setAtts(atts.filter((_, j) => j !== i))} />}
-        <textarea ref={ta} rows={1} value={text} placeholder={placeholder || 'Escribe a Claude Code'} aria-label="Mensaje"
+        <textarea ref={ta} rows={1} value={text} placeholder={placeholder || `Escribe a ${s?.acp?.name || (s?.agent && s.agent !== 'claude' ? AGENT_LABEL[s.agent] : 'Claude Code')}`} aria-label="Mensaje"
           onChange={(e) => { setText(e.target.value); updateSug(e.target.value, e.target.selectionStart); }}
           onBlur={() => setTimeout(() => setSug(null), 150)}
           onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); addFiles(files); } }}
@@ -201,10 +206,13 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           <button className="sendb" onClick={voice.stop} aria-label="Terminar y transcribir"><Icon n="check" /></button>
         </div> : <div className="crow">
           <button className="chip plus" onClick={plus.open} aria-label="Adjuntar"><Icon n="plus" /></button>
-          {(setModel || s) && <button className="chip" onClick={modelMenu.open}><b>{curModel}</b>{curEffort && ' ' + effortLabel(curEffort)}<Icon n="down" size={12} /></button>}
-          {ctx !== undefined && (s ? <ContextButton s={s} ctx={ctx} /> : <span className="chip" title="Contexto usado"><Ring p={ctx} c={ctx >= 70 ? 'var(--att)' : undefined} />{Math.round(ctx)}%</span>)}
+          {acp ? <button className="chip" onClick={acp.models.length ? modelMenu.open : undefined} title={acp.name}><b>{acpModel}</b>{acp.models.length > 0 && <Icon n="down" size={12} />}</button>
+            : fixedModel ? <span className="chip" title="Modelo del proveedor de API (fijado al crear la sesión)"><b>{s!.model || 'Modelo'}</b></span>
+            : (setModel || s) && <button className="chip" onClick={modelMenu.open}><b>{curModel}</b>{curEffort && ' ' + effortLabel(curEffort)}<Icon n="down" size={12} /></button>}
+          {ctx !== undefined && ctx !== null && (s && !s.acp ? <ContextButton s={s} ctx={ctx} /> : <span className="chip" title="Contexto usado"><Ring p={ctx} c={ctx >= 70 ? 'var(--att)' : undefined} />{Math.round(ctx)}%</span>)}
           <span style={{ flex: 1 }} />
-          {(setMode || s) && <button className="chip mode" onClick={modeMenu.open} style={{ ['--c' as any]: curMode.c }}><span className="d" />{curMode.label}<Icon n="down" size={12} /></button>}
+          {acp ? acp.modes.length > 0 && <button className="chip mode" onClick={modeMenu.open}><span className="d" />{acpMode?.label || acp.mode}<Icon n="down" size={12} /></button>
+            : (setMode || s) && <button className="chip mode" onClick={modeMenu.open} style={{ ['--c' as any]: curMode.c }}><span className="d" />{curMode.label}<Icon n="down" size={12} /></button>}
           {voice.ok && (voice.phase === 'busy'
             ? <span className="chip t2" title="Transcribiendo"><span className="st starting" />Transcribiendo</span>
             : voice.elsewhere
@@ -215,7 +223,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           {working && !text.trim() && !atts.length
             ? <button className="sendb stop" onClick={() => act(s!.id, 'stop')} aria-label="Parar"><i /></button>
             : <>
-              {working && <button className="chip how" onClick={howMenu.open} title="Cómo enviarlo mientras Claude trabaja">{HOW.find((h) => h.id === prefs.sendHow)!.label}<Icon n="down" size={12} /></button>}
+              {working && <button className="chip how" onClick={howMenu.open} title="Cómo enviarlo mientras trabaja">{HOW.find((h) => h.id === prefs.sendHow)!.label}<Icon n="down" size={12} /></button>}
               <button className="sendb" onClick={() => send()} disabled={(!text.trim() && !atts.length) || atts.some((a) => a.uploading)}
                 aria-label={working ? HOW.find((h) => h.id === prefs.sendHow)!.label : 'Enviar'}><Icon n={working ? HOW.find((h) => h.id === prefs.sendHow)!.icon : 'up'} /></button>
             </>}
@@ -228,7 +236,16 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         <MenuItem icon="image" label="Foto o archivo" onClick={() => { plus.close(); fileIn.current?.click(); }} />
         <MenuItem icon="camera" label="Hacer una foto" onClick={() => { plus.close(); camIn.current?.click(); }} />
       </Popover>}
-      {modelMenu.anchor && <Popover anchor={modelMenu.anchor} onClose={modelMenu.close} up>
+      {modelMenu.anchor && acp && <Popover anchor={modelMenu.anchor} onClose={modelMenu.close} up>
+        <div className="mh">Modelo de {acp.name || 'el agente'}</div>
+        <div className="acp-models">{acp.models.map((m) => <MenuItem key={m.id} label={m.label} hint={m.label !== m.id ? m.id : undefined} on={acp.model === m.id}
+          onClick={() => { modelMenu.close(); if (acp.model !== m.id) change({ model: m.id }); }} />)}</div>
+      </Popover>}
+      {modeMenu.anchor && acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
+        <div className="mh">Modo</div>
+        {acp.modes.map((m) => <MenuItem key={m.id} label={m.label} on={acp.mode === m.id} onClick={() => { modeMenu.close(); act(s!.id, 'mode', { mode: m.id }); }} />)}
+      </Popover>}
+      {modelMenu.anchor && !acp && <Popover anchor={modelMenu.anchor} onClose={modelMenu.close} up>
         <div className="mh">Modelo</div>
         {models.map((m) => <MenuItem key={m.alias} label={m.label} hint={modelHint(m.alias)} on={curAlias === m.alias}
           onClick={() => { modelMenu.close(); if (curAlias === m.alias) return; if (setModel) setModel(m.alias); else change({ model: m.alias }); }} />)}
@@ -239,13 +256,13 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         {s?.alive && <div className="mh" style={{ paddingTop: 8 }}>Al cambiarlo, la conversación se reabre en unos segundos.</div>}
       </Popover>}
       {howMenu.anchor && <Popover anchor={howMenu.anchor} onClose={howMenu.close} up align="right">
-        <div className="mh">Mientras Claude trabaja</div>
+        <div className="mh">Mientras trabaja</div>
         {HOW.map((h) => <MenuItem key={h.id} icon={h.icon} on={prefs.sendHow === h.id}
           label={<span style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>{h.label}{!isTouch() && <kbd>{h.key}</kbd>}</span>} hint={h.hint}
           onClick={() => { howMenu.close(); setPrefs({ sendHow: h.id }); }} />)}
         <div className="mh" style={{ paddingTop: 8 }}>Lo eliges una vez y se queda así. Los atajos funcionan siempre.</div>
       </Popover>}
-      {modeMenu.anchor && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
+      {modeMenu.anchor && !acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
         <div className="mh">Permisos</div>
         {MODES.map((m) => <MenuItem key={m.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="d" style={{ width: 7, height: 7, borderRadius: '50%', background: m.c }} />{m.label}</span>} hint={m.hint} on={curMode.id === m.id}
           onClick={() => { modeMenu.close(); if (setMode) setMode(m.id); else if (s) act(s.id, 'mode', { mode: m.id }); }} />)}

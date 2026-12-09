@@ -4,6 +4,7 @@ import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
 import { ago, bytes, dur, hhmm } from '../util';
 import { Ring, ask } from './ui';
+import { AgentesSection } from './Agentes';
 
 type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
 type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
@@ -87,6 +88,7 @@ export function Servidor() {
             </div>))}</div>
         </>}
 
+        <AgentesSection />
         <Version />
 
         {r && <>

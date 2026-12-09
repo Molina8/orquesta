@@ -14,7 +14,15 @@ export type Session = {
   pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; nameAuto?: boolean;
   rama?: { branch: string; base: string } | null;
   queue?: { id: string; text: string }[];
+  agent?: AgentId; provider?: string | null;
+  acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
 };
+export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
+export type AgentsView = {
+  agents: { id: AgentId; label: string; engine: 'claude' | 'acp'; installed: boolean; canLogin: boolean; loginHint?: string; loggedIn: boolean | null; providers: string[]; ownLogin: boolean; install: string; web: string; note?: string }[];
+  providers: { id: string; label: string; keyUrl: string; hint: string; models: string[]; set: boolean; masked: string | null }[];
+};
+export const AGENT_LABEL: Record<AgentId, string> = { claude: 'Claude Code', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };
 export type Item = {
   id: string; ts: number; kind: 'user' | 'assistant' | 'tool' | 'event';
   text?: string; images?: string[]; model?: string;
