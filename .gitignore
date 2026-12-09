@@ -12,3 +12,11 @@ config.json
 *.db-wal
 .orquesta/
 desktop/src-tauri/target/
+
+# Material de trabajo local (no se publica)
+PLAN.md
+docs/estado.md
+docs/fase-*.md
+docs/maquetas/
+poc/
+tools/

@@ -1,7 +1,7 @@
 // El chat: tus mensajes, el texto de Claude y filas de actividad plegadas con el "qué".
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
-import { act, go, useStore, type Item, type Session } from '../store';
+import { act, agentName, go, useStore, type Item, type Session } from '../store';
 import { STATUS_TEXT, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
 import { Markdown } from './Markdown';
 import { Thumbs } from './Media';
@@ -43,14 +43,14 @@ export function Chat({ s, onPath }: Props) {
         <div className="col">
           {items === undefined && <div className="chat-empty"><span className="st starting" /></div>}
           {items !== undefined && !blocks.length && !outbox.length && !s.pending.length && (
-            <div className="chat-empty"><SessionIcon s={s} size="big" /><h2>{s.status === 'starting' ? 'Arrancando Claude Code…' : 'Claude Code está listo'}</h2>
+            <div className="chat-empty"><SessionIcon s={s} size="big" /><h2>{s.status === 'starting' ? `Arrancando ${agentName(s)}…` : `${agentName(s)} está listo`}</h2>
               <div style={{ fontSize: 13 }}>{s.cwd.replace(/^\/home\/[^/]+/, '~')}</div></div>
           )}
           {blocks.map((b) => <BlockView key={blockKey(b)} b={b} s={s} onPath={onPath} />)}
           {outbox.map((o) => (
             <div key={o.key} style={{ display: 'contents' }}>
               <div className="u queued">{o.images.length > 0 && <Thumbs urls={o.images} small />}{o.text}</div>
-              <div className="u-note">{o.how === 'parar' && o.queued ? 'Parando a Claude para enviárselo…' : o.queued ? 'Claude lo leerá al terminar el paso que está haciendo' : 'Enviando…'}</div>
+              <div className="u-note">{o.how === 'parar' && o.queued ? 'Parándolo para enviárselo…' : o.queued ? 'Lo leerá al terminar el paso que está haciendo' : 'Enviando…'}</div>
             </div>
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}

@@ -23,6 +23,8 @@ export type AgentsView = {
   providers: { id: string; label: string; keyUrl: string; hint: string; models: string[]; set: boolean; masked: string | null }[];
 };
 export const AGENT_LABEL: Record<AgentId, string> = { claude: 'Claude Code', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };
+/** Nombre del agente de una sesión (Claude Code si no dice otro). */
+export const agentName = (s?: { agent?: string | null } | null) => AGENT_LABEL[(s?.agent || 'claude') as AgentId] || 'El agente';
 export type Item = {
   id: string; ts: number; kind: 'user' | 'assistant' | 'tool' | 'event';
   text?: string; images?: string[]; model?: string;

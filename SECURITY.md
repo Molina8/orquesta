@@ -1,6 +1,6 @@
 # Seguridad
 
-Orquesta controla Claude Code y abre terminales en la máquina donde corre, así que un fallo puede ser grave.
+Orquesta controla agentes de IA y abre terminales en la máquina donde corre, así que un fallo puede ser grave.
 
 **No abras un issue público para un fallo de seguridad.** Repórtalo en privado desde la pestaña *Security* del repositorio (*Report a vulnerability*). Incluye qué versión usas, cómo reproducirlo y qué se consigue con él.
 

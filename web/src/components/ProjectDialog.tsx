@@ -1,6 +1,6 @@
 // Crear o editar un proyecto: carpeta nueva en ~/proyectos o una carpeta que ya existe, con icono y color.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Icon } from '../icons';
+import { Icon, PROJECT_ICONS, ProjIcon, glyphOf } from '../icons';
 import { api, go, useStore, type Project } from '../store';
 import { COLOR_HEX, colorBg } from '../util';
 import { Modal } from './ui';
@@ -11,7 +11,6 @@ const ls = new Set<() => void>();
 export const openProjectDialog = (project?: Project, then?: (p: Project) => void) => { dialog = { project, then }; ls.forEach((l) => l()); };
 const close = () => { dialog = null; ls.forEach((l) => l()); };
 
-const EMOJIS = ['📁', '🎼', '📸', '🛒', '🍰', '⏱', '🎬', '🧪', '🤖', '📊', '🧾', '💬', '🎨', '🛠', '🌐', '📱', '🔒', '📚', '🚀', '🧠', '🏠', '💡', '🎧', '🗂', '⚙️', '🦊', '🌱', '🍕', '🧩', '✉️'];
 
 export function ProjectDialog() {
   const d = useSyncExternalStore((l) => { ls.add(l); return () => ls.delete(l); }, () => dialog);
@@ -23,7 +22,7 @@ function Inner({ project, then }: { project?: Project; then?: (p: Project) => vo
   const colors = useStore((s) => s.colors);
   const [tab, setTab] = useState<'nueva' | 'existente'>('nueva');
   const [name, setName] = useState(project?.name || '');
-  const [icon, setIcon] = useState(project?.icon || '📁');
+  const [icon, setIcon] = useState(glyphOf(project?.icon));
   const [color, setColor] = useState(project?.color || 'violet');
   const [dir, setDir] = useState<{ path: string; parent: string | null; entries: { name: string; path: string; git: boolean; project: boolean }[] } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -49,7 +48,7 @@ function Inner({ project, then }: { project?: Project; then?: (p: Project) => vo
   return (
     <Modal onClose={close} width={480}>
       <h3>{project ? 'Editar proyecto' : 'Nuevo proyecto'}</h3>
-      <div className="sub">{project ? project.path.replace(/^\/home\/[^/]+/, '~') : 'Un proyecto es una carpeta del mini PC donde trabajan tus sesiones.'}</div>
+      <div className="sub">{project ? project.path.replace(/^\/home\/[^/]+/, '~') : 'Un proyecto es una carpeta del servidor donde trabajan tus sesiones.'}</div>
       {!project && <div className="seg" style={{ display: 'inline-flex', marginBottom: 4 }}>
         <button className={tab === 'nueva' ? 'on' : ''} onClick={() => setTab('nueva')}>Carpeta nueva</button>
         <button className={tab === 'existente' ? 'on' : ''} onClick={() => setTab('existente')}>Carpeta existente</button>
@@ -74,8 +73,8 @@ function Inner({ project, then }: { project?: Project; then?: (p: Project) => vo
         onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
       <label>Icono</label>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <span className="pi" style={{ width: 40, height: 40, borderRadius: 10, fontSize: 21, background: colorBg(color) }}>{icon}</span>
-        <div className="emojis" style={{ flex: 1 }}>{EMOJIS.map((e) => <button key={e} className={icon === e ? 'on' : ''} onClick={() => setIcon(e)}>{e}</button>)}</div>
+        <ProjIcon icon={icon} color={color} size={40} className="pi-big" />
+        <div className="emojis" style={{ flex: 1 }}>{PROJECT_ICONS.map((e) => <button key={e} className={icon === e ? 'on' : ''} onClick={() => setIcon(e)} aria-label={e}><Icon n={e} size={17} /></button>)}</div>
       </div>
       <label>Color</label>
       <div className="swatches">{(colors.length ? colors : Object.keys(COLOR_HEX)).map((c) => (

@@ -1,4 +1,4 @@
-// Servidor: cómo va el mini PC, cuánto gasta cada sesión, otros Claude Code abiertos, límites y botón de pánico.
+// Servidor: cómo va el servidor, cuánto gasta cada sesión, otros Claude Code abiertos, límites y botón de pánico.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
@@ -14,7 +14,7 @@ type Report = { now: Point | null; short: Point[]; long: Point[]; sessions: Use[
 type Aviso = 'termino' | 'fallo' | 'servidor' | 'uso';
 const AVISOS: [Aviso, string, string][] = [
   ['termino', 'Cuando una sesión termina', 'Con el resumen de lo que ha hecho'],
-  ['fallo', 'Cuando una sesión falla', 'Errores de Claude Code o de la API'],
+  ['fallo', 'Cuando una sesión falla', 'Errores del agente o de la API'],
   ['servidor', 'Cuando el servidor va al límite', 'Al saltar el freno de memoria'],
   ['uso', 'Cuando el uso de Claude pasa del 80 %', 'En la ventana de 5 horas o en la semana'],
 ];
@@ -50,7 +50,7 @@ export function Servidor() {
         <div className="tiles">
           <Tile label="CPU" value={sys ? `${sys.cpu} %` : '–'} sub={sys ? `carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos${sys.temp ? ` · ${sys.temp} °C` : ''}` : ''} p={sys?.cpu} />
           <Tile label="Memoria" value={sys ? `${sys.ram} %` : '–'} sub={sys ? `${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(0)} GB${sys.swapTotal ? ` · swap ${((sys.swapUsed || 0) / 2 ** 30).toFixed(1)} de ${(sys.swapTotal / 2 ** 30).toFixed(0)} GB` : ''}` : ''} p={sys?.ram} warn={r?.limits.frenoRam} />
-          <Tile label="Claude Code" value={bytes(claudeTotal)} sub={`${r?.sessions.length || 0} en Orquesta · ${r?.others.length || 0} fuera`} />
+          <Tile label="Agentes" value={bytes(claudeTotal)} sub={`${r?.sessions.length || 0} en Orquesta · ${r?.others.length || 0} fuera`} />
           <Tile label="Disco" value={r?.disk ? `${Math.round((1 - r.disk.free / r.disk.total) * 100)} %` : '–'} sub={r?.disk ? `${bytes(r.disk.free)} libres` : ''} p={r?.disk ? (1 - r.disk.free / r.disk.total) * 100 : undefined} />
           <Tile label="Uso de Claude" value={usage?.h5 !== undefined ? `${Math.round(usage.h5)} %` : '–'} sub={usage?.d7 !== undefined ? `en 5 horas · ${Math.round(usage.d7)} % esta semana` : 'en 5 horas'} p={usage?.h5} />
         </div>
@@ -72,14 +72,14 @@ export function Servidor() {
               <span className="ul-v">{bytes(u.rss)}</span><span className="ul-v t3">{u.cpu} % CPU</span>
             </button>
           ))}
-          {r && !r.sessions.length && <div className="t3" style={{ fontSize: 13, padding: 8 }}>No hay ningún Claude Code abierto desde Orquesta.</div>}
+          {r && !r.sessions.length && <div className="t3" style={{ fontSize: 13, padding: 8 }}>No hay ningún agente abierto desde Orquesta.</div>}
         </div>
         <div className="btns"><button className="btn" onClick={() => api('/api/sleep-idle', { body: {} }).then((d) => { toast(d.slept ? `${d.slept === 1 ? 'Dormida 1 sesión' : `Dormidas ${d.slept} sesiones`}` : 'No había sesiones en reposo', 'ok'); load(); })}>
           <Icon n="moon" size={14} />Dormir las que están en reposo</button>
-          <span className="t3" style={{ fontSize: 12.5, alignSelf: 'center' }}>Cierra su Claude Code para liberar memoria; la conversación sigue y despierta al escribirle.</span></div>
+          <span className="t3" style={{ fontSize: 12.5, alignSelf: 'center' }}>Cierra su agente para liberar memoria; la conversación sigue y despierta al escribirle.</span></div>
 
         {r && r.others.length > 0 && <>
-          <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Otros Claude Code en el mini PC</h2>
+          <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Otros Claude Code en el servidor</h2>
           <div className="usage-list">{r.others.map((o) => (
             <div key={o.pid} className="ul-row">
               <span className="ul-name">{o.cwd}<small>abierto hace {ago(o.since).replace('ahora', 'un momento')}</small></span>
@@ -97,7 +97,7 @@ export function Servidor() {
             <Limit label="Sesiones hijas trabajando a la vez" hint="Las demás esperan en cola" value={r.limits.maxActivas} opts={[2, 3, 4, 6, 8]} fmt={(v) => String(v)} set={(v) => setLimit('maxActivas', v)} />
             <Limit label="Freno automático de memoria" hint="Por encima, lo nuevo espera en cola" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
             <Limit label="Memoria por sesión" hint="Por encima, el sistema la frena a ella sola (aplica al abrirla)" value={r.limits.memoriaSesion} opts={[2, 3, 4, 6]} fmt={(v) => `${v} GB`} set={(v) => setLimit('memoriaSesion', v)} />
-            <Limit label="Dormir sesiones en reposo" hint="Cierra su Claude Code tras ese tiempo sin hacer nada" value={r.limits.dormirHoras} opts={[0, 2, 6, 24]} fmt={(v) => (v ? `${v} h` : 'Nunca')} set={(v) => setLimit('dormirHoras', v)} />
+            <Limit label="Dormir sesiones en reposo" hint="Cierra su agente tras ese tiempo sin hacer nada" value={r.limits.dormirHoras} opts={[0, 2, 6, 24]} fmt={(v) => (v ? `${v} h` : 'Nunca')} set={(v) => setLimit('dormirHoras', v)} />
           </div>
           <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Avisos</h2>
           <div className="t3" style={{ fontSize: 12.5, marginBottom: 6 }}>Las preguntas y permisos siempre avisan. No llega nada de una sesión que tienes abierta a la vista.</div>
@@ -200,7 +200,7 @@ function Version() {
     </div>
     {u?.newer && <>
       {u.notes && <div className="version-notes">{u.notes}</div>}
-      <div className="t3" style={{ fontSize: 12.5, marginTop: 8 }}>Para instalarla en el mini PC: <code>cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta</code></div>
+      <div className="t3" style={{ fontSize: 12.5, marginTop: 8 }}>Para instalarla en el servidor: <code>cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta</code></div>
     </>}
   </>;
 }

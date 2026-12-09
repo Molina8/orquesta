@@ -23,7 +23,7 @@ const isTouch = () => matchMedia('(hover: none)').matches;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 // Formas de enviar mientras Claude trabaja.
 const HOW: { id: SendHow; label: string; hint: string; key: string; icon: string }[] = [
-  { id: 'ahora', label: 'Al momento', hint: 'Claude lo lee al terminar el paso que está haciendo y corrige el rumbo sin parar', key: 'Intro', icon: 'up' },
+  { id: 'ahora', label: 'Al momento', hint: 'Lo lee al terminar el paso que está haciendo y corrige el rumbo sin parar', key: 'Intro', icon: 'up' },
   { id: 'cola', label: 'Encolar', hint: 'Espera a que termine y se envía como mensaje nuevo', key: 'Alt+Intro', icon: 'clock' },
   { id: 'parar', label: 'Parar y enviar', hint: 'Interrumpe lo que hace y le manda esto', key: isMac ? '⌘+Intro' : 'Ctrl+Intro', icon: 'stop' },
 ];
@@ -169,7 +169,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         ))}
       </div>}
       {s?.queue && s.queue.length > 0 && <div className="qtray">
-        <div className="qh"><Icon n="clock" size={13} />{s.queue.length === 1 ? 'En cola: se enviará cuando Claude termine' : `${s.queue.length} en cola: se enviarán por orden cuando Claude termine`}</div>
+        <div className="qh"><Icon n="clock" size={13} />{s.queue.length === 1 ? 'En cola: se enviará cuando termine' : `${s.queue.length} en cola: se enviarán por orden cuando Claude termine`}</div>
         {s.queue.map((x) => { const q = queuedText(x.text); return (
           <div key={x.id} className="qi">
             <span className="qt">{q.text || '(solo adjuntos)'}{q.imgs > 0 && <span className="t3"> · {q.imgs === 1 ? '1 adjunto' : `${q.imgs} adjuntos`}</span>}</span>

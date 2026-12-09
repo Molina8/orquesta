@@ -1,5 +1,5 @@
 {
-  "name": "Orquesta", "short_name": "Orquesta", "description": "Tus sesiones de Claude Code, en el móvil y en el escritorio",
+  "name": "Orquesta", "short_name": "Orquesta", "description": "Orquestador de agentes de IA para programar, en tu propia máquina",
   "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any",
   "background_color": "#0E1015", "theme_color": "#0E1015", "lang": "es",
   "icons": [

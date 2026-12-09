@@ -1,6 +1,6 @@
 // Recetas (encargos que repites), tareas programadas que las lanzan solas y el parte de la mañana.
 import { useEffect, useState } from 'react';
-import { Icon } from '../icons';
+import { Icon, PROJECT_ICONS, ProjIcon, glyphOf } from '../icons';
 import { api, go, toast, useStore } from '../store';
 import { EFFORTS, MODES, ago, colorBg, modelName } from '../util';
 import { Modal, ask } from './ui';
@@ -43,10 +43,10 @@ export function Recetas() {
           const p = proj(r.project_id);
           return (
             <div key={r.id} className="rc">
-              <span className="rc-i">{r.icon}</span>
+              <span className="rc-i"><Icon n={glyphOf(r.icon)} size={17} /></span>
               <div style={{ minWidth: 0, flex: 1 }} role="button" onClick={() => setEdit(r)}>
                 <div className="rc-n">{r.name}{r.role === 'directora' && <Icon n="batuta" size={12} />}</div>
-                <div className="rc-s">{[p ? `${p.icon} ${p.name}` : 'Cualquier proyecto', r.model && modelName(r.model) || r.model].filter(Boolean).join(' · ')} — {r.prompt.slice(0, 90)}</div>
+                <div className="rc-s">{[p ? p.name : 'Cualquier proyecto', r.model && modelName(r.model) || r.model].filter(Boolean).join(' · ')} — {r.prompt.slice(0, 90)}</div>
               </div>
               <button className="btn" onClick={() => setSched({ recipe_id: r.id, project_id: r.project_id, days: '1,2,3,4,5', time: '08:00' })} title="Programar"><Icon n="calendar" size={14} /></button>
               <button className="btn go" onClick={() => runRecipe(r)}><Icon n="play" size={13} />Lanzar</button>
@@ -63,8 +63,8 @@ export function Recetas() {
             <div key={s.id} className={'rc' + (s.enabled ? '' : ' off')}>
               <span className="rc-time">{s.time}</span>
               <div style={{ minWidth: 0, flex: 1 }} role="button" onClick={() => setSched(s)}>
-                <div className="rc-n">{r?.icon} {r?.name || 'Receta borrada'}</div>
-                <div className="rc-s">{daysText(s.days)}{p ? ` · ${p.icon} ${p.name}` : ''}{s.last_run ? ` · última vez ${ago(s.last_run)}` : ''}</div>
+                <div className="rc-n">{r?.name || 'Receta borrada'}</div>
+                <div className="rc-s">{daysText(s.days)}{p ? ` · ${p.name}` : ''}{s.last_run ? ` · última vez ${ago(s.last_run)}` : ''}</div>
               </div>
               <button className={'switch' + (s.enabled ? ' on' : '')} role="switch" aria-checked={!!s.enabled} aria-label="Activada"
                 onClick={() => api('/api/schedules', { body: { ...s, enabled: s.enabled ? 0 : 1 } }).then(reload)}><i /></button>
@@ -90,19 +90,21 @@ function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: ()
   const projects = useStore((s) => s.projects);
   const models = useStore((s) => s.models);
   const set = (k: keyof Recipe, v: any) => setF({ ...f, [k]: v || null });
+  const [picking, setPicking] = useState(false);
   const save = () => api('/api/recipes', { body: f }).then(() => { onSaved(); onClose(); }).catch((e) => toast(e.message, 'err'));
   return (
     <Modal onClose={onClose} width={520}>
       <h3>{r.id ? 'Editar receta' : 'Nueva receta'}</h3>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <input className="input" style={{ width: 52, textAlign: 'center', fontSize: 18 }} value={f.icon || ''} onChange={(e) => set('icon', [...e.target.value].slice(-1).join(''))} aria-label="Icono" />
+        <button className="input rc-pick" onClick={() => setPicking(!picking)} aria-label="Icono" title="Icono"><Icon n={glyphOf(f.icon)} size={18} /></button>
         <input className="input" placeholder="Nombre (p. ej. «Revisar dependencias»)" value={f.name || ''} onChange={(e) => set('name', e.target.value)} autoFocus />
       </div>
+      {picking && <div className="emojis" style={{ marginTop: 8 }}>{PROJECT_ICONS.map((e) => <button key={e} className={glyphOf(f.icon) === e ? 'on' : ''} onClick={() => { set('icon', e); setPicking(false); }} aria-label={e}><Icon n={e} size={17} /></button>)}</div>}
       <label>Encargo</label>
-      <textarea className="input" rows={6} placeholder="Lo que le dirías a Claude, completo" value={f.prompt || ''} onChange={(e) => set('prompt', e.target.value)} />
+      <textarea className="input" rows={6} placeholder="Lo que le dirías al agente, completo" value={f.prompt || ''} onChange={(e) => set('prompt', e.target.value)} />
       <div className="grid2">
         <div><label>Proyecto</label><select className="input" value={f.project_id || ''} onChange={(e) => set('project_id', e.target.value)}>
-          <option value="">El que elijas al lanzarla</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}</select></div>
+          <option value="">El que elijas al lanzarla</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div><label>Modelo</label><select className="input" value={f.model || ''} onChange={(e) => set('model', e.target.value)}>
           <option value="">Por defecto</option>{models.map((m) => <option key={m.alias} value={m.alias}>{m.label}</option>)}</select></div>
         <div><label>Razonamiento</label><select className="input" value={f.effort || ''} onChange={(e) => set('effort', e.target.value)}>
@@ -134,12 +136,12 @@ function ScheduleDialog({ s, recipes, onClose, onSaved }: { s: Partial<Schedule>
       <select className="input" value={f.recipe_id || ''} onChange={(e) => setF({ ...f, recipe_id: e.target.value })}>{recipes.map((r) => <option key={r.id} value={r.id}>{r.icon} {r.name}</option>)}</select>
       <label>Proyecto</label>
       <select className="input" value={f.project_id || ''} onChange={(e) => setF({ ...f, project_id: e.target.value || null })}>
-        <option value="">El de la receta</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}</select>
+        <option value="">El de la receta</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <label>Días</label>
       <div className="days">{DAY_ORDER.map((d) => <button key={d} className={days.has(d) ? 'on' : ''} onClick={() => toggle(d)}>{DAYS[d]}</button>)}</div>
       <label>Hora</label>
       <input className="input" type="time" value={f.time || '08:00'} onChange={(e) => setF({ ...f, time: e.target.value })} style={{ width: 130 }} />
-      <div className="t3" style={{ fontSize: 12, marginTop: 10 }}>Se abre una sesión nueva con el encargo y te avisa cuando termine. Si el mini PC estaba apagado a esa hora, se lanza al encenderse si no han pasado más de 2 horas.</div>
+      <div className="t3" style={{ fontSize: 12, marginTop: 10 }}>Se abre una sesión nueva con el encargo y te avisa cuando termine. Si el servidor estaba apagado a esa hora, se lanza al encenderse si no han pasado más de 2 horas.</div>
       <div className="foot">
         {s.id && <button className="btn no" style={{ marginRight: 'auto' }} onClick={() => api(`/api/schedules/${s.id}`, { method: 'DELETE' }).then(() => { onSaved(); onClose(); })}>Quitar</button>}
         <button className="btn" onClick={onClose}>Cancelar</button>
@@ -152,7 +154,7 @@ function ScheduleDialog({ s, recipes, onClose, onSaved }: { s: Partial<Schedule>
 // ---------- parte de la mañana (en la pantalla de inicio) ----------
 type Brief = {
   hours: number; line: string; finished: { id: string; name: string; at: number; summary: string; unseen: boolean }[]; needs: { id: string; name: string }[];
-  working: { id: string; name: string }[]; queued: number; dirty: { id: string; name: string; icon: string; files: number }[]; upcoming: { time: string; name: string }[];
+  working: { id: string; name: string }[]; queued: number; dirty: { id: string; name: string; icon: string; color?: string; files: number }[]; upcoming: { time: string; name: string }[];
   usage: { h5: number | null; d7: number | null } | null;
 };
 export function Parte({ compact }: { compact?: boolean }) {
@@ -171,7 +173,7 @@ export function Parte({ compact }: { compact?: boolean }) {
           {b.finished.slice(0, 6).map((f) => <button key={f.id} className="pt-row" onClick={() => go(`s/${f.id}`)}>
             <span className={'pt-dot' + (f.unseen ? ' new' : '')} /><span className="pt-n">{f.name}</span><span className="pt-x">{f.summary}</span></button>)}</div>}
         {b.dirty.length > 0 && <div className="pt-sec"><div className="pt-t">Cambios sin commit</div>
-          <div className="pt-chips">{b.dirty.map((p) => <span key={p.id} className="pchip" style={{ background: colorBg('gray') }}>{p.icon} {p.name} · {p.files}</span>)}</div></div>}
+          <div className="pt-chips">{b.dirty.map((p) => <span key={p.id} className="pchip" style={{ background: colorBg('gray') }}><ProjIcon icon={p.icon} color={p.color} size={14} />{p.name} · {p.files}</span>)}</div></div>}
         {b.upcoming.length > 0 && <div className="pt-sec"><div className="pt-t">Hoy se lanzará</div>
           {b.upcoming.map((u, i) => <div key={i} className="pt-row static"><span className="pt-n">{u.time}</span><span className="pt-x">{u.name}</span></div>)}</div>}
         {!b.finished.length && !b.dirty.length && !b.upcoming.length && <div className="t3" style={{ fontSize: 13 }}>Nada que contar todavía.</div>}

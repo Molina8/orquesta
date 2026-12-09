@@ -209,7 +209,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   }
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/unarchive$/)) && method === 'POST') return json(res, 200, S.unarchive(m[1]).view());
 
-  // Historial: archivadas + todas las conversaciones de Claude Code del mini PC + búsqueda.
+  // Historial: archivadas + todas las conversaciones de Claude Code del servidor + búsqueda.
   if (p === '/api/history') {
     const ids = q.allIds();
     const archived = q.archived().map((r) => ({ id: r.id, name: r.name, cwd: r.cwd, projectId: r.project_id, lastActivity: r.last_activity, model: r.model }));
@@ -359,7 +359,7 @@ S.bus.on('finished', (s: S.Session) => {
   const vis = s.transcript.visible;
   const tail = vis[vis.length - 1];
   if (tail?.kind === 'event' && tail.event === 'error') {
-    if (aviso('fallo')) push({ title: `${s.row.name} ha fallado`, body: String(tail.text || 'Claude Code devolvió un error').slice(0, 180), url: `/#/s/${s.id}`, tag: s.id });
+    if (aviso('fallo')) push({ title: `${s.row.name} ha fallado`, body: String(tail.text || 'El agente devolvió un error').slice(0, 180), url: `/#/s/${s.id}`, tag: s.id });
     return;
   }
   if (!aviso('termino')) return;

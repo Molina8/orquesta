@@ -49,7 +49,7 @@ function PermissionCard({ s, p }: { s: Session; p: Pending }) {
       {detail && (showCmd
         ? <div className="cmd">{detail}</div>
         : <button className="t2" style={{ fontSize: 12.5 }} onClick={() => setShowCmd(true)}>Ver detalle</button>)}
-      {denying && <textarea className="input" style={{ marginTop: 8, minHeight: 56 }} placeholder="Por qué no (opcional): Claude lo leerá" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
+      {denying && <textarea className="input" style={{ marginTop: 8, minHeight: 56 }} placeholder="Por qué no (opcional): el agente lo leerá" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
       <div className="btns">
         {!denying ? <>
           <button className="btn go" disabled={busy} onClick={() => decide({ behavior: 'allow' })}>Permitir</button>

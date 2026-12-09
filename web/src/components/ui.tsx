@@ -110,11 +110,10 @@ export function Dialogs() {
 }
 
 /** Icono de una sesión: batuta si es directora, el de Claude si no. */
-const AGENT_ICON: Record<string, string> = { antigravity: 'sparkle', codex: 'command', opencode: 'terminal' };
 export function SessionIcon({ s, size }: { s?: { role?: string | null; status?: string; agent?: string | null }; size?: 'sm' | 'big' }) {
   const dir = s?.role === 'directora';
   const ag = s?.agent && s.agent !== 'claude' ? s.agent : '';
-  return <span className={['ico', size, dir ? 'dir' : '', ag ? 'ag-' + ag : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')}><Icon n={dir ? 'batuta' : ag ? AGENT_ICON[ag] : 'claude'} /></span>;
+  return <span className={['ico', size, dir ? 'dir' : '', ag ? 'ag-' + ag : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')}><Icon n={dir ? 'batuta' : ag || 'claude'} /></span>;
 }
 
 /** Logo de Orquesta: símbolo y nombre. */

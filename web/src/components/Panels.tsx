@@ -116,7 +116,7 @@ function ChangesPanel({ s, head }: { s: Session; head: Head }) {
         : <div key={i} className={'ln' + (l.t === '+' ? ' plus' : l.t === '-' ? ' minus' : '')}><span className="n">{l.n ?? ''}</span><span className="m">{l.t === '+' ? '+' : l.t === '-' ? '−' : ' '}</span><span>{l.text}</span></div>)}</div></div>
       <div className="panel-foot">
         <span className="t2" style={{ fontSize: 12.5, alignSelf: 'center', marginRight: 'auto' }}><span className="add">+{total!.add}</span> <span className="del">−{total!.del}</span></span>
-        <button className="btn" onClick={() => { ask({ title: '¿Pedir a Claude que deshaga estos cambios?', text: 'Volverá la carpeta al último commit. Antes te dirá qué va a deshacer.', ok: 'Pedirlo' }).then((y) => { if (y) act(s.id, 'send', { text: 'Deshaz los cambios sin guardar en git de esta carpeta y déjala como en el último commit. Antes, dime en una frase qué vas a deshacer.' }); }); }}><Icon n="undo" size={14} />Pedir que lo deshaga</button>
+        <button className="btn" onClick={() => { ask({ title: '¿Pedir al agente que deshaga estos cambios?', text: 'Volverá la carpeta al último commit. Antes te dirá qué va a deshacer.', ok: 'Pedirlo' }).then((y) => { if (y) act(s.id, 'send', { text: 'Deshaz los cambios sin guardar en git de esta carpeta y déjala como en el último commit. Antes, dime en una frase qué vas a deshacer.' }); }); }}><Icon n="undo" size={14} />Pedir que lo deshaga</button>
         <button className="btn go" onClick={() => act(s.id, 'send', { text: 'Haz commit de los cambios con un mensaje claro en español que explique qué y por qué.' })}>Hacer commit</button>
       </div>
     </>}
@@ -255,7 +255,7 @@ function WebPanel({ s, head }: { s: Session; head: Head }) {
     {head('Vista previa', home(s.cwd))}
     <div className="web-pick">
       {!data ? <div className="t2">Buscando servidores…</div> : <>
-        {mine.length ? mine.map(row) : <div className="empty-note">No hay ningún servidor arrancado en este proyecto. Pídele a Claude que lo levante (por ejemplo «arranca el servidor de desarrollo») y aparecerá aquí.</div>}
+        {mine.length ? mine.map(row) : <div className="empty-note">No hay ningún servidor arrancado en este proyecto. Pídele al agente que lo levante (por ejemplo «arranca el servidor de desarrollo») y aparecerá aquí.</div>}
         {others.length > 0 && <button className="lnk" onClick={() => setAll(!all)}>{all ? 'Ocultar' : 'Ver'} otros puertos de la máquina ({others.length})</button>}
         {all && others.map(row)}
         <form className="port-manual" onSubmit={(e) => { e.preventDefault(); const n = Number(new FormData(e.currentTarget).get('p')); if (n) choose(n); }}>

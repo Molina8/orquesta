@@ -5,29 +5,31 @@
 
 # Orquesta
 
-Una interfaz para usar **Claude Code** desde el móvil (PWA) y el escritorio, con las sesiones corriendo en tu propia máquina. Organiza el trabajo en proyectos y sesiones, enseña un chat limpio (qué se hace y por qué, con los detalles plegados) y deja que una sesión «directora» lance y coordine otras.
+Un orquestador de agentes de IA para programar, autoalojado en tu propia máquina y manejable desde el móvil (PWA) y el escritorio. Organiza el trabajo en proyectos y sesiones, enseña un chat limpio (qué se hace y por qué, con los detalles plegados) y deja que una sesión «directora» reparta el trabajo entre otras, cada una con el agente y el modelo que mejor le vaya.
 
-> *English:* Orquesta is a self-hosted web UI (PWA + desktop app) for driving the real interactive Claude Code CLI on your own machine: projects and sessions, a clean chat, permission prompts as buttons, multi-session orchestration and server monitoring. The UI is in Spanish.
+Funciona con **Claude Code**, **Codex**, **Antigravity** y **OpenCode**, con tus propias cuentas o con claves de API de **OpenRouter**, **xAI (Grok)** y **OpenAI**.
 
-Orquesta no sustituye a Claude Code ni usa el Agent SDK: cada sesión es un `claude` interactivo normal dentro de `tmux`. Orquesta escribe en él como lo harías tú, lee el transcript que Claude Code ya guarda y recibe sus hooks. Usa tu suscripción y tu configuración de siempre.
+> *English:* Orquesta is a self-hosted orchestrator for AI coding agents (Claude Code, Codex, Antigravity, OpenCode) with a PWA and desktop app: projects and sessions, a clean chat, permission prompts as buttons, multi-agent orchestration and server monitoring. The UI is in Spanish.
+
+Orquesta no sustituye a los agentes ni los imita: usa los oficiales, sin modificar y con tu configuración de siempre. Claude Code corre como un `claude` interactivo normal dentro de `tmux` (Orquesta lee su transcript y recibe sus hooks); los demás, por su protocolo oficial, el [Agent Client Protocol](https://agentclientprotocol.com).
 
 ## Qué hace
 
 - **Proyectos y sesiones** en una barra lateral en árbol, con el estado de cada una (trabajando, te necesita, por revisar, falló).
-- **Chat limpio**, permisos y preguntas de Claude como botones, adjuntos, dictado por voz transcrito en local (faster-whisper) y borradores que no se pierden.
-- **Orquestación**: una sesión directora crea hijas (con su propia rama de git si quieres), con cola y cupo; la vista *Partitura* enseña quién dirige a quién.
-- **Control del servidor**: CPU, memoria, disco y uso de Claude; límites por sesión, freno automático y botón de parar todo.
+- **Chat limpio**, permisos y preguntas del agente como botones, adjuntos, dictado por voz transcrito en local (faster-whisper) y borradores que no se pierden.
+- **Orquestación**: una sesión directora crea hijas (con el agente que haga falta) con su propia rama de git si quieres, con cola y cupo; la vista *Partitura* enseña quién dirige a quién.
+- **Control del servidor**: CPU, memoria, disco y uso de la suscripción de Claude; límites por sesión, freno automático y botón de parar todo.
 - **Avisos** Web Push, paleta de órdenes, recetas, tareas programadas, vista previa web de lo que estás desarrollando e historial con búsqueda.
 - **App de escritorio** (Tauri 2) para Windows y macOS.
-- **Varios agentes**: además de Claude Code (con tu suscripción o con OpenRouter), Antigravity, Codex y OpenCode (Grok de xAI, OpenRouter, OpenAI o sus modelos gratuitos), usados tal cual por su protocolo oficial ACP.
+- **Varios agentes y proveedores**: Claude Code (con tu suscripción o con OpenRouter), Codex, Antigravity y OpenCode (Grok de xAI, OpenRouter, OpenAI o sus modelos gratuitos). Se elige por sesión.
 
 ## Requisitos
 
 - Linux con `systemd` (probado en Ubuntu), Node.js 22 o superior, `tmux` y `git`.
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) instalado y con sesión iniciada (`~/.local/bin/claude`, o indica otra ruta con `ORQ_CLAUDE`).
+- Al menos un agente instalado. Para [Claude Code](https://docs.claude.com/en/docs/claude-code): con sesión iniciada en `~/.local/bin/claude` (u otra ruta con `ORQ_CLAUDE`).
 - Recomendado: [Tailscale](https://tailscale.com) para llegar desde el móvil sin abrir nada a internet.
 - Opcional, para el dictado: Python 3 con `faster-whisper` en `~/.orquesta/voz`.
-- Opcional, otros agentes (Orquesta detecta los que haya en `~/.local/bin` o en el `PATH`):
+- Otros agentes (Orquesta detecta los que haya en `~/.local/bin` o en el `PATH`):
   - Antigravity: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
   - Codex: `npm install -g --prefix ~/.local @agentclientprotocol/codex-acp @openai/codex`
   - OpenCode: `npm install -g --prefix ~/.local opencode-ai`
@@ -60,7 +62,7 @@ Servicio de usuario (`~/.config/systemd/user/orquesta.service`):
 
 ```ini
 [Unit]
-Description=Orquesta
+Description=Orquesta (orquestador de agentes de IA)
 
 [Service]
 WorkingDirectory=%h/orquesta/server
@@ -101,12 +103,12 @@ Para publicar una versión: sube `version` en `server/package.json`, haz commit 
 
 ## Seguridad
 
-Orquesta da a quien entra el control de Claude Code y una terminal en tu máquina. Trátala como un acceso SSH:
+Orquesta da a quien entra el control de tus agentes y una terminal en tu máquina. Trátala como un acceso SSH:
 
 - **No la expongas a internet.** Escucha solo en `127.0.0.1`; úsala a través de Tailscale o de otra red privada.
 - La contraseña y el secreto de la cookie se generan al azar en `~/.orquesta/config.json` (permisos `600`). Tras varios intentos fallidos, el login obliga a esperar.
 - Las peticiones que cambian algo y las conexiones en vivo (chat y terminal) se rechazan si el navegador dice que vienen de otra web, como la vista previa de un proyecto en el puerto de al lado.
-- Claude Code habla con Orquesta (hooks, statusline, MCP) con un token aleatorio por sesión.
+- Los agentes hablan con Orquesta (hooks, statusline, MCP) con un token aleatorio por sesión.
 
 Si encuentras un fallo de seguridad, lee [SECURITY.md](SECURITY.md).
 
@@ -116,7 +118,7 @@ Si encuentras un fallo de seguridad, lee [SECURITY.md](SECURITY.md).
 cd web && npx vite --host 127.0.0.1    # web en caliente contra el servidor de 127.0.0.1:18110
 ```
 
-Las pruebas de interfaz con Playwright están en `tools/`. El diseño y las decisiones están en `PLAN.md` y `docs/`.
+El servidor está en `server/src` (TypeScript que Node ejecuta con `tsx`, sin compilar) y la web en `web/src` (React y Vite). Para comprobar los tipos: `npx tsc -p server --noEmit` y `npx tsc -p web`.
 
 ## Licencia
 

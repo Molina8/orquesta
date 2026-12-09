@@ -19,8 +19,7 @@ export function useAgents() {
   return v;
 }
 
-const AGENT_ICON: Record<AgentId, string> = { claude: 'claude', antigravity: 'sparkle', codex: 'command', opencode: 'terminal' };
-export const agentIcon = (a?: string) => AGENT_ICON[(a || 'claude') as AgentId] || 'bot';
+export const agentIcon = (a?: string) => (a || 'claude') as AgentId;
 
 export function AgentesSection() {
   const v = useAgents();
@@ -43,7 +42,7 @@ export function AgentesSection() {
             {a.note && <div className="t2 ag-note">{a.note}</div>}
             {!a.installed && <div className="ag-note">Para instalarlo en el servidor: <code>{a.install}</code></div>}
           </div>
-          {a.installed && a.canLogin && <button className="btn" onClick={() => setLogin({ id: a.id, label: a.label, hint: a.loginHint })}><Icon n="logout" size={14} />Iniciar sesión</button>}
+          {a.installed && a.canLogin && <button className="btn" onClick={() => setLogin({ id: a.id, label: a.label, hint: a.loginHint })}><Icon n="login" size={14} />Iniciar sesión</button>}
         </div>
       ))}
     </div>

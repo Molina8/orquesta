@@ -1,7 +1,7 @@
 // Barra lateral: proyectos con sus sesiones (o agrupadas por estado) y la píldora de uso.
 import { useMemo, useState } from 'react';
-import { Icon } from '../icons';
-import { act, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
+import { Icon, ProjIcon } from '../icons';
+import { act, agentName, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
 import { STATUS_TEXT, ago, colorBg, indicator, modelName, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, Status, ask, useMenu } from './ui';
@@ -107,7 +107,7 @@ export function Sidebar({ sel }: { sel?: string }) {
         <button className="tb-btn" onClick={add.open} aria-label="Nuevo"><Icon n="plus" /></button>
       </div>
       <div className="side-list">
-        {!projects.length && <div className="empty-side">Aún no hay proyectos. Crea uno nuevo o añade una carpeta que ya tengas en el mini PC.
+        {!projects.length && <div className="empty-side">Aún no hay proyectos. Crea uno nuevo o añade una carpeta que ya tengas en el servidor.
           <div className="btns"><button className="btn go" onClick={() => openProjectDialog()}>Añadir proyecto</button></div></div>}
         {prefs.sideTab === 'proyectos'
           ? projects.map((p) => {
@@ -164,7 +164,7 @@ function ProjectHeader({ p, list, items }: { p: Project; list: Session[]; items:
       <button className="proj-b" onClick={list.length ? toggle : () => go(`nueva/${p.id}`)} aria-expanded={list.length ? !p.collapsed : undefined}
         title={`${p.path}\n${list.length ? (p.collapsed ? 'Desplegar' : 'Plegar') : 'Sin sesiones · toca para empezar una'}`}>
         <Icon n="right" size={13} className="chev-p" />
-        <span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>
+        <ProjIcon icon={p.icon} color={p.color} />
         <span className="pn">{p.name}</span>
         <span className="pm">
           {!!p.collapsed && top && <Status ind={top} />}
@@ -202,7 +202,7 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
         <Status ind={ended ? 'ended' : ind} />
         <div style={{ minWidth: 0 }}>
           <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.name}</div>
-          <div className="rs">{proj && <span className="rp">{proj.icon} {proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
+          <div className="rs">{proj && <span className="rp">{proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
         </div>
         {sub && <span role="button" tabIndex={0} className={'kids' + (sub.open ? ' open' : '')} title={sub.open ? 'Plegar sus hijas' : 'Ver sus hijas'}
           onClick={(e) => { e.stopPropagation(); onFold?.(); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onFold?.(); } }}>
@@ -221,7 +221,7 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
       <MenuItem icon="pin" label={s.pinned ? 'Dejar de fijar' : 'Fijar arriba'} onClick={() => { onClose(); act(s.id, 'pin', { pinned: !s.pinned }); }} />
       {s.status === 'queued' && <MenuItem icon="play" label="Empezar ya" hint="Sin esperar a que haya hueco" onClick={() => { onClose(); act(s.id, 'start'); }} />}
       {s.status === 'queued' ? null : s.alive
-        ? <MenuItem icon="stop" label="Cerrar Claude Code" hint="La conversación se guarda y puedes reanudarla" onClick={() => { onClose(); act(s.id, 'kill'); }} />
+        ? <MenuItem icon="stop" label={`Cerrar ${agentName(s)}`} hint="La conversación se guarda y puedes reanudarla" onClick={() => { onClose(); act(s.id, 'kill'); }} />
         : <MenuItem icon="play" label="Reanudar" hint="Vuelve a abrir esta conversación" onClick={() => { onClose(); act(s.id, 'resume'); }} />}
       <div className="sep" />
       <MenuItem icon="archive" danger label="Archivar" hint="Desaparece de la lista" onClick={() => { onClose(); ask({ title: `¿Archivar «${s.name}»?`, text: 'La encontrarás en Historial y podrás recuperarla.', ok: 'Archivar' }).then((y) => { if (y) { act(s.id, 'archive'); if (location.hash.includes(s.id)) go(''); } }); }} />

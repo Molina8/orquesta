@@ -1,4 +1,4 @@
-// Recursos del mini PC: CPU, RAM y carga, para la píldora de uso.
+// Recursos del servidor: CPU, RAM y carga, para la píldora de uso.
 import fs from 'node:fs';
 import os from 'node:os';
 

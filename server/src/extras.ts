@@ -112,7 +112,7 @@ export async function findFiles(cwd: string, query: string) {
   return scored.sort((a, b) => a.s - b.s).slice(0, 30).map((x) => x.f);
 }
 
-// ---------- historial de todas las conversaciones del mini PC ----------
+// ---------- historial de todas las conversaciones del servidor ----------
 export type Conversation = { id: string; title: string; cwd: string | null; mtime: number; size: number; prompt: string | null };
 let histCache: { at: number; list: Conversation[] } | null = null;
 

@@ -28,7 +28,7 @@ export const recipe = (id: string) => db.prepare('SELECT * FROM recipes WHERE id
 export function saveRecipe(r: Partial<Recipe>) {
   if (!r.name?.trim() || !r.prompt?.trim()) throw new Error('La receta necesita nombre y encargo');
   const row = { id: r.id || crypto.randomUUID().slice(0, 8), name: r.name.trim().slice(0, 80), prompt: r.prompt.trim(), project_id: r.project_id || null,
-    model: r.model || null, effort: r.effort || null, mode: r.mode || null, role: r.role || null, icon: r.icon || '📝', created_at: r.created_at || Date.now() };
+    model: r.model || null, effort: r.effort || null, mode: r.mode || null, role: r.role || null, icon: r.icon || 'book', created_at: r.created_at || Date.now() };
   db.prepare(`INSERT OR REPLACE INTO recipes (id, name, prompt, project_id, model, effort, mode, role, icon, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(row.id, row.name, row.prompt, row.project_id, row.model, row.effort, row.mode, row.role, row.icon, row.created_at);
   return row;
@@ -71,7 +71,7 @@ async function tick() {
   for (const s of schedules()) {
     if (!s.enabled || !s.days.split(',').includes(String(now.getDay())) || hhmm(now) < s.time) continue;
     if (s.last_run && today(new Date(s.last_run)) === today(now)) continue;
-    // Si el mini PC estaba apagado a esa hora, solo se recupera si han pasado menos de 2 horas.
+    // Si el servidor estaba apagado a esa hora, solo se recupera si han pasado menos de 2 horas.
     const [h, m] = s.time.split(':').map(Number);
     const due = new Date(now); due.setHours(h, m, 0, 0);
     db.prepare('UPDATE schedules SET last_run = ? WHERE id = ?').run(Date.now(), s.id);
@@ -106,12 +106,12 @@ export async function brief(hours = 12) {
   const working = live.filter((s) => s.status === 'working').map((s) => ({ id: s.id, name: s.row.name }));
   const queued = live.filter((s) => s.status === 'queued').length;
   // Proyectos con cambios sin guardar en git.
-  const dirty: { id: string; name: string; icon: string; files: number }[] = [];
+  const dirty: { id: string; name: string; icon: string; color: string; files: number }[] = [];
   await Promise.all(q.projects().map(async (p) => {
     try {
       const { stdout } = await run('git', ['-C', p.path, 'status', '--porcelain'], { timeout: 4000 });
       const n = stdout.split('\n').filter(Boolean).length;
-      if (n) dirty.push({ id: p.id, name: p.name, icon: p.icon, files: n });
+      if (n) dirty.push({ id: p.id, name: p.name, icon: p.icon, color: p.color, files: n });
     } catch { /* no es repositorio */ }
   }));
   const upcoming = schedules().filter((s) => s.enabled && s.days.split(',').includes(String(new Date().getDay())) && s.time > hhmm())

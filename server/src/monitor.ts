@@ -1,4 +1,4 @@
-// Vigilancia del mini PC: historial de CPU y RAM, consumo de cada sesión, otros Claude Code abiertos,
+// Vigilancia del servidor: historial de CPU y RAM, consumo de cada sesión, otros Claude Code abiertos,
 // freno automático cuando la RAM aprieta y sesiones dormidas cuando llevan mucho tiempo sin hacer nada.
 import fs from 'node:fs';
 import { CFG, HOME } from './config.ts';

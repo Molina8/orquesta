@@ -44,7 +44,7 @@ export function Partitura() {
           <div className="h-sec" style={{ marginTop: directors.length ? 18 : 0 }}>Sesiones</div>
           <div className="loose">{loose.map((s) => {
             const p = projects.find((x) => x.id === s.projectId);
-            return <Node key={s.id} s={s} items={items} project={p ? `${p.icon} ${p.name}` : undefined} />;
+            return <Node key={s.id} s={s} items={items} project={p ? p.name : undefined} />;
           })}</div>
         </>}
         {!sessions.length && <div className="t3" style={{ padding: '30px 4px', fontSize: 13.5 }}>No hay sesiones abiertas. Crea una directora para repartir un encargo grande entre varias sesiones.</div>}

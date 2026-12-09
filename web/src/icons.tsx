@@ -1,58 +1,68 @@
-// Iconos de línea (estilo Lucide), los mismos de las maquetas.
+// Iconos: Lucide (https://lucide.dev, licencia ISC). Se usan por nombre corto con <Icon n="..." />.
 import type { CSSProperties } from 'react';
+import {
+  Archive, ArrowDown, ArrowUp, Asterisk, Bell, BookOpen, Bot, Box, Brain, Briefcase, Cake, Calendar, Camera, Car, ChartColumn,
+  ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleCheck, CircleX, Clapperboard, Clock, Cloud, Code,
+  CodeXml, Columns2, Command, Cpu, Database, Download, Dumbbell, Ellipsis, Eye, File, FlaskConical, Folder, FoldVertical,
+  Gamepad2, GitBranch, GitCommitHorizontal, Globe, GraduationCap, HardDrive, Hash, Headphones, Heart, Hexagon, House, Image,
+  Keyboard, Layers, LayoutGrid, Leaf, Lightbulb, Link, List, ListFilter, Lock, LogIn, LogOut, Mail, Maximize2,
+  MessageCircleQuestion, MessageSquare, Mic, Moon, Music, Network, Newspaper, Orbit, Package, Palette, PanelLeft, Pause, Pencil,
+  Pin, Pizza, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
+  Smartphone, Sparkles, Square, SquareTerminal, Store, Sun, Timer, Trash2, TriangleAlert, Undo2, Wand, Wrench, X, Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import { COLOR_HEX, colorBg } from './util';
 
-const P: Record<string, string> = {
-  claude: '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>',
-  batuta: '<path d="M4 20 16.5 7.5"/><circle cx="18.5" cy="5.5" r="2.2"/><path d="M4 20l2.5-.8L5 17.6z"/>',
-  sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
-  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
-  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
-  terminal: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
-  branch: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11.5 6.5"/>',
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  right: '<path d="m9 6 6 6-6 6"/>', left: '<path d="m15 6-6 6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', updown: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', xc: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
-  checkc: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 10"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', arrowdown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>',
-  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-  sort: '<path d="M4 7h16M7 12h10M10 17h4"/>', more: '<circle cx="6" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18" cy="12" r="1.2" fill="currentColor"/>',
-  question: '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6l-4 3v-3H6a2 2 0 0 1-2-2z"/><path d="M10 8.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.3M12 14h.01"/>',
-  shield: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
-  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>',
-  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
-  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', commit: '<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>',
-  expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/>',
-  play: '<path d="M7 5v14l11-7z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
-  archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
-  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-  zap: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
-  compact: '<path d="M4 9h16M4 15h16M9 4l3 3 3-3M9 20l3-3 3-3"/>', alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
-  pin: '<path d="M9 4h6l-1 6 4 3v2H6v-2l4-3z"/><path d="M12 15v6"/>',
-  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
-  disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-  pause: '<path d="M8 5v14M16 5v14"/>',
-  chart: '<path d="M4 19h16M7 15l4-5 3 3 5-7"/>',
-  split: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/>',
-  map: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M7.5 7.6 10.6 16M16.5 7.6 13.4 16M8.2 6h7.6"/>',
-  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
-  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  book: '<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/>',
-  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>',
-  hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
-  command: '<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/>',
-  power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
-  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+const I: Record<string, LucideIcon> = {
+  // Agentes y roles
+  claude: Asterisk, batuta: Wand, antigravity: Orbit, codex: Hexagon, opencode: CodeXml, bot: Bot,
+  // Interfaz
+  sidebar: PanelLeft, server: Server, grid: LayoutGrid, terminal: SquareTerminal, branch: GitBranch, folder: Folder,
+  right: ChevronRight, left: ChevronLeft, down: ChevronDown, updown: ChevronsUpDown, check: Check, x: X, xc: CircleX,
+  checkc: CircleCheck, clock: Clock, plus: Plus, up: ArrowUp, arrowdown: ArrowDown, pencil: Pencil, search: Search,
+  sort: ListFilter, more: Ellipsis, question: MessageCircleQuestion, shield: ShieldCheck, image: Image, camera: Camera, mic: Mic,
+  file: File, undo: Undo2, commit: GitCommitHorizontal, expand: Maximize2, eye: Eye, refresh: RefreshCw, globe: Globe, play: Play,
+  stop: Square, trash: Trash2, archive: Archive, sun: Sun, moon: Moon, logout: LogOut, login: LogIn, download: Download, link: Link,
+  zap: Zap, list: List, compact: FoldVertical, alert: TriangleAlert, pin: Pin, cpu: Cpu, disk: HardDrive, pause: Pause,
+  chart: ChartLine, split: Columns2, map: Network, sparkle: Sparkles, calendar: Calendar, book: BookOpen, keyboard: Keyboard,
+  hash: Hash, command: Command, power: Power, bell: Bell, settings: Settings,
 };
 
 export function Icon({ n, size, style, className }: { n: string; size?: number; style?: CSSProperties; className?: string }) {
-  const st = size ? { width: size, height: size, ...style } : style;
-  return <svg viewBox="0 0 24 24" className={'i ' + (className || '')} style={st} dangerouslySetInnerHTML={{ __html: P[n] || '' }} aria-hidden="true" />;
+  const C = I[n] || PROJ[n];
+  if (!C) return null;
+  return <C className={'i ' + (className || '')} style={size ? { width: size, height: size, ...style } : style} strokeWidth={1.75} aria-hidden="true" />;
+}
+
+// ---------- iconos de proyecto (y de recetas) ----------
+const PROJ: Record<string, LucideIcon> = {
+  folder: Folder, code: Code, terminal: SquareTerminal, globe: Globe, smartphone: Smartphone, server: Server, database: Database,
+  cloud: Cloud, box: Box, package: Package, layers: Layers, puzzle: Puzzle, wrench: Wrench, settings: Settings, flask: FlaskConical,
+  rocket: Rocket, zap: Zap, brain: Brain, bot: Bot, sparkle: Sparkles, lock: Lock, chart: ChartColumn, receipt: Receipt,
+  cart: ShoppingCart, store: Store, briefcase: Briefcase, mail: Mail, message: MessageSquare, camera: Camera, image: Image,
+  film: Clapperboard, music: Music, headphones: Headphones, palette: Palette, book: BookOpen, news: Newspaper, school: GraduationCap,
+  timer: Timer, calendar: Calendar, home: House, lightbulb: Lightbulb, heart: Heart, leaf: Leaf, cake: Cake, pizza: Pizza,
+  game: Gamepad2, gym: Dumbbell, car: Car, plane: Plane,
+};
+export const PROJECT_ICONS = Object.keys(PROJ);
+
+// Los emojis de antes se ven con su equivalente de Lucide (sin tocar lo guardado).
+const EMOJI: Record<string, string> = {
+  '📁': 'folder', '🗂': 'folder', '🎼': 'music', '🎧': 'headphones', '📸': 'camera', '🛒': 'cart', '🍰': 'cake', '⏱': 'timer',
+  '🎬': 'film', '🧪': 'flask', '🤖': 'bot', '📊': 'chart', '🧾': 'receipt', '💬': 'message', '🎨': 'palette', '🛠': 'wrench',
+  '🌐': 'globe', '📱': 'smartphone', '🔒': 'lock', '📚': 'book', '🚀': 'rocket', '🧠': 'brain', '🏠': 'home', '💡': 'lightbulb',
+  '⚙️': 'settings', '⚙': 'settings', '🦊': 'sparkle', '🌱': 'leaf', '🍕': 'pizza', '🧩': 'puzzle', '✉️': 'mail', '⚡': 'zap',
+  '📝': 'book', '🔁': 'refresh', '🧹': 'wrench', '🐛': 'flask', '✅': 'checkc', '🔍': 'search', '📦': 'package', '☁️': 'cloud',
+};
+/** Nombre de icono de un proyecto o receta: los nombres nuevos tal cual, los emojis antiguos traducidos. */
+export const glyphOf = (icon?: string | null) => (icon && (PROJ[icon] || I[icon]) ? icon : EMOJI[icon || ''] || 'folder');
+
+/** Icono de proyecto: el símbolo en el color del proyecto sobre su tono suave. */
+export function ProjIcon({ icon, color, size = 18, className }: { icon?: string | null; color?: string; size?: number; className?: string }) {
+  const g = glyphOf(icon);
+  return (
+    <span className={'pi ' + (className || '')} style={{ width: size, height: size, background: colorBg(color || 'gray'), color: COLOR_HEX[color || 'gray'] || COLOR_HEX.gray }}>
+      <Icon n={g} size={Math.round(size * 0.64)} />
+    </span>
+  );
 }

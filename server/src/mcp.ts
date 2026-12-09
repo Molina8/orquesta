@@ -10,7 +10,7 @@ const MAX_DEPTH = 2; // directora → hija → nieta como mucho
 const TOOLS = [
   {
     name: 'crear_sesion',
-    description: 'Crea una sesión hija de Claude Code que trabaja en paralelo en una tarea concreta. Devuelve su id. Cuando termine recibirás automáticamente un mensaje [Orquesta] con su resultado; no hace falta que preguntes en bucle.',
+    description: 'Crea una sesión hija (de Claude Code u otro agente) que trabaja en paralelo en una tarea concreta. Devuelve su id. Cuando termine recibirás automáticamente un mensaje [Orquesta] con su resultado; no hace falta que preguntes en bucle.',
     inputSchema: {
       type: 'object', required: ['nombre', 'tarea'],
       properties: {
@@ -40,7 +40,7 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
   {
-    name: 'parar', description: 'Interrumpe lo que esté haciendo una hija. Con cerrar=true además cierra su Claude Code.',
+    name: 'parar', description: 'Interrumpe lo que esté haciendo una hija. Con cerrar=true además cierra su agente.',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, cerrar: { type: 'boolean' } } },
   },
   {
@@ -125,7 +125,7 @@ export async function handleMcp(me: S.Session, req: IncomingMessage, res: Server
         protocolVersion: VERSIONS.includes(v) ? v : VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'orquesta', version: '1.0.0' },
-        instructions: 'Orquesta: crea y coordina sesiones hijas de Claude Code que trabajan en paralelo y que el usuario ve en su app.',
+        instructions: 'Orquesta: crea y coordina sesiones hijas (Claude Code, Codex, Antigravity u OpenCode) que trabajan en paralelo y que el usuario ve en su app.',
       });
     }
     case 'ping': return ok({});

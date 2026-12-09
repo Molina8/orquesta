@@ -1,7 +1,7 @@
 // Ventana principal: barra de título, barra lateral, chat y panel; en el iPhone, inicio y chat a pantalla completa.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Icon } from '../icons';
-import { AGENT_LABEL, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { Icon, ProjIcon, glyphOf } from '../icons';
+import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { agentIcon, useAgents } from './Agentes';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
 import { Chat } from './Chat';
@@ -183,7 +183,7 @@ function PaneHead({ s }: { s: Session }) {
 function SessionView({ s, onPath }: { s: Session; onPath: (p: string) => void }) {
   return <>
     <Chat s={s} onPath={onPath} />
-    {s.status === 'ended' && <div className="ended-bar"><Icon n="stop" size={14} />Claude Code está cerrado en esta sesión. Si escribes, se reanuda.<button className="btn" onClick={() => act(s.id, 'resume')}>Reanudar</button></div>}
+    {s.status === 'ended' && <div className="ended-bar"><Icon n="stop" size={14} />{agentName(s)} está cerrado en esta sesión. Si escribes, se reanuda.<button className="btn" onClick={() => act(s.id, 'resume')}>Reanudar</button></div>}
     <Composer s={s} autoFocus />
   </>;
 }
@@ -257,7 +257,7 @@ function NewSession({ projectId }: { projectId?: string }) {
       <h2>{role ? 'Directora' : AGENT_LABEL[agent]}</h2>
       <div className="t2" style={{ fontSize: 12.5 }}>{p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
       <button className="pick" style={{ marginTop: 14 }} onClick={pick.open}>
-        {p ? <><span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
+        {p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
       <button className="pick" style={{ marginTop: 8 }} onClick={agentMenu.open} title="Qué agente hace el trabajo">
         <Icon n={agentIcon(agent)} size={14} />{AGENT_LABEL[agent]}{provider && <span className="t2">· {agents?.providers.find((x) => x.id === provider)?.label}</span>}<span className="t2"><Icon n="updown" size={13} /></span>
@@ -308,7 +308,7 @@ function RecipeChips({ projectId }: { projectId?: string }) {
   const [list, setList] = useState<Recipe[]>([]);
   useEffect(() => { loadRecipes().then((d) => setList(d.recipes)).catch(() => {}); }, []);
   if (!list.length) return null;
-  return <div className="rchips">{list.slice(0, 8).map((r) => <button key={r.id} className="rchip" title={r.prompt} onClick={() => runRecipe(r, r.project_id ? undefined : projectId)}>{r.icon} {r.name}</button>)}</div>;
+  return <div className="rchips">{list.slice(0, 8).map((r) => <button key={r.id} className="rchip" title={r.prompt} onClick={() => runRecipe(r, r.project_id ? undefined : projectId)}><Icon n={glyphOf(r.icon)} size={13} />{r.name}</button>)}</div>;
 }
 
 // ---------- iPhone ----------
@@ -400,7 +400,7 @@ function MobileHome() {
           const list = roots(p.id);
           return (
             <div key={p.id}>
-              <div className="m-sec"><span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>{p.name}
+              <div className="m-sec"><ProjIcon icon={p.icon} color={p.color} />{p.name}
                 <button style={{ marginLeft: 'auto', color: 'var(--t2)', display: 'flex' }} onClick={() => go(`nueva/${p.id}`)} aria-label={`Nueva sesión en ${p.name}`}><Icon n="plus" /></button></div>
               <div className="m-list">{list.map((s) => [row(s), ...kids(s.id).map((k) => row(k, true))])}
                 {!list.length && <div className="t3" style={{ fontSize: 13, padding: '4px 10px 8px' }}>Sin sesiones</div>}</div>

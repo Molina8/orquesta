@@ -1,4 +1,4 @@
-// Proyectos = carpetas del mini PC. Nuevos en ~/proyectos/<nombre>; también se pueden añadir carpetas existentes.
+// Proyectos = carpetas del servidor. Nuevos en ~/proyectos/<nombre>; también se pueden añadir carpetas existentes.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -31,7 +31,7 @@ export async function createProject(o: { name?: string; path?: string; icon?: st
   if (existing) return existing;
   const row: ProjectRow = {
     id: crypto.randomUUID(), name: (o.name || '').trim() || path.basename(dir), path: dir,
-    icon: o.icon || '📁', color: COLORS.includes(o.color || '') ? o.color! : COLORS[q.projects().length % COLORS.length],
+    icon: o.icon || 'folder', color: COLORS.includes(o.color || '') ? o.color! : COLORS[q.projects().length % COLORS.length],
     sort: Date.now(), collapsed: 0, created_at: Date.now(),
   };
   q.insertProject(row);
@@ -59,7 +59,7 @@ export function projectFor(id?: string, cwd?: string): ProjectRow {
   const all = q.projects();
   const owner = all.find((p) => p.path === dir || inside(dir, p.path));
   if (owner) return owner;
-  const row: ProjectRow = { id: crypto.randomUUID(), name: path.basename(dir), path: dir, icon: '📁', color: COLORS[all.length % COLORS.length], sort: Date.now(), collapsed: 0, created_at: Date.now() };
+  const row: ProjectRow = { id: crypto.randomUUID(), name: path.basename(dir), path: dir, icon: 'folder', color: COLORS[all.length % COLORS.length], sort: Date.now(), collapsed: 0, created_at: Date.now() };
   q.insertProject(row);
   return row;
 }

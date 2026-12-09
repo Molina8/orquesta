@@ -1,4 +1,4 @@
-// Historial: sesiones archivadas, todas las conversaciones de Claude Code del mini PC y búsqueda en todas ellas.
+// Historial: sesiones archivadas, todas las conversaciones de Claude Code del servidor y búsqueda en todas ellas.
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setItems, toast, useStore, type Session } from '../store';
@@ -64,7 +64,7 @@ export function Historial({ id }: { id?: string }) {
             <button key={c.id} className="h-row" onClick={() => go(c.orquesta === 'activa' ? `s/${c.id}` : `historial/${c.id}`)}>
               <div className="h-t"><span className="el">{c.title}</span>{c.orquesta && <span className="tag">{c.orquesta === 'activa' ? 'En Orquesta' : 'Archivada'}</span>}
                 {!c.orquesta && Date.now() - c.mtime < IN_USE_MS && <span className="tag att">Abierta en otro sitio</span>}</div>
-              <div className="h-s">{p ? `${p.icon} ${p.name}` : tilde(c.cwd)} · {ago(c.mtime)} · {Math.max(1, Math.round(c.size / 1024))} KB</div>
+              <div className="h-s">{p ? p.name : tilde(c.cwd)} · {ago(c.mtime)} · {Math.max(1, Math.round(c.size / 1024))} KB</div>
             </button>
           );
         })}
@@ -76,7 +76,7 @@ export function Historial({ id }: { id?: string }) {
               <div key={a.id} className="h-row static">
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <div style={{ flex: 1, minWidth: 0 }} role="button" onClick={() => go(`historial/${a.id}`)}>
-                    <div className="h-t">{a.name}</div><div className="h-s">{p ? `${p.icon} ${p.name}` : tilde(a.cwd)} · {ago(a.lastActivity)}</div></div>
+                    <div className="h-t">{a.name}</div><div className="h-s">{p ? p.name : tilde(a.cwd)} · {ago(a.lastActivity)}</div></div>
                   <button className="btn" onClick={() => api(`/api/sessions/${a.id}/unarchive`, { body: {} }).then(() => go(`s/${a.id}`)).catch((e) => toast(e.message, 'err'))}>Recuperar</button>
                 </div>
               </div>
