@@ -99,7 +99,7 @@ cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm instal
 
 Las sesiones viven en `tmux`, así que reiniciar Orquesta no las corta.
 
-Para publicar una versión: sube `version` en `server/package.json`, haz commit y crea una release con la etiqueta `vX.Y.Z`. Las etiquetas `escritorio-v*` son de los instaladores de la app de escritorio y el comprobador las ignora.
+Para publicar una versión: `node scripts/version.mjs X.Y.Z` (pone la misma versión en el servidor, la web y la app de escritorio), haz commit y crea una release con la etiqueta `vX.Y.Z`. Al publicarla, GitHub Actions compila la app de escritorio y adjunta a esa release el instalador de Windows (`.exe`) y el de macOS (`.dmg`).
 
 ## Seguridad
 
