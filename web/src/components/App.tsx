@@ -1,6 +1,7 @@
 // Ventana principal: barra de título, barra lateral, chat y panel; en el iPhone, inicio y chat a pantalla completa.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
+import { Marca } from '../marcas';
 import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
@@ -264,7 +265,7 @@ function NewSession({ projectId }: { projectId?: string }) {
         {p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
       <button className="pick" style={{ marginTop: 8 }} onClick={agentMenu.open} title="Qué agente hace el trabajo">
-        <Icon n={agentIcon(agent)} size={14} />{AGENT_LABEL[agent]}{provider && <span className="t2">· {agents?.providers.find((x) => x.id === provider)?.label}</span>}<span className="t2"><Icon n="updown" size={13} /></span>
+        <Marca id={agent} size={15} />{AGENT_LABEL[agent]}{provider && <span className="t2">· {agents?.providers.find((x) => x.id === provider)?.label}</span>}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
       {accounts.length > 1 && <div className="seg acc-seg" style={{ marginTop: 8 }}>
         {accounts.map((a) => <button key={a.id || 'propia'} className={provider === a.id ? 'on' : ''} disabled={!a.ok} title={a.ok ? '' : 'Añade la clave en Servidor → Agentes y proveedores'} onClick={() => setProvider(a.id)}>{a.label}</button>)}
@@ -298,12 +299,12 @@ function NewSession({ projectId }: { projectId?: string }) {
       setMode={agent !== 'claude' ? undefined : (m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
     {agentMenu.anchor && <Popover anchor={agentMenu.anchor} onClose={agentMenu.close}>
       <div className="mh">Agente</div>
-      {(agents?.agents || []).map((a) => <MenuItem key={a.id} icon={agentIcon(a.id)} label={a.label} on={a.id === agent}
+      {(agents?.agents || []).map((a) => <MenuItem key={a.id} label={<span style={{ display: 'flex', gap: 9, alignItems: 'center' }}><Marca id={a.id} size={16} />{a.label}</span>} on={a.id === agent}
         hint={!a.installed ? 'No instalado en el servidor' : a.id === 'claude' ? 'Tu suscripción de Claude u OpenRouter' : a.id === 'antigravity' ? 'Google: Gemini y más, con tu cuenta' : a.id === 'codex' ? 'OpenAI: con tu cuenta de ChatGPT o clave de API' : 'Grok (xAI), OpenRouter u OpenAI con tu clave'}
         onClick={() => { agentMenu.close(); setAgent(a.id); }} />)}
     </Popover>}
     {pick.anchor && <Popover anchor={pick.anchor} onClose={pick.close}>
-      {projects.map((x) => <MenuItem key={x.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="pi" style={{ background: colorBg(x.color) }}>{x.icon}</span>{x.name}</span>} on={x.id === pid} onClick={() => { setPid(x.id); pick.close(); }} />)}
+      {projects.map((x) => <MenuItem key={x.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ProjIcon icon={x.icon} color={x.color} />{x.name}</span>} on={x.id === pid} onClick={() => { setPid(x.id); pick.close(); }} />)}
       <div className="sep" />
       <MenuItem icon="plus" label="Nuevo proyecto" onClick={() => { pick.close(); openProjectDialog(undefined, (np) => setPid(np.id)); }} />
     </Popover>}
