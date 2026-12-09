@@ -394,10 +394,12 @@ function MobileHome() {
   };
   return (
     <div className="m-home">
-      <div className="m-scroll">
+      <div className="m-fija">
         <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
           <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={menu.open} aria-label="Ajustes"><Icon n="server" /></button></div></div>
         <div className="m-sub">{machine} · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
+      </div>
+      <div className="m-scroll">
         <div style={{ margin: '4px 16px 6px' }}><Parte compact /></div>
         {needs.length > 0 && <>
           <div className="m-sec" style={{ color: 'var(--att)' }}><span className="st needs" style={{ width: 10 }} />Te necesitan</div>

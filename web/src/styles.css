@@ -836,3 +836,6 @@ html.ios-app .fab { position: absolute; }
 /* El título baja por debajo del difuminado que pone iOS bajo la barra de estado. */
 html.ios-app .m-home { padding-top: calc(var(--safe-t) + 18px); }
 html.ios-app body::before { height: calc(var(--safe-t) + 12px); }
+
+/* La cabecera del inicio no se desplaza: así nada pasa por la franja que iOS 26 difumina. */
+.m-fija { flex: none; background: var(--bg); position: relative; z-index: 5; padding-bottom: 6px; }
