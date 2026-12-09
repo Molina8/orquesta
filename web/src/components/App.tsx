@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
+import { ServidoresMenu } from './Servidores';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
@@ -148,6 +149,7 @@ function AppMenu({ close }: { close: () => void }) {
       onClick={() => { close(); (push === 'on' ? disablePush() : enablePush()).then(() => toast(push === 'on' ? 'Avisos desactivados' : 'Avisos activados', 'ok')).catch((e) => toast(e.message, 'err')); }} />;
   };
   return <>
+    <ServidoresMenu close={close} />
     <div className="mh">{sys ? `CPU ${sys.cpu}% · RAM ${sys.ram}% · carga ${sys.load.toFixed(1)}` : 'Servidor'}</div>
     <MenuItem icon="moon" label="Tema oscuro" on={prefs.theme === 'dark'} onClick={() => { setPrefs({ theme: 'dark' }); close(); }} />
     <MenuItem icon="sun" label="Tema claro" on={prefs.theme === 'light'} onClick={() => { setPrefs({ theme: 'light' }); close(); }} />

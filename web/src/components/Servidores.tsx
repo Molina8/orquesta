@@ -1,0 +1,83 @@
+// Varios servidores: cambiar de máquina desde el selector y añadir otras Orquestas (por SSH o por URL).
+import { useEffect, useState } from 'react';
+import { api, toast } from '../store';
+import { cambiarServidor, servidorActual } from '../servidor';
+import { MenuItem, Modal, ask } from './ui';
+
+type Vista = { local: string; servidores: { id: string; nombre: string; via: 'ssh' | 'url'; donde: string; error: string | null }[] };
+
+export function ServidoresMenu({ close }: { close: () => void }) {
+  const [v, setV] = useState<Vista | null>(null);
+  const [nuevo, setNuevo] = useState(false);
+  useEffect(() => { api<Vista>('/api/servidores').then(setV).catch(() => {}); }, []);
+  const actual = servidorActual();
+  const otro = v?.servidores.find((s) => s.id === actual);
+  const quitar = async () => {
+    if (!otro || !(await ask({ title: `¿Quitar ${otro.nombre}?`, text: 'Solo se quita de esta lista: en ese servidor no se toca nada.', ok: 'Quitar', danger: true }))) return;
+    await api(`/api/servidores/${otro.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
+    cambiarServidor('');
+  };
+  if (!v) return null;
+  return <>
+    <div className="mh">Servidores</div>
+    <MenuItem icon="server" label={v.local} hint="Principal" on={!actual} onClick={() => { close(); if (actual) cambiarServidor(''); }} />
+    {v.servidores.map((s) => <MenuItem key={s.id} icon="server" label={s.nombre} hint={s.error ? `Sin conexión: ${s.error}` : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}
+      on={actual === s.id} onClick={() => { close(); if (actual !== s.id) cambiarServidor(s.id); }} />)}
+    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => setNuevo(true)} />
+    {otro && <MenuItem icon="trash" label={`Quitar ${otro.nombre}`} onClick={() => { close(); quitar(); }} />}
+    <div className="sep" />
+    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); close(); }} />}
+  </>;
+}
+
+function NuevoServidor({ onClose }: { onClose: () => void }) {
+  const [via, setVia] = useState<'ssh' | 'url'>('ssh');
+  const [nombre, setNombre] = useState('');
+  const [donde, setDonde] = useState('');
+  const [puerto, setPuerto] = useState('18110');
+  const [password, setPassword] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const guardar = async () => {
+    setErr(''); setBusy(true);
+    try {
+      const body = via === 'ssh' ? { nombre, ssh: donde, puerto: Number(puerto) || 18110, password } : { nombre, url: donde, password };
+      const r = await api<Vista>('/api/servidores', { body });
+      const s = r.servidores[r.servidores.length - 1];
+      toast(`${s.nombre} añadido`, 'ok');
+      cambiarServidor(s.id);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') guardar(); };
+  return (
+    <Modal onClose={onClose} width={480}>
+      <h3>Añadir servidor</h3>
+      <div className="sub">Otra máquina con Orquesta instalada, con su propia cuenta de Claude y sus proyectos. Luego cambias entre ellas desde este selector.</div>
+      <div className="seg" style={{ display: 'inline-flex', marginBottom: 4 }}>
+        <button className={via === 'ssh' ? 'on' : ''} onClick={() => setVia('ssh')}>Por SSH</button>
+        <button className={via === 'url' ? 'on' : ''} onClick={() => setVia('url')}>Por URL</button>
+      </div>
+      <label>Nombre</label>
+      <input className="input" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Taren" autoFocus onKeyDown={enter} />
+      {via === 'ssh' ? <>
+        <label>Host SSH</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input className="input" style={{ flex: 1 }} value={donde} onChange={(e) => setDonde(e.target.value)} placeholder="usuario@taren o un alias de ~/.ssh/config" onKeyDown={enter} />
+          <input className="input" style={{ width: 90 }} value={puerto} onChange={(e) => setPuerto(e.target.value.replace(/\D/g, ''))} title="Puerto de Orquesta en ese servidor" onKeyDown={enter} />
+        </div>
+        <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>Este servidor abre un túnel SSH hasta el otro, así que necesita poder entrar sin contraseña (con una clave SSH, como haces tú desde la terminal). El número es el puerto de Orquesta allí.</div>
+      </> : <>
+        <label>URL</label>
+        <input className="input" value={donde} onChange={(e) => setDonde(e.target.value)} placeholder="http://taren:18110 (por Tailscale, por ejemplo)" onKeyDown={enter} />
+      </>}
+      <label>Contraseña de la Orquesta de ese servidor</label>
+      <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={enter} />
+      <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>Solo se usa para entrar una vez: no se guarda.</div>
+      {err && <div className="err">{err}</div>}
+      <div className="foot">
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn go" disabled={busy || !nombre || !donde} onClick={guardar}>{busy ? 'Conectando…' : 'Añadir y entrar'}</button>
+      </div>
+    </Modal>
+  );
+}

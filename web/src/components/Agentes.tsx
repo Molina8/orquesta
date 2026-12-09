@@ -4,6 +4,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { portapapeles } from '../terminal';
+import { wsUrl } from '../servidor';
 import { Icon } from '../icons';
 import { api, toast, type AgentId, type AgentsView } from '../store';
 import { ask } from './ui';
@@ -117,8 +118,7 @@ function LoginDialog({ agent, onClose }: { agent: { id: AgentId; label: string; 
     portapapeles(term);
     const fit = new FitAddon(); term.loadAddon(fit); term.open(box.current);
     try { fit.fit(); } catch { /* sin tamaño aún */ }
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/pty?login=${agent.id}&cols=${term.cols}&rows=${term.rows}`);
+    const ws = new WebSocket(wsUrl(`/pty?login=${agent.id}&cols=${term.cols}&rows=${term.rows}`));
     ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
     ws.onclose = () => setEnded(true);
     ws.onopen = () => term.focus();

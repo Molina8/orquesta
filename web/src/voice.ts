@@ -1,6 +1,7 @@
 // Dictado: graba con el micrófono y lo transcribe el propio servidor (faster-whisper), sin servicios externos.
 // Es uno solo para toda la app y recuerda para qué sesión es: si te vas a otro chat o a otra pantalla mientras
 // grabas o transcribe, sigue y el texto acaba en el borrador de la sesión donde lo empezaste.
+import { ruta } from './servidor';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from './store';
 import { appendDraft } from './drafts';
@@ -33,7 +34,7 @@ async function start(key: string) {
     set({ phase: 'busy', since: Date.now() });
     const blob = new Blob(chunks, { type: r.mimeType || mime || 'audio/webm' });
     try {
-      const res = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+      const res = await fetch(ruta('/api/voz'), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || 'Error');
       if (j.text) appendDraft(key, j.text); else toast('No se ha entendido nada', 'err');
@@ -54,7 +55,7 @@ export function useDictation(key: string) {
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     if (available !== null || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { if (available === null) setOk(false); return; }
-    fetch('/api/voz').then((r) => r.json()).then((r) => { available = !!r.ok; setOk(available); }).catch(() => setOk(false));
+    fetch(ruta('/api/voz')).then((r) => r.json()).then((r) => { available = !!r.ok; setOk(available); }).catch(() => setOk(false));
   }, []);
   useEffect(() => {
     if (d.phase !== 'rec') return;

@@ -1,4 +1,7 @@
 // Estado global: conexión en tiempo real con el servidor y preferencias de la interfaz.
+import { cambiarServidor, ruta, servidorActual, wsUrl } from './servidor';
+/** 401: en el principal, a iniciar sesión; en otro servidor (p. ej. le cambiaron la contraseña), de vuelta al principal. */
+const sinAcceso = () => { if (servidorActual()) { alert('Ese servidor ya no acepta la conexión: vuelve a añadirlo.'); cambiarServidor(''); } else location.href = '/login.html'; };
 import { useSyncExternalStore } from 'react';
 import { setSessionNames } from './util';
 import { nativeNotify } from './native';
@@ -63,17 +66,16 @@ let ws: WebSocket | null = null;
 let subs: string[] = [];
 let retry = 0;
 export function connect() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws = new WebSocket(wsUrl('/ws'));
   ws.onopen = () => { retry = 0; set({ connected: true }); sendSubs(); reportView(); loadModels(); };
   ws.onclose = () => {
     set({ connected: false });
-    fetch('/api/state').then((r) => { if (r.status === 401) location.href = '/login.html'; }).catch(() => {});
+    fetch(ruta('/api/state')).then((r) => { if (r.status === 401) sinAcceso(); }).catch(() => {});
     setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
   };
   ws.onmessage = (e) => handle(JSON.parse(e.data));
 }
-const loadModels = () => fetch('/api/models').then((r) => r.json()).then((d) => { if (d.models) set({ models: d.models }); }).catch(() => {});
+const loadModels = () => fetch(ruta('/api/models')).then((r) => r.json()).then((d) => { if (d.models) set({ models: d.models }); }).catch(() => {});
 const sendSubs = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'sub', ids: subs })); };
 export function subscribe(ids: string[]) {
   const next = [...new Set(ids)].sort();
@@ -157,12 +159,12 @@ export const dismiss = (id: number) => set({ toasts: state.toasts.filter((t) => 
 
 // ---------- API ----------
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: Blob | File } = {}): Promise<T> {
-  const r = await fetch(path, {
+  const r = await fetch(ruta(path), {
     method: opts.method || (opts.body || opts.raw ? 'POST' : 'GET'),
     headers: opts.raw ? { 'Content-Type': 'application/octet-stream' } : opts.body ? { 'Content-Type': 'application/json' } : undefined,
     body: opts.raw || (opts.body ? JSON.stringify(opts.body) : undefined),
   });
-  if (r.status === 401) { location.href = '/login.html'; throw new Error('Inicia sesión'); }
+  if (r.status === 401) { sinAcceso(); throw new Error('Inicia sesión'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;

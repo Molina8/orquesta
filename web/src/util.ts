@@ -1,7 +1,8 @@
 // Formatos y agrupación del chat: convierte los pasos de Claude Code en "qué y por qué".
+import { ruta } from './servidor';
 import type { Item, Session } from './store';
 
-export const fileUrl = (p: string) => `/api/file?p=${encodeURIComponent(p)}`;
+export const fileUrl = (p: string) => ruta(`/api/file?p=${encodeURIComponent(p)}`);
 export const MEDIA_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic|mp4|webm|mov|mp3|wav|m4a|ogg|pdf)$/i;
 export const IMG_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic)$/i;
 export const VIDEO_RE = /\.(mp4|webm|mov)$/i;

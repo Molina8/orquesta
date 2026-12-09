@@ -26,6 +26,7 @@ import { branchInfo, removeBranch } from './ramas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
+import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
 const MIME: Record<string, string> = {
@@ -129,6 +130,16 @@ const server = http.createServer(async (req, res) => {
     if (!isAuthed(req)) {
       if (p.startsWith('/api/')) return json(res, 401, { error: 'Inicia sesión' });
       res.writeHead(302, { Location: '/login.html' }); return res.end();
+    }
+
+    // ---------- otros servidores: /srv/<id>/... se reenvía a su Orquesta ----------
+    if ((m = p.match(/^\/srv\/([a-z0-9-]+)(\/.*)?$/))) {
+      const srv = servidor(m[1]);
+      if (!srv) return json(res, 404, { error: 'Ese servidor ya no está en la lista' });
+      if (method !== 'GET' && method !== 'HEAD' && crossSite(req)) return json(res, 403, { error: 'Petición desde otro origen' });
+      let url: string;
+      try { url = await destino(srv); } catch (e: any) { return json(res, 502, { error: `No se puede conectar con ${srv.nombre}: ${e.message}` }); }
+      return proxyHttp(req, res, url, `/srv/${srv.id}`, srv.token);
     }
 
     // ---------- API ----------
@@ -269,6 +280,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
   if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
   if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
+  if (p === '/api/servidores' && method === 'GET') return json(res, 200, { local: MACHINE, servidores: servidoresVista() });
+  if (p === '/api/servidores' && method === 'POST') { const b = await body(req); await añadirServidor(b); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
+  if ((m = p.match(/^\/api\/servidores\/([a-z0-9-]+)$/)) && method === 'DELETE') { quitarServidor(m[1]); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
   if (p === '/api/agentes' && method === 'GET') {
     // ?check=1 pregunta a los agentes si tienen la sesión iniciada (con caché); ?check=force, sin caché.
     const check = new URL(req.url!, 'http://x').searchParams.get('check');
@@ -379,6 +393,13 @@ server.on('upgrade', (req, socket, head) => {
   if (!isAuthed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
   // Solo la propia Orquesta puede abrir el chat en vivo o una terminal; otra web con tu cookie, no.
   if (crossSite(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
+  const ms = u.pathname.match(/^\/srv\/([a-z0-9-]+)\/(ws|pty)$/);
+  if (ms) {
+    const srv = servidor(ms[1]);
+    if (!srv) return socket.destroy();
+    destino(srv).then((url) => proxyUpgrade(req, socket, head, url, `/srv/${srv.id}`, srv.token)).catch(() => socket.destroy());
+    return;
+  }
   if (u.pathname === '/ws') return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   if (u.pathname === '/pty') return ptyWss.handleUpgrade(req, socket, head, (ws) => ptyWss.emit('connection', ws, req));
   socket.destroy();

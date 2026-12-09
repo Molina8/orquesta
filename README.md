@@ -50,6 +50,15 @@ Cada sesión la mueve un agente, que eliges al crearla. Se configuran en **Servi
 - Las claves de API se guardan en `~/.orquesta/config.json` (permisos 600) y se pasan al agente por entorno o por el `settings.json` privado de la sesión, nunca en la línea de órdenes.
 - Con OpenRouter, Claude Code funciona mejor con modelos de Anthropic; con otros puede fallar el uso de herramientas.
 
+## Varios servidores
+
+Cada máquina lleva su propia Orquesta, con su cuenta de Claude, sus agentes y sus proyectos. Desde el selector de arriba a la izquierda (el nombre de la máquina) puedes **añadir otros servidores** y cambiar entre ellos sin salir de la app:
+
+- **Por SSH:** el servidor principal abre un túnel SSH hasta el otro y lo mantiene vivo. Necesita poder entrar sin contraseña, con una clave SSH, igual que haces tú desde la terminal. Puedes usar `usuario@host` o un alias de `~/.ssh/config`.
+- **Por URL:** si el otro servidor es accesible directamente, por ejemplo por Tailscale (`http://taren:18110`).
+
+La contraseña de la otra Orquesta se usa una sola vez para entrar; luego solo se guarda su credencial, en `~/.orquesta/config.json` (privado). Todo pasa por el servidor principal, así que basta con iniciar sesión en él, también desde el móvil o la app de escritorio. Los avisos push de momento solo llegan del principal.
+
 ## Instalación
 
 ```sh

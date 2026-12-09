@@ -4,6 +4,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { portapapeles } from '../terminal';
+import { wsUrl } from '../servidor';
 import { Icon } from '../icons';
 import { act, api, go, setPrefs, toast, usePrefs, type Session } from '../store';
 import { ask } from './ui';
@@ -60,9 +61,8 @@ function TerminalPanel({ s, head }: { s: Session; head: Head }) {
     term.loadAddon(fit);
     term.open(box.current);
     try { fit.fit(); } catch { /* aún sin tamaño */ }
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const q = mode === 'claude' ? `session=${s.id}` : `project=${s.projectId}`;
-    const ws = new WebSocket(`${proto}://${location.host}/pty?${q}&cols=${term.cols}&rows=${term.rows}`);
+    const ws = new WebSocket(wsUrl(`/pty?${q}&cols=${term.cols}&rows=${term.rows}`));
     wsRef.current = ws; termRef.current = term;
     ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
     ws.onclose = () => setGone(true);
