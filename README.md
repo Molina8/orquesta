@@ -118,7 +118,16 @@ Si encuentras un fallo de seguridad, lee [SECURITY.md](SECURITY.md).
 cd web && npx vite --host 127.0.0.1    # web en caliente contra el servidor de 127.0.0.1:18110
 ```
 
-El servidor está en `server/src` (TypeScript que Node ejecuta con `tsx`, sin compilar) y la web en `web/src` (React y Vite). Para comprobar los tipos: `npx tsc -p server --noEmit` y `npx tsc -p web`.
+El servidor está en `server/src` (TypeScript que Node ejecuta con `tsx`, sin compilar) y la web en `web/src` (React y Vite).
+
+Se trabaja con **TDD**: primero el test que falla, luego el código que lo hace pasar. La rama principal es `main` y GitHub Actions pasa los tests en cada push y pull request.
+
+```sh
+cd server && npm test   # tipos + tests (node:test); los datos van a una carpeta temporal
+cd web && npm test      # tipos + tests de la lógica de la web
+```
+
+Los tests de los agentes ACP usan un agente falso (`server/test/agente-falso.mjs`), así que no hace falta tener instalado ningún agente real.
 
 ## Licencia
 

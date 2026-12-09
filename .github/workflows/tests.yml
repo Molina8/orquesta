@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        parte: [server, web]
+    defaults:
+      run:
+        working-directory: ${{ matrix.parte }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.parte }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - if: matrix.parte == 'web'
+        run: npm run build

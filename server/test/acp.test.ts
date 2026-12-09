@@ -1,0 +1,139 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { AcpAgent, toolView, type AcpInfo, type PermissionView } from '../src/acp.ts';
+import type { Item } from '../src/transcript.ts';
+
+const FALSO = path.join(import.meta.dirname, 'agente-falso.mjs');
+const abiertos: AcpAgent[] = [];
+after(() => abiertos.forEach((a) => a.stop()));
+
+/** Arranca el agente falso y recoge todo lo que cuenta a Orquesta. */
+function arrancar(env: Record<string, string> = {}, itemsFile?: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-'));
+  const seen = new Map<string, Item>();
+  const busy: boolean[] = [];
+  const perms: { view: PermissionView; resolve: (d: any) => void }[] = [];
+  let info: AcpInfo | null = null;
+  let exit: string | null = null;
+  const a = new AcpAgent({
+    cmd: process.execPath, args: [FALSO], cwd: dir, env, itemsFile: itemsFile || path.join(dir, 'chat.json'),
+    onItems: (its) => its.forEach((i) => seen.set(i.id, { ...i })),
+    onBusy: (b) => busy.push(b),
+    onPermission: (view, resolve) => { perms.push({ view, resolve }); return () => {}; },
+    onInfo: (i) => { info = { ...i }; },
+    onExit: (why) => { exit = why; },
+  });
+  abiertos.push(a);
+  return { a, dir, seen, busy, perms, info: () => info, exit: () => exit };
+}
+
+test('toolView traduce las herramientas ACP a las del chat', () => {
+  assert.deepEqual(toolView({ kind: 'execute', title: 'Listar', rawInput: { command: ['ls', '-la'] } }).input.command, 'ls -la');
+  assert.equal(toolView({ kind: 'read', locations: [{ path: '/a.txt' }] }).name, 'Read');
+  const write = toolView({ kind: 'edit', content: [{ type: 'diff', path: '/n.txt', oldText: null, newText: 'a\nb' }] });
+  assert.equal(write.name, 'Write'); assert.equal(write.add, 2);
+  const edit = toolView({ kind: 'edit', content: [{ type: 'diff', path: '/n.txt', oldText: 'x', newText: 'y\nz' }] });
+  assert.equal(edit.name, 'Edit'); assert.equal(edit.input.old_string, 'x'); assert.equal(edit.del, 1);
+  assert.equal(toolView({ kind: 'search', rawInput: { pattern: 'foo' } }).name, 'Grep');
+  assert.equal(toolView({ kind: 'fetch', rawInput: { url: 'https://x' } }).name, 'WebFetch');
+  assert.equal(toolView({ kind: 'fetch', rawInput: { query: 'q' } }).name, 'WebSearch');
+  assert.equal(toolView({ kind: 'other', title: 'Algo raro' }).name, 'Algo raro');
+});
+
+test('un turno: mensaje del usuario, herramienta, respuesta junta y contexto', async () => {
+  const t = arrancar();
+  assert.equal(await t.a.start(), 'ses-1');
+  assert.deepEqual(t.info()!.models.map((m) => m.id), ['falso/rapido', 'falso/listo']);
+  assert.equal(t.info()!.mode, 'build');
+  await t.a.prompt('hola');
+  const vis = t.a.items.filter((i) => !i.hidden);
+  assert.deepEqual(vis.map((i) => i.kind), ['user', 'tool', 'assistant']);
+  assert.equal(vis[1].name, 'Read');
+  assert.equal(vis[2].text, 'Hola, soy el falso.');
+  assert.ok(t.a.items.some((i) => i.hidden && i.name === 'Pensar'), 'el razonamiento se guarda oculto');
+  assert.equal(t.info()!.context, 25);
+  assert.deepEqual(t.busy, [true, false]);
+  t.a.stop();
+});
+
+test('los permisos se preguntan a Orquesta y la respuesta llega al agente', async () => {
+  for (const [d, esperado] of [[{ behavior: 'allow' }, 'si'], [{ behavior: 'allow', always: true }, 'siempre'], [{ behavior: 'deny' }, 'no']] as const) {
+    const t = arrancar();
+    await t.a.start();
+    const turno = t.a.prompt('pide permiso');
+    while (!t.perms.length) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(t.perms[0].view.tool, 'Bash');
+    assert.equal(t.perms[0].view.input.command, 'rm basura.txt');
+    assert.equal(t.perms[0].view.always, true);
+    t.perms[0].resolve(d);
+    await turno;
+    assert.equal(t.a.items.at(-1)!.text, 'elegido ' + esperado);
+    const tool = t.a.items.find((i) => i.kind === 'tool' && i.name === 'Bash')!;
+    assert.equal(tool.error, esperado === 'no');
+    t.a.stop();
+  }
+});
+
+test('responder el permiso al instante no rompe nada', async () => {
+  const t = arrancar();
+  const a = new AcpAgent({ ...(t.a as any).o, onPermission: (_v: any, resolve: any) => { resolve({ behavior: 'allow' }); return () => {}; } });
+  t.a.stop();
+  abiertos.push(a);
+  await a.start();
+  await a.prompt('pide permiso');
+  assert.equal(a.items.at(-1)!.text, 'elegido si');
+  a.stop();
+});
+
+test('parar cancela el turno y lo marca como interrumpido', async () => {
+  const t = arrancar();
+  await t.a.start();
+  const turno = t.a.prompt('algo lento');
+  await new Promise((r) => setTimeout(r, 50));
+  t.a.cancel();
+  await turno;
+  assert.equal(t.a.items.at(-1)!.event, 'interrupted');
+  assert.equal(t.a.busy, false);
+  t.a.stop();
+});
+
+test('retomar con session/load no repite la conversación', async () => {
+  const t = arrancar();
+  await t.a.start('ses-1');
+  assert.equal(t.a.sessionId, 'ses-1');
+  assert.ok(!t.a.items.some((i) => i.text === 'REPETIDO'));
+  t.a.stop();
+});
+
+test('sin iniciar sesión, start falla con un error de autenticación', async () => {
+  const t = arrancar({ FALSO_SIN_LOGIN: '1' });
+  await assert.rejects(t.a.start(), /Authentication required/);
+  t.a.stop();
+});
+
+test('cambiar de modelo y de modo', async () => {
+  const t = arrancar();
+  await t.a.start();
+  await t.a.setModel('falso/listo');
+  await t.a.setMode('plan');
+  assert.equal(t.info()!.model, 'falso/listo');
+  assert.equal(t.info()!.mode, 'plan');
+  t.a.stop();
+});
+
+test('el chat se guarda en disco con permisos privados', async () => {
+  const t = arrancar();
+  const file = path.join(t.dir, 'chat.json');
+  await t.a.start();
+  await t.a.prompt('hola');
+  t.a.stop();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  const guardado = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(guardado.at(-1).text, 'Hola, soy el falso.');
+  const otra = arrancar({}, file);
+  assert.equal(otra.a.items.length, guardado.length, 'al reabrir, recupera el chat guardado');
+});

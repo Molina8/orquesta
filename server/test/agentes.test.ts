@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { acpEnv, agentsView, claudeProviderEnv, providerKey, setProviderKey } from '../src/agentes.ts';
+
+test('sin clave, los proveedores fallan con un mensaje claro', () => {
+  setProviderKey('xai', null);
+  assert.throws(() => acpEnv('opencode', 'xai', null), /Falta la clave de xAI/);
+  assert.throws(() => claudeProviderEnv('openrouter', null), /Falta la clave de OpenRouter/);
+});
+
+test('la clave se guarda en config.json privado y se enseña enmascarada', () => {
+  setProviderKey('xai', '  xai-1234567890abcdef  ');
+  assert.equal(providerKey('xai'), 'xai-1234567890abcdef');
+  const cfg = path.join(process.env.ORQ_DATA!, 'config.json');
+  assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
+  const v = agentsView().providers.find((p) => p.id === 'xai')!;
+  assert.equal(v.set, true);
+  assert.ok(!v.masked!.includes('1234567890'), 'la vista no muestra la clave entera');
+});
+
+test('OpenCode recibe la clave por entorno y el modelo de la sesión', () => {
+  setProviderKey('xai', 'xai-clave');
+  const env = acpEnv('opencode', 'xai', 'xai/grok-4.7');
+  assert.equal(env.XAI_API_KEY, 'xai-clave');
+  assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT), { model: 'xai/grok-4.7' });
+});
+
+test('Antigravity no recibe ninguna credencial de Orquesta', () => {
+  const env = acpEnv('antigravity', null, null);
+  assert.deepEqual(Object.keys(env).filter((k) => /KEY|TOKEN|SECRET/i.test(k)), []);
+});
+
+test('Claude Code con OpenRouter: base, token y todos los modelos al elegido', () => {
+  setProviderKey('openrouter', 'sk-or-prueba');
+  const env = claudeProviderEnv('openrouter', 'anthropic/claude-sonnet-4.6');
+  assert.equal(env.ANTHROPIC_BASE_URL, 'https://openrouter.ai/api');
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'sk-or-prueba');
+  assert.equal(env.ANTHROPIC_API_KEY, '');
+  for (const k of ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL']) assert.equal(env[k], 'anthropic/claude-sonnet-4.6');
+  assert.throws(() => claudeProviderEnv('xai', null), /no se puede usar con Claude Code/);
+});

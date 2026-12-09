@@ -212,7 +212,8 @@ export class AcpAgent {
     const options: any[] = p.options || [];
     const tc = p.toolCall || p.subject?.toolCall || {};
     const mapped = toolView(tc, this.tools.get(tc.toolCallId));
-    const pick = (kinds: string[]) => options.find((o) => kinds.includes(o.kind));
+    // Por orden de preferencia: la primera clase de opción que ofrezca el agente.
+    const pick = (kinds: string[]) => kinds.map((k) => options.find((o) => o.kind === k)).find(Boolean);
     let done = false;
     const cancel = () => { if (done) return; done = true; close(); reply({ outcome: { outcome: 'cancelled' } }); };
     const close: () => void = this.o.onPermission(
