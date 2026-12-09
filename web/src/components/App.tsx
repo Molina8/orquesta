@@ -405,12 +405,21 @@ function MobileHome() {
         </>}
         {projects.map((p) => {
           const list = roots(p.id);
+          const plegado = !!p.collapsed && list.length > 0;
+          const plegar = () => api(`/api/projects/${p.id}`, { method: 'PATCH', body: { collapsed: !p.collapsed } });
           return (
-            <div key={p.id}>
-              <div className="m-sec"><ProjIcon icon={p.icon} color={p.color} />{p.name}
-                <button style={{ marginLeft: 'auto', color: 'var(--t2)', display: 'flex' }} onClick={() => go(`nueva/${p.id}`)} aria-label={`Nueva sesión en ${p.name}`}><Icon n="plus" /></button></div>
-              <div className="m-list">{list.map((s) => [row(s), ...kids(s.id).map((k) => row(k, true))])}
-                {!list.length && <div className="t3" style={{ fontSize: 13, padding: '4px 10px 8px' }}>Sin sesiones</div>}</div>
+            <div key={p.id} className={'m-pg' + (plegado ? ' collapsed' : '')}>
+              <div className="m-sec">
+                <button className="m-sec-b" onClick={list.length ? plegar : () => go(`nueva/${p.id}`)} aria-expanded={list.length ? !plegado : undefined}>
+                  <Icon n="right" size={14} className="chev-p" /><ProjIcon icon={p.icon} color={p.color} /><span>{p.name}</span>
+                  {list.length > 0 && <small>{list.length}</small>}
+                </button>
+                <button style={{ color: 'var(--t2)', display: 'flex', padding: 6 }} onClick={() => go(`nueva/${p.id}`)} aria-label={`Nueva sesión en ${p.name}`}><Icon n="plus" /></button></div>
+              {!plegado && <div className="m-list">{list.map((s) => {
+                const ks = kids(s.id);
+                return <div key={s.id}>{row(s)}{ks.length > 0 && <div className="m-kids">{ks.map((k) => row(k, true))}</div>}</div>;
+              })}
+                {!list.length && <div className="t3" style={{ fontSize: 13, padding: '4px 10px 8px' }}>Sin sesiones</div>}</div>}
             </div>
           );
         })}

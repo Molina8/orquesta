@@ -811,3 +811,19 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .ant-h { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--t2); padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border); }
 .ant-h:hover { background: var(--s1); color: var(--text); }
 .ant-body { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--border); opacity: .78; }
+
+/* Móvil: barra y botón pegados al borde real de la pantalla (en iOS el contenedor no siempre llega abajo). */
+.m-dock { position: fixed; }
+.fab { position: fixed; }
+/* Móvil: proyectos plegables y árbol como en el escritorio. */
+.m-sec { padding: 10px 10px 4px 12px; }
+.m-sec-b { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); text-align: left; padding: 4px 0; }
+.m-sec-b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .m-sec-b small { color: var(--t3); font-weight: 400; font-size: 12.5px; margin-left: auto; padding-right: 4px; }
+.m-sec-b .chev-p { color: var(--t3); flex: none; transform: rotate(90deg); transition: transform .15s; } .m-pg.collapsed .chev-p { transform: none; }
+.m-pg + .m-pg { border-top: 1px solid var(--border); }
+.m-list { position: relative; margin: 0 10px 8px 22px; padding-left: 8px; }
+.m-list::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 10px; width: 1px; background: var(--border-2); }
+.m-kids { position: relative; margin-left: 20px; padding-left: 8px; }
+.m-kids::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 10px; width: 1px; background: var(--border-2); }
+.m-row.kid { padding-left: 8px; }
+.m-row { padding: 8px 6px; gap: 11px; }
