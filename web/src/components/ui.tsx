@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { Icon } from '../icons';
 import { COLOR_MARCA, Marca } from '../marcas';
+import { STATUS_TEXT, puntoEstado } from '../util';
 import type { Indicator } from '../util';
 
 export function Popover({ anchor, onClose, children, align = 'left', up, className }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; up?: boolean; className?: string }) {
@@ -62,9 +63,8 @@ export function Modal({ onClose, children, width }: { onClose: () => void; child
 export const Ring = ({ p, c }: { p: number; c?: string }) => <i className="ring" style={{ ['--p' as any]: Math.round(p || 0), ['--c' as any]: c }} />;
 
 export function Status({ ind }: { ind: Indicator }) {
-  const icon = ind === 'done' ? 'check' : ind === 'fail' ? 'x' : null;
-  const cls = ind || 'idle';
-  return <span className={'st ' + cls} title={ind}>{icon && <Icon n={icon} />}</span>;
+  const punto = puntoEstado(ind);
+  return <span className={'st ' + (ind || 'idle')} title={STATUS_TEXT[ind] || ind}>{punto && <i className={'pt ' + punto} />}</span>;
 }
 
 /** Hook: un menú anclado a un botón. */
@@ -123,11 +123,10 @@ export function SessionIcon({ s, size }: { s?: { role?: string | null; status?: 
 /** Glifo de una sesión en la lista: el logotipo de su agente y, encima, su estado (trabajando, te necesita, por revisar…). */
 export function SessionGlyph({ s, ind }: { s: { agent?: string | null; status?: string }; ind: Indicator }) {
   const ag = s.agent || 'claude';
-  const st = s.status === 'ended' ? 'ended' : ind || 'idle';
-  return <span className={'sg ' + st} style={{ ['--c' as any]: COLOR_MARCA[ag] }}>
+  const punto = s.status === 'ended' ? null : puntoEstado(ind);
+  return <span className={'sg' + (s.status === 'ended' ? ' ended' : '')} style={{ ['--c' as any]: COLOR_MARCA[ag] }}>
     <Marca id={ag} size={14} color="inherit" />
-    {(st === 'working' || st === 'starting') && <i className="sg-spin" />}
-    {(st === 'needs' || st === 'done' || st === 'fail' || st === 'queued') && <i className="sg-dot">{st === 'done' ? <Icon n="check" /> : st === 'fail' ? <Icon n="x" /> : null}</i>}
+    {punto && <i className={'pt ' + punto} />}
   </span>;
 }
 

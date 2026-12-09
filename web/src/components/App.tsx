@@ -12,7 +12,7 @@ import { Panel, usePanel } from './Panels';
 import { PendingCard, pendingHeadline } from './Pending';
 import { ProjectDialog, openProjectDialog } from './ProjectDialog';
 import { SessionMenu, Sidebar, Usage, sessionSubtitle, useGrouped } from './Sidebar';
-import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu } from './ui';
+import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu, SessionGlyph } from './ui';
 import { Historial } from './Historial';
 import { Partitura } from './Partitura';
 import { Servidor } from './Servidor';
@@ -383,9 +383,9 @@ function MobileHome() {
     return (
       <SwipeRow key={s.id} actions={actions}>
         <button className={'m-row' + (kid ? ' kid' : '')} onClick={() => go(`s/${s.id}`)}>
-          <SessionIcon s={s} />
-          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
-          <div className="when">{ago(s.lastActivity)}<Status ind={ind} /></div>
+          <SessionGlyph s={s} ind={ind} />
+          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{s.role === 'directora' && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
+          <div className="when">{ago(s.lastActivity)}</div>
         </button>
       </SwipeRow>
     );

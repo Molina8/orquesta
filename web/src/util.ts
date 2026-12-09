@@ -309,3 +309,9 @@ export function usoPorCuenta(sessions: Session[]): UsoCuenta[] {
   }
   return [...m.values()];
 }
+
+/** Punto de estado de una sesión: amarillo parpadeando si trabaja, azul si espera tu respuesta, verde si terminó y no lo has visto. */
+export type Punto = 'trabaja' | 'pregunta' | 'listo' | 'falla' | 'cola';
+export function puntoEstado(ind: string): Punto | null {
+  return ({ working: 'trabaja', starting: 'trabaja', needs: 'pregunta', done: 'listo', fail: 'falla', queued: 'cola' } as Record<string, Punto>)[ind] || null;
+}

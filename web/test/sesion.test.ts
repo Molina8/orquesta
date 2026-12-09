@@ -42,3 +42,15 @@ test('modelName: los GPT se escriben como OpenAI (GPT-6 Codex), no «Gpt 6»', a
   assert.equal(modelName('gpt-6'), 'GPT-6');
   assert.equal(modelName('claude-opus-5-5'), 'Opus 5.5');
 });
+
+test('puntoEstado: amarillo trabajando, azul si espera respuesta, verde si terminó sin leer', async () => {
+  const { puntoEstado } = await import('../src/util.ts');
+  assert.equal(puntoEstado('working'), 'trabaja');
+  assert.equal(puntoEstado('starting'), 'trabaja');
+  assert.equal(puntoEstado('needs'), 'pregunta');
+  assert.equal(puntoEstado('done'), 'listo');
+  assert.equal(puntoEstado('fail'), 'falla');
+  assert.equal(puntoEstado('queued'), 'cola');
+  assert.equal(puntoEstado(''), null);
+  assert.equal(puntoEstado('ended'), null);
+});
