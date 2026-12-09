@@ -104,7 +104,7 @@ export function Sidebar({ sel }: { sel?: string }) {
           <button className={prefs.sideTab === 'proyectos' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'proyectos' })}>Proyectos</button>
           <button className={prefs.sideTab === 'estado' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'estado' })}>Estado</button>
         </div>
-        <button className="sort" onClick={sort.open}><Icon n="sort" size={14} />{prefs.sort === 'manual' ? 'Manual' : prefs.sort === 'prioridad' ? 'Prioridad' : 'Reciente'}</button>
+        <button className="sort" onClick={sort.open}><Icon n="sort" size={14} />{SORT_LABEL[prefs.sort as keyof typeof SORT_LABEL] || 'Reciente'}</button>
         <button className="tb-btn" onClick={add.open} aria-label="Nuevo"><Icon n="plus" /></button>
       </div>
       <div className="side-list">
@@ -134,16 +134,25 @@ export function Sidebar({ sel }: { sel?: string }) {
         <MenuItem icon="claude" label="Nueva sesión" onClick={() => { add.close(); go('nueva'); }} />
         <MenuItem icon="folder" label="Nuevo proyecto" hint="Carpeta nueva en ~/proyectos o una que ya tengas" onClick={() => { add.close(); openProjectDialog(); }} />
       </Popover>}
-      {sort.anchor && <Popover anchor={sort.anchor} onClose={sort.close}>
-        <MenuItem label="Manual" hint="En el orden en que los creaste" on={prefs.sort === 'manual'} onClick={() => { sort.close(); setPrefs({ sort: 'manual' }); }} />
-        <MenuItem label="Reciente" hint="Lo último que se movió, arriba" on={prefs.sort === 'reciente'} onClick={() => { sort.close(); setPrefs({ sort: 'reciente' }); }} />
-        <MenuItem label="Prioridad" hint="Arriba lo que te necesita, falló o terminó sin ver" on={prefs.sort === 'prioridad'} onClick={() => { sort.close(); setPrefs({ sort: 'prioridad' }); }} />
-      </Popover>}
+      {sort.anchor && <SortMenu anchor={sort.anchor} onClose={sort.close} />}
     </aside>
   );
 }
 
-function ByStatus({ sessions, items, row }: { sessions: Session[]; items: Record<string, any>; row: (s: Session) => any }) {
+/** Cómo ordenar los proyectos: lo comparten el escritorio y el móvil. */
+export function SortMenu({ anchor, onClose, align }: { anchor: any; onClose: () => void; align?: 'right' }) {
+  const prefs = usePrefs();
+  const pick = (sort: 'manual' | 'reciente' | 'prioridad') => { onClose(); setPrefs({ sort }); };
+  return <Popover anchor={anchor} onClose={onClose} align={align}>
+    <div className="mh">Ordenar proyectos</div>
+    <MenuItem label="Manual" hint="En el orden en que los creaste" on={prefs.sort === 'manual'} onClick={() => pick('manual')} />
+    <MenuItem label="Reciente" hint="Lo último que se movió, arriba" on={prefs.sort === 'reciente'} onClick={() => pick('reciente')} />
+    <MenuItem label="Prioridad" hint="Arriba lo que te necesita, falló o terminó sin ver" on={prefs.sort === 'prioridad'} onClick={() => pick('prioridad')} />
+  </Popover>;
+}
+export const SORT_LABEL = { manual: 'Manual', reciente: 'Reciente', prioridad: 'Prioridad' } as const;
+
+export function ByStatus({ sessions, items, row }: { sessions: Session[]; items: Record<string, any>; row: (s: Session) => any }) {
   const groups: [string, Indicator[]][] = [['Te necesitan', ['needs']], ['Trabajando', ['working', 'starting']], ['Por revisar', ['done', 'fail']], ['En reposo', ['']], ['Cerradas', ['ended']]];
   const ind = (s: Session): Indicator => (s.status === 'ended' ? 'ended' : indicator(s, items[s.id]));
   return <>{groups.map(([label, inds]) => {
@@ -176,19 +185,26 @@ function ProjectHeader({ p, list, items }: { p: Project; list: Session[]; items:
         <span role="button" tabIndex={0} title="Nueva sesión aquí" onClick={() => go(`nueva/${p.id}`)}><Icon n="plus" size={14} /></span>
         <span role="button" tabIndex={0} title="Más" onClick={more.open}><Icon n="more" size={14} /></span>
       </span>
-      {more.anchor && <Popover anchor={more.anchor} onClose={more.close}>
-        <MenuItem icon="claude" label="Nueva sesión" onClick={() => { more.close(); go(`nueva/${p.id}`); }} />
-        <MenuItem icon="pencil" label="Nombre, icono y color" onClick={() => { more.close(); openProjectDialog(p); }} />
-        <MenuItem icon={p.collapsed ? 'down' : 'right'} label={p.collapsed ? 'Desplegar' : 'Plegar'} onClick={() => { more.close(); toggle(); }} />
-        <div className="sep" />
-        <MenuItem icon="trash" danger label="Quitar de Orquesta" hint="Cierra sus sesiones; la carpeta no se toca" onClick={() => {
-          more.close();
-          ask({ title: `¿Quitar «${p.name}» de Orquesta?`, text: <>Se cerrarán sus sesiones. La carpeta <code>{p.path}</code> no se borra.</>, ok: 'Quitar', danger: true })
-            .then((y) => { if (y) api(`/api/projects/${p.id}`, { method: 'DELETE' }); });
-        }} />
-      </Popover>}
+      {more.anchor && <ProjectMenu p={p} anchor={more.anchor} onClose={more.close} />}
     </div>
   );
+}
+
+/** Acciones de un proyecto (tres puntos o clic derecho): las comparten el escritorio y el móvil. */
+export function ProjectMenu({ p, anchor, onClose, align }: { p: Project; anchor: any; onClose: () => void; align?: 'right' }) {
+  const toggle = () => api(`/api/projects/${p.id}`, { method: 'PATCH', body: { collapsed: !p.collapsed } });
+  return <Popover anchor={anchor} onClose={onClose} align={align}>
+    <div className="mh" title={p.path}>{p.path.replace(/^\/home\/[^/]+/, '~')}</div>
+    <MenuItem icon="claude" label="Nueva sesión" onClick={() => { onClose(); go(`nueva/${p.id}`); }} />
+    <MenuItem icon="pencil" label="Nombre, icono y color" onClick={() => { onClose(); openProjectDialog(p); }} />
+    <MenuItem icon={p.collapsed ? 'down' : 'right'} label={p.collapsed ? 'Desplegar' : 'Plegar'} onClick={() => { onClose(); toggle(); }} />
+    <div className="sep" />
+    <MenuItem icon="trash" danger label="Quitar de Orquesta" hint="Cierra sus sesiones; la carpeta no se toca" onClick={() => {
+      onClose();
+      ask({ title: `¿Quitar «${p.name}» de Orquesta?`, text: <>Se cerrarán sus sesiones. La carpeta <code>{p.path}</code> no se borra.</>, ok: 'Quitar', danger: true })
+        .then((y) => { if (y) api(`/api/projects/${p.id}`, { method: 'DELETE' }); });
+    }} />
+  </Popover>;
 }
 
 function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; child: boolean; sel: boolean; ind: Indicator; sub?: { n: number; open: boolean }; proj?: Project; onFold?: () => void }) {

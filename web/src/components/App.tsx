@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost } from './CambiarAgente';
@@ -13,7 +13,7 @@ import { Viewer, openViewer } from './Media';
 import { Panel, usePanel } from './Panels';
 import { PendingCard, pendingHeadline } from './Pending';
 import { ProjectDialog, openProjectDialog } from './ProjectDialog';
-import { SessionMenu, Sidebar, Usage, sessionSubtitle, useGrouped } from './Sidebar';
+import { ByStatus, ProjectMenu, SORT_LABEL, SessionMenu, Sidebar, SortMenu, Usage, sessionSubtitle, useGrouped } from './Sidebar';
 import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu, SessionGlyph } from './ui';
 import { Historial } from './Historial';
 import { Partitura } from './Partitura';
@@ -373,7 +373,8 @@ function MobileHome() {
   const machine = useStore((s) => s.machine);
   const items = useStore((s) => s.items);
   const { projects, roots, kids, sessions } = useGrouped();
-  const menu = useMenu();
+  const menu = useMenu(), sortMenu = useMenu();
+  const prefs = usePrefs();
   const needs = sessions.filter((s) => s.pending.length);
   const working = sessions.filter((s) => s.status === 'working').length;
   const row = (s: Session, kid = false) => {
@@ -406,7 +407,15 @@ function MobileHome() {
           <div className="m-sec" style={{ color: 'var(--att)' }}><span className="st needs" style={{ width: 10 }} />Te necesitan</div>
           {needs.map((s) => <NeedsCard key={s.id} s={s} />)}
         </>}
-        {projects.map((p) => {
+        <div className="m-tabs">
+          <div className="seg" role="tablist">
+            <button className={prefs.sideTab !== 'estado' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'proyectos' })}>Proyectos</button>
+            <button className={prefs.sideTab === 'estado' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'estado' })}>Estado</button>
+          </div>
+          {prefs.sideTab !== 'estado' && <button className="sort" onClick={sortMenu.open}><Icon n="sort" size={14} />{SORT_LABEL[prefs.sort as keyof typeof SORT_LABEL] || 'Reciente'}</button>}
+        </div>
+        {prefs.sideTab === 'estado' && <div className="m-estado"><ByStatus sessions={sessions} items={items} row={(x) => row(x)} /></div>}
+        {prefs.sideTab !== 'estado' && projects.map((p) => {
           const list = roots(p.id);
           const plegado = !!p.collapsed && list.length > 0;
           const plegar = () => api(`/api/projects/${p.id}`, { method: 'PATCH', body: { collapsed: !p.collapsed } });
@@ -417,6 +426,7 @@ function MobileHome() {
                   <Icon n="right" size={14} className="chev-p" /><ProjIcon icon={p.icon} color={p.color} /><span>{p.name}</span>
                   {list.length > 0 && <small>{list.length}</small>}
                 </button>
+                <MasProyecto p={p} />
                 <button style={{ color: 'var(--t2)', display: 'flex', padding: 6 }} onClick={() => go(`nueva/${p.id}`)} aria-label={`Nueva sesión en ${p.name}`}><Icon n="plus" /></button></div>
               {!plegado && <div className="m-list">{list.map((s) => {
                 const ks = kids(s.id);
@@ -431,8 +441,17 @@ function MobileHome() {
       <div className="m-dock"><Usage onClick={() => go('servidor')} /></div>
       <button className="fab" onClick={() => go('nueva')} aria-label="Nueva sesión"><Icon n="plus" /></button>
       {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} align="right"><AppMenu close={menu.close} /></Popover>}
+      {sortMenu.anchor && <SortMenu anchor={sortMenu.anchor} onClose={sortMenu.close} align="right" />}
     </div>
   );
+}
+
+function MasProyecto({ p }: { p: Project }) {
+  const m = useMenu();
+  return <>
+    <button style={{ color: 'var(--t2)', display: 'flex', padding: 6 }} onClick={m.open} aria-label={`Acciones de ${p.name}`}><Icon n="more" /></button>
+    {m.anchor && <ProjectMenu p={p} anchor={m.anchor} onClose={m.close} align="right" />}
+  </>;
 }
 
 function NeedsCard({ s }: { s: Session }) {
