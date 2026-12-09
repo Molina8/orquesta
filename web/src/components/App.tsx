@@ -1,0 +1,422 @@
+// Ventana principal: barra de título, barra lateral, chat y panel; en el iPhone, inicio y chat a pantalla completa.
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Icon } from '../icons';
+import { act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type Session } from '../store';
+import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
+import { Chat } from './Chat';
+import { Composer } from './Composer';
+import { Viewer, openViewer } from './Media';
+import { Panel, usePanel } from './Panels';
+import { PendingCard, pendingHeadline } from './Pending';
+import { ProjectDialog, openProjectDialog } from './ProjectDialog';
+import { SessionMenu, Sidebar, Usage, sessionSubtitle, useGrouped } from './Sidebar';
+import { Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu } from './ui';
+import { Historial } from './Historial';
+import { Partitura } from './Partitura';
+import { Servidor } from './Servidor';
+import { setBadge } from '../native';
+import { SwipeRow, type SwipeAction } from './Swipe';
+import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
+import { MOD, Palette, showPalette } from './Palette';
+import { disablePush, enablePush, pushState, type PushState } from '../push';
+
+const mq = matchMedia('(max-width: 820px)');
+const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
+
+export function App() {
+  const ready = useStore((s) => s.ready);
+  const route = useRoute();
+  const mobile = useMobile();
+  const sessions = useStore((s) => s.sessions);
+  const current = route.view === 'session' ? sessions.find((s) => s.id === route.id) : undefined;
+
+  // Suscripción: la sesión abierta y, en escritorio, la de la vista dividida.
+  const prefs = usePrefs();
+  const split = !mobile && current ? prefs.split.filter((id) => id !== current.id).map((id) => sessions.find((s) => s.id === id)).filter((s): s is Session => !!s).slice(0, 3) : [];
+  const splitKey = split.map((s) => s.id).join(',');
+  useEffect(() => { subscribe([current?.id, ...split.map((s) => s.id)].filter(Boolean) as string[]); }, [current?.id, splitKey]);
+  // Marcar como vista al abrirla o al terminar mientras la miras.
+  useEffect(() => {
+    if (current && current.stoppedAt && (!current.seenAt || current.stoppedAt > current.seenAt) && document.visibilityState === 'visible') act(current.id, 'seen').catch(() => {});
+  }, [current?.id, current?.stoppedAt]);
+  const waiting = useStore((st) => st.sessions.filter((x) => x.pending.length || x.status === 'needs_you').length);
+  useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (current ? `${current.name} · Orquesta` : 'Orquesta'); setBadge(waiting); }, [current?.name, waiting]);
+
+  if (!ready) return <div className="splash"><span className="st starting" /></div>;
+  return <>
+    {mobile ? <MobileShell route={route} current={current} /> : <DesktopShell route={route} current={current} split={split} />}
+    <Toasts />
+    <Viewer />
+    <ProjectDialog />
+    <Dialogs />
+    {!mobile && <Palette />}
+  </>;
+}
+
+type ShellProps = { route: ReturnType<typeof useRoute>; current?: Session; split?: Session[] };
+
+function DesktopShell({ route, current, split = [] }: ShellProps) {
+  const prefs = usePrefs();
+  const { panel, toggle, close } = usePanel();
+  const [filePath, setFilePath] = useState<string | null>(null);
+  const showPanel = !!(current && panel);
+  const onPath = usePathOpener(current, (p) => { setFilePath(p); setPrefs({ panel: 'archivos' }); });
+  const cls = ['win', prefs.sidebar ? '' : 'no-side', showPanel ? 'with-panel' : '', showPanel && prefs.panelWide ? 'panel-wide' : ''].join(' ');
+  return (
+    <div className={cls}>
+      <TitleBar current={current} panel={showPanel ? panel : null} toggle={toggle} />
+      <Sidebar sel={current?.id} />
+      <main className={'main' + (route.view === 'session' && current && split.length ? ` split n${split.length + 1}` : '')}>
+        {route.view === 'session' && current && (split.length
+          ? <><div className="pane"><SessionView s={current} onPath={onPath} /></div>
+            {split.map((x) => <div key={x.id} className="pane"><PaneHead s={x} /><SessionView s={x} onPath={onPath} /></div>)}</>
+          : <SessionView s={current} onPath={onPath} />)}
+        {route.view === 'session' && !current && <Gone />}
+        {route.view === 'new' && <NewSession projectId={route.projectId} />}
+        {route.view === 'home' && <Welcome />}
+        {route.view === 'history' && <Historial id={route.id} />}
+        {route.view === 'map' && <Partitura />}
+        {route.view === 'server' && <Servidor />}
+        {route.view === 'recipes' && <Recetas />}
+      </main>
+      {showPanel && current && <Panel s={current} kind={panel!} filePath={filePath} onClose={close} />}
+    </div>
+  );
+}
+
+function TitleBar({ current, panel, toggle }: { current?: Session; panel: string | null; toggle: (k: any) => void }) {
+  const prefs = usePrefs();
+  const machine = useStore((s) => s.machine);
+  const connected = useStore((s) => s.connected);
+  const project = useStore((s) => s.projects.find((p) => p.id === current?.projectId));
+  const menu = useMenu(), sess = useMenu(), splitMenu = useMenu();
+  const others = useStore((s) => s.sessions).filter((x) => x.id !== current?.id);
+  const [files, setFiles] = useState<number | null>(null);
+  useEffect(() => {
+    if (!current) return;
+    const load = () => api(`/api/git?session=${current.id}`).then((r) => setFiles(r.repo ? r.files.length : null)).catch(() => setFiles(null));
+    load(); const t = setInterval(load, 10000); return () => clearInterval(t);
+  }, [current?.id, current?.status]);
+  return (
+    <div className="titlebar">
+      <div className="tb-left">
+        <button className="tb-btn" onClick={() => setPrefs({ sidebar: !prefs.sidebar })} aria-label="Barra lateral"><Icon n="sidebar" /></button>
+        <button className="tb-btn box machine" onClick={menu.open}><span className={'dot-online' + (connected ? '' : ' off')} />{machine}<Icon n="updown" size={12} /></button>
+        <button className="tb-btn" onClick={showPalette} title={`Buscar y órdenes (${MOD}K)`}><Icon n="search" /></button>
+      </div>
+      <div className="tb-title">
+        {current && <>
+          <SessionIcon s={current} size="sm" />
+          <button className="name" onClick={sess.open} style={{ fontWeight: 500 }}>{current.name}</button>
+          {project && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {project.name}</span>}
+        </>}
+      </div>
+      <div className="tb-right">
+        {current && <>
+          <button className={'tb-btn' + (prefs.split.length ? ' on' : '')} onClick={splitMenu.open} title="Ver varias sesiones a la vez"><Icon n="split" /></button>
+          <button className={'tb-btn' + (panel === 'terminal' ? ' on' : '')} onClick={() => toggle('terminal')} title="Terminal"><Icon n="terminal" /></button>
+          <button className={'tb-btn' + (panel === 'cambios' ? ' on' : '')} onClick={() => toggle('cambios')} title="Cambios"><Icon n="branch" />{files ? <span className="count">{files}</span> : null}</button>
+          <button className={'tb-btn' + (panel === 'archivos' ? ' on' : '')} onClick={() => toggle('archivos')} title="Archivos"><Icon n="folder" /></button>
+          <button className={'tb-btn' + (panel === 'web' ? ' on' : '')} onClick={() => toggle('web')} title="Vista previa web"><Icon n="globe" /></button>
+        </>}
+      </div>
+      {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close}><AppMenu close={menu.close} /></Popover>}
+      {sess.anchor && current && <SessionMenu s={current} anchor={sess.anchor} onClose={sess.close} />}
+      {splitMenu.anchor && <Popover anchor={splitMenu.anchor} onClose={splitMenu.close} align="right">
+        {prefs.split.length < 3 && <>
+          <div className="mh">{prefs.split.length ? 'Añadir otra al lado' : 'Abrir al lado'}</div>
+          {others.filter((x) => !prefs.split.includes(x.id)).length ? others.filter((x) => !prefs.split.includes(x.id)).map((x) => <MenuItem key={x.id} label={x.name} hint={x.cwd.replace(/^\/home\/[^/]+/, '~')} onClick={() => { splitMenu.close(); setPrefs({ split: [...prefs.split, x.id] }); }} />)
+            : <div className="mh">No hay otras sesiones</div>}
+        </>}
+        {prefs.split.length > 0 && <>{prefs.split.length < 3 && <div className="sep" />}<MenuItem icon="x" label="Cerrar la vista dividida" onClick={() => { splitMenu.close(); setPrefs({ split: [] }); }} /></>}
+      </Popover>}
+    </div>
+  );
+}
+
+function AppMenu({ close }: { close: () => void }) {
+  const prefs = usePrefs();
+  const sys = useStore((s) => s.system);
+  const [push, setPush] = useState<PushState | null>(null);
+  useEffect(() => { pushState().then(setPush).catch(() => setPush('unsupported')); }, []);
+  const pushItem = () => {
+    if (!push || push === 'unsupported') return null;
+    if (push === 'needs-install') return <MenuItem icon="bell" label="Notificaciones" hint="En el iPhone: Compartir → Añadir a pantalla de inicio, y ábrela desde ahí" onClick={close} />;
+    if (push === 'denied') return <MenuItem icon="bell" label="Notificaciones bloqueadas" hint="Permítelas en los ajustes del navegador" onClick={close} />;
+    return <MenuItem icon="bell" label="Avisos en este dispositivo" hint={push === 'on' ? 'Te avisa cuando una sesión te necesita o termina' : 'Actívalos para enterarte sin tener la app abierta'} on={push === 'on'}
+      onClick={() => { close(); (push === 'on' ? disablePush() : enablePush()).then(() => toast(push === 'on' ? 'Avisos desactivados' : 'Avisos activados', 'ok')).catch((e) => toast(e.message, 'err')); }} />;
+  };
+  return <>
+    <div className="mh">{sys ? `CPU ${sys.cpu}% · RAM ${sys.ram}% · carga ${sys.load.toFixed(1)}` : 'Servidor'}</div>
+    <MenuItem icon="moon" label="Tema oscuro" on={prefs.theme === 'dark'} onClick={() => { setPrefs({ theme: 'dark' }); close(); }} />
+    <MenuItem icon="sun" label="Tema claro" on={prefs.theme === 'light'} onClick={() => { setPrefs({ theme: 'light' }); close(); }} />
+    <MenuItem icon="eye" label="Como el sistema" on={prefs.theme === 'auto'} onClick={() => { setPrefs({ theme: 'auto' }); close(); }} />
+    <div className="sep" />
+    {pushItem()}
+ <MenuItem icon="folder" label="Nuevo proyecto" onClick={() => { close(); openProjectDialog(); }} />
+    <MenuItem icon="book" label="Recetas" hint="Encargos guardados y tareas programadas" onClick={() => { close(); go('recetas'); }} />
+    <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={() => { close(); go('servidor'); }} />
+    <MenuItem icon="map" label="Partitura" hint="Quién dirige a quién y la línea de tiempo" onClick={() => { close(); go('mapa'); }} />
+    <MenuItem icon="clock" label="Historial" hint="Archivadas y todas las conversaciones" onClick={() => { close(); go('historial'); }} />
+    <MenuItem icon="grid" label="Maquetas de diseño" onClick={() => { close(); window.open('/maquetas/', '_blank'); }} />
+    <MenuItem icon="logout" label="Cerrar sesión en este dispositivo" onClick={() => { location.href = '/logout'; }} />
+  </>;
+}
+
+/** Cabecera de la segunda sesión en la vista dividida. */
+function PaneHead({ s }: { s: Session }) {
+  const items = useStore((st) => st.items[s.id]);
+  const ind = s.status === 'ended' ? '' : indicator(s, items);
+  return (
+    <div className="pane-head">
+      <SessionIcon s={s} size="sm" />
+      <button className="name" onClick={() => go(`s/${s.id}`)} title="Abrir a pantalla completa">{s.name}</button>
+      <Status ind={ind} />
+      <span style={{ flex: 1 }} />
+      <button className="tb-btn" title="Pasarla al panel principal" onClick={() => { const cur = location.hash.match(/#\/s\/([\w-]+)/)?.[1]; const sp = getPrefs().split; setPrefs({ split: cur ? sp.map((x) => (x === s.id ? cur : x)) : sp.filter((x) => x !== s.id) }); go(`s/${s.id}`); }}><Icon n="refresh" size={14} /></button>
+      <button className="tb-btn" title="Quitar de la vista dividida" onClick={() => setPrefs({ split: getPrefs().split.filter((x) => x !== s.id) })}><Icon n="x" size={14} /></button>
+    </div>
+  );
+}
+
+function SessionView({ s, onPath }: { s: Session; onPath: (p: string) => void }) {
+  return <>
+    <Chat s={s} onPath={onPath} />
+    {s.status === 'ended' && <div className="ended-bar"><Icon n="stop" size={14} />Claude Code está cerrado en esta sesión. Si escribes, se reanuda.<button className="btn" onClick={() => act(s.id, 'resume')}>Reanudar</button></div>}
+    <Composer s={s} autoFocus />
+  </>;
+}
+
+function Gone() {
+  return <div className="splash"><div className="box"><h2>Esa sesión ya no está</h2><div className="t2" style={{ fontSize: 13 }}>Puede que la hayas archivado.</div>
+    <div className="btns"><button className="btn" onClick={() => go('')}>Volver</button></div></div></div>;
+}
+
+function Welcome() {
+  const sessions = useStore((s) => s.sessions);
+  const projects = useStore((s) => s.projects);
+  const needs = sessions.filter((s) => s.pending.length);
+  return (
+    <div className="splash"><div className="box">
+      <span className="ico big"><Icon n="claude" /></span>
+      <h2>Orquesta</h2>
+      <div className="t2" style={{ fontSize: 13, textAlign: 'center' }}>{sessions.filter((s) => s.status === 'working').length} trabajando · {needs.length} te necesitan · {projects.length === 1 ? "1 proyecto" : `${projects.length} proyectos`}</div>
+      {needs.map((s) => <button key={s.id} className="pick" style={{ marginTop: 8, borderColor: 'var(--att-border)' }} onClick={() => go(`s/${s.id}`)}><Status ind="needs" />{s.name}<span className="t2">{ago(s.pending[0]?.at)}</span></button>)}
+      <div className="btns" style={{ marginTop: 16, flexWrap: 'nowrap', justifyContent: 'center' }}>
+        <button className="btn go" onClick={() => go('nueva')}><Icon n="plus" size={14} />Nueva sesión</button>
+        <button className="btn" onClick={() => openProjectDialog()}>Nuevo proyecto</button>
+        <button className="btn" onClick={() => go('recetas')}><Icon n="book" size={14} />Recetas</button>
+      </div>
+      <div style={{ width: 'min(560px, 90vw)', marginTop: 22 }}><Parte /></div>
+    </div></div>
+  );
+}
+
+// ---------- nueva sesión ----------
+function NewSession({ projectId }: { projectId?: string }) {
+  const projects = useStore((s) => s.projects);
+  const [pid, setPid] = useState(projectId || projects[0]?.id);
+  const [name, setName] = useState('');
+  const [model, setModel] = useState<string | null>(localStorage.getItem('orq-modelo'));
+  const [effort, setEffort] = useState<string | null>(localStorage.getItem('orq-razonamiento'));
+  const [mode, setMode] = useState<string | null>(localStorage.getItem('orq-modo') || 'auto');
+  const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState<'' | 'directora'>('');
+  const [branch, setBranch] = useState(false);
+  const pick = useMenu();
+  useEffect(() => { if (projectId) setPid(projectId); }, [projectId]);
+  const p = projects.find((x) => x.id === pid);
+  const start = async (prompt: string, attachments: string[]) => {
+    if (!p) { openProjectDialog(); return; }
+    setBusy(true);
+    try {
+      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, model: model || undefined, effort: effort || undefined, mode: mode || undefined, prompt, attachments, role: role || undefined, branch: branch || undefined } });
+      go(`s/${s.id}`);
+    } catch (e: any) { toast(e.message, 'err'); setBusy(false); }
+  };
+  return <>
+    <div className="splash"><div className="box">
+      <SessionIcon s={{ role }} size="big" />
+      <h2>{role ? 'Directora' : 'Claude Code'}</h2>
+      <div className="t2" style={{ fontSize: 12.5 }}>{p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
+      <button className="pick" style={{ marginTop: 14 }} onClick={pick.open}>
+        {p ? <><span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
+      </button>
+      <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="seg role-seg" style={{ marginTop: 8 }}>
+        <button className={!role ? 'on' : ''} onClick={() => setRole('')}><Icon n="claude" size={13} />Sesión</button>
+        <button className={role ? 'on' : ''} onClick={() => setRole('directora')}><Icon n="batuta" size={13} />Directora</button>
+      </div>
+      <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center', minHeight: 32 }}>{role
+        ? 'Reparte el encargo entre varias sesiones que trabajan a la vez y te entrega el resultado unido.'
+        : 'Una sola sesión de Claude Code trabajando en este proyecto.'}</div>
+      <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
+        <Icon n="branch" size={14} /><span><b>Rama propia</b><small>Trabaja en una copia aparte del proyecto, en su propia rama de git. Luego la llevas a la principal.</small></span>
+        <span className={'switch' + (branch ? ' on' : '')}><i /></span>
+      </button>
+      <RecipeChips projectId={p?.id} />
+      {busy && <div className="checks"><div className="cur"><span className="st working" style={{ width: 14, height: 14 }} />Arrancando Claude Code</div></div>}
+    </div></div>
+    <Composer onSend={start} model={model} effort={effort} mode={mode} autoFocus placeholder="¿Qué hacemos?"
+      setEffort={(e) => { setEffort(e); localStorage.setItem('orq-razonamiento', e); }}
+      setModel={(m) => { setModel(m); localStorage.setItem('orq-modelo', m); }} setMode={(m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
+    {pick.anchor && <Popover anchor={pick.anchor} onClose={pick.close}>
+      {projects.map((x) => <MenuItem key={x.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="pi" style={{ background: colorBg(x.color) }}>{x.icon}</span>{x.name}</span>} on={x.id === pid} onClick={() => { setPid(x.id); pick.close(); }} />)}
+      <div className="sep" />
+      <MenuItem icon="plus" label="Nuevo proyecto" onClick={() => { pick.close(); openProjectDialog(undefined, (np) => setPid(np.id)); }} />
+    </Popover>}
+  </>;
+}
+
+/** Recetas a mano al crear una sesión: un toque y se lanza en el proyecto elegido. */
+function RecipeChips({ projectId }: { projectId?: string }) {
+  const [list, setList] = useState<Recipe[]>([]);
+  useEffect(() => { loadRecipes().then((d) => setList(d.recipes)).catch(() => {}); }, []);
+  if (!list.length) return null;
+  return <div className="rchips">{list.slice(0, 8).map((r) => <button key={r.id} className="rchip" title={r.prompt} onClick={() => runRecipe(r, r.project_id ? undefined : projectId)}>{r.icon} {r.name}</button>)}</div>;
+}
+
+// ---------- iPhone ----------
+function MobileShell({ route, current }: ShellProps) {
+  const { panel, toggle, close } = usePanel();
+  const [filePath, setFilePath] = useState<string | null>(null);
+  const onPath = usePathOpener(current, (p) => { setFilePath(p); setPrefs({ panel: 'archivos' }); });
+  if (route.view === 'new') return <div className="win"><MobileHead title="Nueva sesión" /><main className="main"><NewSession projectId={route.projectId} /></main></div>;
+  if (route.view === 'session' && current) return (
+    <div className="win">
+      <MobileChatHead s={current} toggle={toggle} />
+      <main className="main"><SessionView s={current} onPath={onPath} /></main>
+      {panel && <Panel s={current} kind={panel} filePath={filePath} onClose={close} />}
+    </div>
+  );
+  if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
+  if (route.view === 'recipes') return <div className="win"><MobileHead title="Recetas" /><main className="main"><Recetas /></main></div>;
+  if (route.view === 'server') return <div className="win"><MobileHead title="Servidor" /><main className="main"><Servidor /></main></div>;
+  if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;
+  if (route.view === 'history') return <div className="win">{!route.id && <MobileHead title="Historial" />}<main className="main"><Historial id={route.id} /></main></div>;
+  return <MobileHome />;
+}
+
+function MobileHead({ title }: { title: string }) {
+  return <div className="m-chathead"><button className="round" style={{ background: 'none' }} onClick={() => go('')} aria-label="Volver"><Icon n="left" size={22} /></button>
+    <div className="ct"><b>{title}</b></div><span /></div>;
+}
+
+function MobileChatHead({ s, toggle }: { s: Session; toggle: (k: any) => void }) {
+  const items = useStore((st) => st.items[s.id]);
+  const project = useStore((st) => st.projects.find((p) => p.id === s.projectId));
+  const more = useMenu(), sess = useMenu();
+  const ind = s.status === 'ended' ? 'ended' : indicator(s, items);
+  const c = ind === 'needs' ? 'var(--att)' : ind === 'working' ? 'var(--work)' : ind === 'fail' ? 'var(--err)' : ind === 'done' ? 'var(--ok)' : 'var(--t3)';
+  return (
+    <div className="m-chathead">
+      <button className="round" style={{ background: 'none' }} onClick={() => go('')} aria-label="Volver"><Icon n="left" size={22} /></button>
+      <button className="ct" onClick={sess.open}><b>{s.name}</b><span><span className="dotc" style={{ ['--c' as any]: c }} />{ind === 'ended' ? 'Cerrada' : STATUS_TEXT[ind]}{project ? ` · ${project.name}` : ''}</span></button>
+      <button className="round" onClick={more.open} aria-label="Más"><Icon n="more" /></button>
+      {more.anchor && <Popover anchor={more.anchor} onClose={more.close} align="right">
+        <MenuItem icon="terminal" label="Terminal" onClick={() => { more.close(); toggle('terminal'); }} />
+        <MenuItem icon="branch" label="Cambios" onClick={() => { more.close(); toggle('cambios'); }} />
+        <MenuItem icon="folder" label="Archivos" onClick={() => { more.close(); toggle('archivos'); }} />
+        <MenuItem icon="globe" label="Vista previa web" onClick={() => { more.close(); toggle('web'); }} />
+        <div className="sep" />
+        <div className="mh">Permisos: {modeInfo(s.mode).label}{s.statusline?.model ? ` · ${s.statusline.model}` : ''}</div>
+      </Popover>}
+      {sess.anchor && <SessionMenu s={s} anchor={sess.anchor} onClose={sess.close} align="right" />}
+    </div>
+  );
+}
+
+function MobileHome() {
+  const machine = useStore((s) => s.machine);
+  const items = useStore((s) => s.items);
+  const { projects, roots, kids, sessions } = useGrouped();
+  const menu = useMenu();
+  const needs = sessions.filter((s) => s.pending.length);
+  const working = sessions.filter((s) => s.status === 'working').length;
+  const row = (s: Session, kid = false) => {
+    const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
+    const actions: SwipeAction[] = [
+      ...(s.status === 'working' ? [{ label: 'Parar', icon: 'stop', tone: 'warn' as const, run: () => act(s.id, 'stop') }] : []),
+      { label: s.pinned ? 'Soltar' : 'Fijar', icon: 'pin', run: () => act(s.id, 'pin', { pinned: !s.pinned }) },
+      { label: 'Archivar', icon: 'archive', tone: 'danger', run: () => ask({ title: `¿Archivar «${s.name}»?`, text: 'La encontrarás en Historial y podrás recuperarla.', ok: 'Archivar' }).then((y) => { if (y) act(s.id, 'archive'); }) },
+    ];
+    return (
+      <SwipeRow key={s.id} actions={actions}>
+        <button className={'m-row' + (kid ? ' kid' : '')} onClick={() => go(`s/${s.id}`)}>
+          <SessionIcon s={s} />
+          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
+          <div className="when">{ago(s.lastActivity)}<Status ind={ind} /></div>
+        </button>
+      </SwipeRow>
+    );
+  };
+  return (
+    <div className="m-home">
+      <div className="m-scroll">
+        <div className="m-head"><h1>Orquesta</h1>
+          <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={menu.open} aria-label="Ajustes"><Icon n="server" /></button></div></div>
+        <div className="m-sub">{machine} · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
+        <div style={{ margin: '4px 16px 6px' }}><Parte compact /></div>
+        {needs.length > 0 && <>
+          <div className="m-sec" style={{ color: 'var(--att)' }}><span className="st needs" style={{ width: 10 }} />Te necesitan</div>
+          {needs.map((s) => <NeedsCard key={s.id} s={s} />)}
+        </>}
+        {projects.map((p) => {
+          const list = roots(p.id);
+          return (
+            <div key={p.id}>
+              <div className="m-sec"><span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>{p.name}
+                <button style={{ marginLeft: 'auto', color: 'var(--t2)', display: 'flex' }} onClick={() => go(`nueva/${p.id}`)} aria-label={`Nueva sesión en ${p.name}`}><Icon n="plus" /></button></div>
+              <div className="m-list">{list.map((s) => [row(s), ...kids(s.id).map((k) => row(k, true))])}
+                {!list.length && <div className="t3" style={{ fontSize: 13, padding: '4px 10px 8px' }}>Sin sesiones</div>}</div>
+            </div>
+          );
+        })}
+        {!projects.length && <div className="empty-side" style={{ padding: 18 }}>Aún no hay proyectos.<div className="btns"><button className="btn go" onClick={() => openProjectDialog()}>Añadir proyecto</button></div></div>}
+      </div>
+      <div className="m-dock"><Usage onClick={() => go('servidor')} /></div>
+      <button className="fab" onClick={() => go('nueva')} aria-label="Nueva sesión"><Icon n="plus" /></button>
+      {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} align="right"><AppMenu close={menu.close} /></Popover>}
+    </div>
+  );
+}
+
+function NeedsCard({ s }: { s: Session }) {
+  const p = s.pending[0];
+  const [sheet, setSheet] = useState(false);
+  return <>
+    <div className="needs-card">
+      <div className="nh"><SessionIcon s={s} size="sm" />{s.name}<span className="t3">· {ago(p.at)}</span></div>
+      <div className="nq">{p.kind === 'permission' ? <>Quiere <b>{pendingHeadline(p).replace(/^./, (c: string) => c.toLowerCase())}</b></> : pendingHeadline(p)}</div>
+      <div className="btns">
+        {p.kind === 'permission' && <button className="btn go" onClick={() => act(s.id, 'decide', { reqId: p.reqId, behavior: 'allow' })}>Permitir</button>}
+        <button className={'btn' + (p.kind !== 'permission' ? ' go' : '')} onClick={() => setSheet(true)}>{p.kind === 'question' ? 'Responder' : p.kind === 'plan' ? 'Ver plan' : 'Ver detalles'}</button>
+        <button className="btn" onClick={() => go(`s/${s.id}`)}>Abrir</button>
+      </div>
+    </div>
+    {sheet && <>
+      <div className="sheet-scrim" onClick={() => setSheet(false)} />
+      <div className="sheet"><div className="grab" /><PendingCard s={s} p={p} /></div>
+    </>}
+  </>;
+}
+
+function usePathOpener(current: Session | undefined, openFile: (p: string) => void) {
+  return (p: string) => {
+    const full = p.replace(/^~/, '/home/' + (current?.cwd.split('/')[2] || ''));
+    if (MEDIA_RE.test(full)) { openViewer([fileUrl(full)], 0, [full]); return; }
+    if (current && full.startsWith(current.cwd + '/')) openFile(full);
+    else window.open(fileUrl(full), '_blank');
+  };
+}
+
+function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  if (!toasts.length) return null;
+  return <div className="toast-box">{toasts.map((t) => (
+    <button key={t.id} className={'toast' + (t.kind === 'err' ? ' err' : '')} onClick={() => { dismiss(t.id); if (t.sessionId) go(`s/${t.sessionId}`); }}>
+      {t.kind === 'needs' ? <span className="st needs" /> : t.kind === 'ok' ? <span className="st done"><Icon n="check" /></span> : t.kind === 'err' ? <span className="st fail"><Icon n="x" /></span> : <span className="st"><Icon n="bell" size={14} /></span>}
+      <span>{t.text}</span>
+    </button>
+  ))}</div>;
+}

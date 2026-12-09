@@ -1,0 +1,21 @@
+[package]
+name = "orquesta"
+version = "1.0.0"
+description = "Orquesta: tus sesiones de Claude Code del mini PC, en una ventana"
+edition = "2021"
+
+[lib]
+name = "orquesta_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-opener = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"

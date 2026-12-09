@@ -1,0 +1,264 @@
+// Barra lateral: proyectos con sus sesiones (o agrupadas por estado) y la píldora de uso.
+import { useMemo, useState } from 'react';
+import { Icon } from '../icons';
+import { act, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
+import { STATUS_TEXT, ago, colorBg, indicator, modelName, type Indicator } from '../util';
+import { pendingHeadline } from './Pending';
+import { MenuItem, Popover, Ring, Status, ask, useMenu } from './ui';
+import { openProjectDialog } from './ProjectDialog';
+import { useDraftKeys } from '../drafts';
+
+export function sessionSubtitle(s: Session, ind: Indicator) {
+  if (s.pending.length) return pendingHeadline(s.pending[0]);
+  if (ind === 'working') return 'Trabajando…';
+  if (ind === 'starting') return 'Arrancando…';
+  if (s.status === 'queued') return 'En cola · espera un hueco';
+  if (s.asleep) return 'Dormida · despierta al escribirle';
+  if (s.status === 'ended') return `Cerrada · ${ago(s.lastActivity)}`;
+  const parts = [s.branch, s.statusline?.model || modelName(s.model)].filter(Boolean);
+  return parts.length ? parts.join(' · ') : ago(s.lastActivity);
+}
+
+export function useGrouped() {
+  const projects = useStore((s) => s.projects);
+  const sessions = useStore((s) => s.sessions);
+  const prefs = usePrefs();
+  const items = useStore((s) => s.items);
+  return useMemo(() => {
+    // Prioridad: lo que te necesita, lo que falló, lo terminado sin ver, lo que trabaja, la cola y el resto.
+    const RANK: Record<string, number> = { needs: 0, fail: 1, done: 2, working: 3, starting: 3, queued: 4 };
+    const rank = (s: Session) => RANK[s.status === 'ended' ? '' : indicator(s, items[s.id])] ?? 5;
+    const by = (a: Session, b: Session) => prefs.sort === 'reciente' ? (b.lastActivity || 0) - (a.lastActivity || 0)
+      : prefs.sort === 'prioridad' ? (rank(a) - rank(b)) || (b.lastActivity || 0) - (a.lastActivity || 0)
+      : a.sort - b.sort;
+    const order = (a: Session, b: Session) => (Number(!!b.pinned) - Number(!!a.pinned)) || by(a, b);
+    const sorted = [...sessions].sort(order);
+    const roots = (pid: string) => sorted.filter((s) => s.projectId === pid && !s.parentId);
+    const kids = (sid: string) => sorted.filter((s) => s.parentId === sid);
+    const best = (pid: string) => Math.min(5, ...sessions.filter((s) => s.projectId === pid).map(rank));
+    const projs = [...projects].sort((a, b) => prefs.sort === 'prioridad' ? (best(a.id) - best(b.id)) || a.sort - b.sort : (prefs.sort === 'reciente'
+      ? Math.max(0, ...sessions.filter((s) => s.projectId === b.id).map((s) => s.lastActivity || 0)) - Math.max(0, ...sessions.filter((s) => s.projectId === a.id).map((s) => s.lastActivity || 0))
+      : a.sort - b.sort));
+    return { projects: projs, roots, kids, sessions: sorted };
+  }, [projects, sessions, prefs.sort, items]);
+}
+
+export function Sidebar({ sel }: { sel?: string }) {
+  const prefs = usePrefs();
+  const { projects, roots, kids, sessions } = useGrouped();
+  const items = useStore((s) => s.items);
+  const add = useMenu(), sort = useMenu();
+
+  const [drag, setDrag] = useState<{ id: string; over?: string; after?: boolean } | null>(null);
+  const manual = prefs.sort === 'manual' && prefs.sideTab === 'proyectos';
+  // Arrastrar para reordenar (escritorio, orden manual). Se puede soltar en otro proyecto para moverla.
+  const dnd = (s: Session) => !manual || s.parentId ? {} : {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); setDrag({ id: s.id }); },
+    onDragEnd: () => setDrag(null),
+    onDragOver: (e: React.DragEvent) => {
+      if (!drag || drag.id === s.id) return;
+      e.preventDefault();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      if (drag.over !== s.id || drag.after !== after) setDrag({ ...drag, over: s.id, after });
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!drag || drag.id === s.id) return;
+      const list = roots(s.projectId!).filter((x) => x.id !== drag.id && !!x.pinned === !!s.pinned);
+      const i = list.findIndex((x) => x.id === s.id);
+      const a = drag.after ? list[i] : list[i - 1], b = drag.after ? list[i + 1] : list[i];
+      const sort = a && b ? (a.sort + b.sort) / 2 : a ? a.sort + 1000 : b ? b.sort - 1000 : Date.now();
+      const moved = sessions.find((x) => x.id === drag.id);
+      act(drag.id, 'sort', { sort, projectId: moved?.projectId !== s.projectId ? s.projectId : undefined });
+      setDrag(null);
+    },
+  };
+  const folded = new Set(prefs.folded);
+  const fold = (id: string) => setPrefs({ folded: folded.has(id) ? prefs.folded.filter((x) => x !== id) : [...prefs.folded, id] });
+  const row = (s: Session, child = false, sub?: { n: number; open: boolean }, proj?: Project) => (
+    <div key={s.id} data-sid={s.id} {...dnd(s)} className={drag?.over === s.id ? (drag.after ? 'drop-after' : 'drop-before') : drag?.id === s.id ? 'dragging' : undefined}>
+      <SessionRow s={s} child={child} sel={s.id === sel} ind={indicator(s, items[s.id])} sub={sub} proj={proj} onFold={() => fold(s.id)} />
+    </div>
+  );
+  // Una sesión y, colgando de ella, sus hijas (si es directora y no las has plegado).
+  const node = (s: Session, child = false): any => {
+    const ks = kids(s.id);
+    const open = !folded.has(s.id);
+    if (!ks.length) return row(s, child);
+    return (
+      <div key={s.id} className="tnode">
+        {row(s, child, { n: ks.length, open })}
+        {open && <div className="tree sub">{ks.map((k) => node(k, true))}</div>}
+      </div>
+    );
+  };
+  const inProject = (pid: string) => sessions.filter((x) => x.projectId === pid);
+
+  return (
+    <aside className="side">
+      <div className="side-tabs">
+        <div className="seg" role="tablist">
+          <button className={prefs.sideTab === 'proyectos' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'proyectos' })}>Proyectos</button>
+          <button className={prefs.sideTab === 'estado' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'estado' })}>Estado</button>
+        </div>
+        <button className="sort" onClick={sort.open}><Icon n="sort" size={14} />{prefs.sort === 'manual' ? 'Manual' : prefs.sort === 'prioridad' ? 'Prioridad' : 'Reciente'}</button>
+        <button className="tb-btn" onClick={add.open} aria-label="Nuevo"><Icon n="plus" /></button>
+      </div>
+      <div className="side-list">
+        {!projects.length && <div className="empty-side">Aún no hay proyectos. Crea uno nuevo o añade una carpeta que ya tengas en el mini PC.
+          <div className="btns"><button className="btn go" onClick={() => openProjectDialog()}>Añadir proyecto</button></div></div>}
+        {prefs.sideTab === 'proyectos'
+          ? projects.map((p) => {
+            const list = inProject(p.id);
+            return (
+              <section key={p.id} className={'pg' + (p.collapsed ? ' collapsed' : '') + (list.length ? '' : ' empty')}>
+                <ProjectHeader p={p} list={list} items={items} />
+                {!p.collapsed && list.length > 0 && <div className="tree">{roots(p.id).map((s) => node(s))}</div>}
+              </section>
+            );
+          })
+          : <ByStatus sessions={sessions} items={items} row={(x) => row(x, false, undefined, projects.find((p) => p.id === x.projectId))} />}
+      </div>
+      <BrakeNote />
+      <UpdateNote />
+      <div className="side-links">
+        <button className="side-link" onClick={() => go('mapa')}><Icon n="map" size={15} />Partitura</button>
+        <button className="side-link" onClick={() => go('historial')}><Icon n="clock" size={15} />Historial</button>
+      </div>
+      <Usage onClick={() => go('servidor')} />
+
+      {add.anchor && <Popover anchor={add.anchor} onClose={add.close} align="right">
+        <MenuItem icon="claude" label="Nueva sesión" onClick={() => { add.close(); go('nueva'); }} />
+        <MenuItem icon="folder" label="Nuevo proyecto" hint="Carpeta nueva en ~/proyectos o una que ya tengas" onClick={() => { add.close(); openProjectDialog(); }} />
+      </Popover>}
+      {sort.anchor && <Popover anchor={sort.anchor} onClose={sort.close}>
+        <MenuItem label="Manual" hint="En el orden en que los creaste" on={prefs.sort === 'manual'} onClick={() => { sort.close(); setPrefs({ sort: 'manual' }); }} />
+        <MenuItem label="Reciente" hint="Lo último que se movió, arriba" on={prefs.sort === 'reciente'} onClick={() => { sort.close(); setPrefs({ sort: 'reciente' }); }} />
+        <MenuItem label="Prioridad" hint="Arriba lo que te necesita, falló o terminó sin ver" on={prefs.sort === 'prioridad'} onClick={() => { sort.close(); setPrefs({ sort: 'prioridad' }); }} />
+      </Popover>}
+    </aside>
+  );
+}
+
+function ByStatus({ sessions, items, row }: { sessions: Session[]; items: Record<string, any>; row: (s: Session) => any }) {
+  const groups: [string, Indicator[]][] = [['Te necesitan', ['needs']], ['Trabajando', ['working', 'starting']], ['Por revisar', ['done', 'fail']], ['En reposo', ['']], ['Cerradas', ['ended']]];
+  const ind = (s: Session): Indicator => (s.status === 'ended' ? 'ended' : indicator(s, items[s.id]));
+  return <>{groups.map(([label, inds]) => {
+    const list = sessions.filter((s) => inds.includes(ind(s)));
+    if (!list.length) return null;
+    return <div key={label}><div className="st-label">{label}<span className="t3" style={{ fontWeight: 400 }}>{list.length}</span></div>{list.map((s) => row(s))}</div>;
+  })}</>;
+}
+
+function ProjectHeader({ p, list, items }: { p: Project; list: Session[]; items: Record<string, any> }) {
+  const more = useMenu();
+  const toggle = () => api(`/api/projects/${p.id}`, { method: 'PATCH', body: { collapsed: !p.collapsed } });
+  // Resumen para cuando está plegado: lo más urgente de sus sesiones.
+  const inds = list.filter((s) => s.status !== 'ended').map((s) => indicator(s, items[s.id]));
+  const top: Indicator | null = (['needs', 'fail', 'working', 'done'] as Indicator[]).find((i) => inds.includes(i)) ?? null;
+  const live = list.filter((s) => s.alive).length;
+  return (
+    <div className="proj" onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }}>
+      <button className="proj-b" onClick={list.length ? toggle : () => go(`nueva/${p.id}`)} aria-expanded={list.length ? !p.collapsed : undefined}
+        title={`${p.path}\n${list.length ? (p.collapsed ? 'Desplegar' : 'Plegar') : 'Sin sesiones · toca para empezar una'}`}>
+        <Icon n="right" size={13} className="chev-p" />
+        <span className="pi" style={{ background: colorBg(p.color) }}>{p.icon}</span>
+        <span className="pn">{p.name}</span>
+        <span className="pm">
+          {!!p.collapsed && top && <Status ind={top} />}
+          {list.length > 0 && <span className="pc" title={`${list.length} sesiones · ${live} abiertas`}>{list.length}</span>}
+        </span>
+      </button>
+      <span className="pa">
+        <span role="button" tabIndex={0} title="Nueva sesión aquí" onClick={() => go(`nueva/${p.id}`)}><Icon n="plus" size={14} /></span>
+        <span role="button" tabIndex={0} title="Más" onClick={more.open}><Icon n="more" size={14} /></span>
+      </span>
+      {more.anchor && <Popover anchor={more.anchor} onClose={more.close}>
+        <MenuItem icon="claude" label="Nueva sesión" onClick={() => { more.close(); go(`nueva/${p.id}`); }} />
+        <MenuItem icon="pencil" label="Nombre, icono y color" onClick={() => { more.close(); openProjectDialog(p); }} />
+        <MenuItem icon={p.collapsed ? 'down' : 'right'} label={p.collapsed ? 'Desplegar' : 'Plegar'} onClick={() => { more.close(); toggle(); }} />
+        <div className="sep" />
+        <MenuItem icon="trash" danger label="Quitar de Orquesta" hint="Cierra sus sesiones; la carpeta no se toca" onClick={() => {
+          more.close();
+          ask({ title: `¿Quitar «${p.name}» de Orquesta?`, text: <>Se cerrarán sus sesiones. La carpeta <code>{p.path}</code> no se borra.</>, ok: 'Quitar', danger: true })
+            .then((y) => { if (y) api(`/api/projects/${p.id}`, { method: 'DELETE' }); });
+        }} />
+      </Popover>}
+    </div>
+  );
+}
+
+function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; child: boolean; sel: boolean; ind: Indicator; sub?: { n: number; open: boolean }; proj?: Project; onFold?: () => void }) {
+  const more = useMenu();
+  const ended = s.status === 'ended';
+  const dir = s.role === 'directora';
+  const draft = useDraftKeys().includes(s.id) && !sel;
+  return (
+    <>
+      <button className={'row' + (child ? ' child' : '') + (sel ? ' sel' : '') + (ended ? ' ended' : '')} onClick={() => go(`s/${s.id}`)}
+        onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }} title={STATUS_TEXT[ind]}>
+        <Status ind={ended ? 'ended' : ind} />
+        <div style={{ minWidth: 0 }}>
+          <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.name}</div>
+          <div className="rs">{proj && <span className="rp">{proj.icon} {proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
+        </div>
+        {sub && <span role="button" tabIndex={0} className={'kids' + (sub.open ? ' open' : '')} title={sub.open ? 'Plegar sus hijas' : 'Ver sus hijas'}
+          onClick={(e) => { e.stopPropagation(); onFold?.(); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onFold?.(); } }}>
+          {sub.n}<Icon n="right" size={11} />
+        </span>}
+      </button>
+      {more.anchor && <SessionMenu s={s} anchor={more.anchor} onClose={more.close} />}
+    </>
+  );
+}
+
+export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor: HTMLElement; onClose: () => void; align?: 'left' | 'right' }) {
+  return (
+    <Popover anchor={anchor} onClose={onClose} align={align}>
+      <MenuItem icon="pencil" label="Renombrar" onClick={() => { onClose(); ask({ title: 'Renombrar sesión', input: s.name, ok: 'Guardar' }).then((n) => { if (n) act(s.id, 'rename', { name: n }); }); }} />
+      <MenuItem icon="pin" label={s.pinned ? 'Dejar de fijar' : 'Fijar arriba'} onClick={() => { onClose(); act(s.id, 'pin', { pinned: !s.pinned }); }} />
+      {s.status === 'queued' && <MenuItem icon="play" label="Empezar ya" hint="Sin esperar a que haya hueco" onClick={() => { onClose(); act(s.id, 'start'); }} />}
+      {s.status === 'queued' ? null : s.alive
+        ? <MenuItem icon="stop" label="Cerrar Claude Code" hint="La conversación se guarda y puedes reanudarla" onClick={() => { onClose(); act(s.id, 'kill'); }} />
+        : <MenuItem icon="play" label="Reanudar" hint="Vuelve a abrir esta conversación" onClick={() => { onClose(); act(s.id, 'resume'); }} />}
+      <div className="sep" />
+      <MenuItem icon="archive" danger label="Archivar" hint="Desaparece de la lista" onClick={() => { onClose(); ask({ title: `¿Archivar «${s.name}»?`, text: 'La encontrarás en Historial y podrás recuperarla.', ok: 'Archivar' }).then((y) => { if (y) { act(s.id, 'archive'); if (location.hash.includes(s.id)) go(''); } }); }} />
+    </Popover>
+  );
+}
+
+export function Usage({ onClick }: { onClick?: () => void }) {
+  const sys = useStore((s) => s.system);
+  const sessions = useStore((s) => s.sessions);
+  // La lectura de uso más reciente de cualquier sesión; si tiene más de 5 horas ya no vale para la ventana de 5 h.
+  const sl = useMemo(() => {
+    const x = [...sessions].filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
+    if (!x) return undefined;
+    const age = Date.now() - x.at!;
+    return { rate5h: age < 5 * 3600e3 ? x.rate5h : undefined, rate7d: age < 7 * 864e5 ? x.rate7d : undefined };
+  }, [sessions]);
+  const [hover, setHover] = useState(false);
+  const c = (p: number | undefined, label: string, work?: boolean) => (
+    <span><span><Ring p={p || 0} c={(p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : work ? 'var(--work)' : undefined} /><b>{p === undefined ? '–' : `${Math.round(p)}%`}</b></span><small>{label}</small></span>
+  );
+  return (
+    <button className="usage" onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      title={sys ? `Carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos · RAM ${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(1)} GB` : ''} data-hover={hover}>
+      {c(sl?.rate5h, '5 horas')}{c(sl?.rate7d, 'semana')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
+    </button>
+  );
+}
+
+function BrakeNote() {
+  const brake = useStore((s) => s.brake);
+  if (!brake.on) return null;
+  return <button className="brake-note" onClick={() => go('servidor')} title={brake.reason}><Icon n="pause" size={13} />Freno puesto: lo nuevo espera</button>;
+}
+
+function UpdateNote() {
+  const u = useStore((s) => s.update);
+  if (!u?.newer) return null;
+  return <button className="brake-note update-note" onClick={() => go('servidor')} title={`Tienes la ${u.current}`}><Icon n="download" size={13} />Orquesta {u.latest} disponible</button>;
+}

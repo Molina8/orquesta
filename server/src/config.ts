@@ -1,0 +1,52 @@
+// Rutas, configuración y autenticación de Orquesta.
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+
+export const HOME = os.homedir();
+export const ROOT = path.resolve(import.meta.dirname, '..', '..'); // ~/orquesta
+export const DATA = process.env.ORQ_DATA || path.join(HOME, '.orquesta');
+export const SESS_DIR = path.join(DATA, 'sesiones');
+export const ADJ_DIR = path.join(DATA, 'adjuntos');
+export const CACHE_DIR = path.join(DATA, 'cache');
+export const PROJECTS_DIR = path.join(HOME, 'proyectos');
+export const WEB_DIST = path.join(ROOT, 'web', 'dist');
+export const MAQUETAS = path.join(ROOT, 'docs', 'maquetas');
+export const CONVENTIONS = path.join(ROOT, 'claude', 'convenciones.md');
+export const DIRECTORA = path.join(ROOT, 'claude', 'directora.md');
+export const STATUSLINE = path.join(ROOT, 'server', 'statusline.sh');
+export const PORT = Number(process.env.ORQ_PORT || 18110);
+export const CLAUDE = process.env.ORQ_CLAUDE || path.join(HOME, '.local/bin/claude');
+export const BASE = `http://127.0.0.1:${PORT}`;
+export const MACHINE = os.hostname();
+
+for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR, PROJECTS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+
+const CFG_FILE = path.join(DATA, 'config.json');
+if (!fs.existsSync(CFG_FILE)) {
+  const words = ['sol', 'mar', 'pino', 'luna', 'roca', 'rio', 'nube', 'faro', 'olmo', 'trigo'];
+  const pick = () => words[crypto.randomInt(words.length)];
+  const password = `${pick()}-${pick()}-${pick()}-${crypto.randomInt(100, 999)}`;
+  fs.writeFileSync(CFG_FILE, JSON.stringify({ password, secret: crypto.randomBytes(32).toString('hex') }, null, 2), { mode: 0o600 });
+}
+export const CFG: { password: string; secret: string; maxActivas?: number; frenoRam?: number; dormirHoras?: number; memoriaSesion?: number; vapid?: any; parteHora?: string | null; parteEnviado?: string; previewPublic?: number; vozModelo?: string; avisos?: Record<string, boolean> } = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+export function saveCfg(patch: Partial<typeof CFG>) { Object.assign(CFG, patch); fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2), { mode: 0o600 }); }
+export const AUTH_TOKEN = crypto.createHmac('sha256', CFG.secret).update('orquesta-ok').digest('hex');
+
+export const isAuthed = (req: IncomingMessage) =>
+  (req.headers.cookie || '').split(/;\s*/).includes(`orq=${AUTH_TOKEN}`) ||
+  req.headers.authorization === `Bearer ${AUTH_TOKEN}`;
+
+export function checkPassword(pw: string | null) {
+  if (!pw) return false;
+  const a = crypto.createHash('sha256').update(pw).digest();
+  const b = crypto.createHash('sha256').update(CFG.password).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+export const inside = (p: string, dir: string) => {
+  const r = path.relative(dir, p);
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r);
+};

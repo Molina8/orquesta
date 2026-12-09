@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Nunca al repositorio: configuración, contraseñas, bases de datos y datos de sesiones.
+.env
+.env.*
+config.json
+*.db
+*.db-shm
+*.db-wal
+.orquesta/
+desktop/src-tauri/target/

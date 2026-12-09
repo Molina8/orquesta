@@ -1,0 +1,50 @@
+# Compila la app de escritorio (Windows y macOS) y deja los instaladores en un borrador de release.
+# Lánzalo a mano desde Actions → «App de escritorio» → Run workflow, o al subir una etiqueta escritorio-v*.
+name: App de escritorio
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['escritorio-v*']
+
+jobs:
+  compilar:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+      - run: npm install
+      - name: Iconos a partir del de la PWA
+        run: npx tauri icon ../web/public/icon-512.png
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tagName: escritorio-v__VERSION__
+          releaseName: Orquesta de escritorio v__VERSION__
+          releaseBody: 'Windows: el instalador .exe. macOS: el .dmg (la primera vez, clic derecho → Abrir, porque no está firmada).'
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

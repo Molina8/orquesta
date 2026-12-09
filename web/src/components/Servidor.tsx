@@ -1,0 +1,204 @@
+// Servidor: cómo va el mini PC, cuánto gasta cada sesión, otros Claude Code abiertos, límites y botón de pánico.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../icons';
+import { api, go, setUpdate, toast, useStore, type Update } from '../store';
+import { ago, bytes, dur, hhmm } from '../util';
+import { Ring, ask } from './ui';
+
+type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
+type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
+type Other = { pid: number; rss: number; cpu: number; cwd: string | null; since: number };
+type Limits = { maxActivas: number; frenoRam: number; dormirHoras: number; memoriaSesion: number };
+type Report = { now: Point | null; short: Point[]; long: Point[]; sessions: Use[]; others: Other[]; disk: { total: number; free: number } | null; brake: { on: boolean; reason: string }; limits: Limits; avisos: Record<Aviso, boolean> };
+type Aviso = 'termino' | 'fallo' | 'servidor' | 'uso';
+const AVISOS: [Aviso, string, string][] = [
+  ['termino', 'Cuando una sesión termina', 'Con el resumen de lo que ha hecho'],
+  ['fallo', 'Cuando una sesión falla', 'Errores de Claude Code o de la API'],
+  ['servidor', 'Cuando el servidor va al límite', 'Al saltar el freno de memoria'],
+  ['uso', 'Cuando el uso de Claude pasa del 80 %', 'En la ventana de 5 horas o en la semana'],
+];
+
+export function Servidor() {
+  const [r, setR] = useState<Report | null>(null);
+  const [range, setRange] = useState<'30m' | '24h'>('30m');
+  const sys = useStore((s) => s.system);
+  const sessions = useStore((s) => s.sessions);
+  const load = () => api<Report>('/api/server').then(setR).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
+
+  const pts = r ? (range === '30m' ? r.short : r.long) : [];
+  const usage = useMemo(() => {
+    const x = [...sessions].filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
+    return x ? { h5: Date.now() - x.at! < 5 * 3600e3 ? x.rate5h : undefined, d7: x.rate7d } : null;
+  }, [sessions]);
+  const setLimit = (k: keyof Limits, v: number) => api('/api/limits', { method: 'PATCH', body: { [k]: v } }).then(load).catch((e) => toast(e.message, 'err'));
+  const claudeTotal = r ? r.sessions.reduce((a, s) => a + s.rss, 0) + r.others.reduce((a, s) => a + s.rss, 0) : 0;
+  const maxRss = r ? Math.max(1, ...r.sessions.map((s) => s.rss), ...r.others.map((o) => o.rss)) : 1;
+
+  return (
+    <div className="page">
+      <div className="page-in wide">
+        <div className="page-h"><h1>Servidor</h1>
+          <button className="btn no" onClick={async () => {
+            const close = await ask({ title: '¿Parar todo?', text: 'Interrumpe todas las sesiones que estén trabajando y frena lo nuevo durante 10 minutos. Las conversaciones no se pierden.', ok: 'Parar todo', danger: true });
+            if (close) api('/api/panic', { body: { closeAll: false } }).then(load);
+          }}><Icon n="stop" size={14} />Parar todo</button></div>
+
+        {r?.brake.on && <div className="brake"><Icon n="pause" size={15} /><span>{r.brake.reason || 'Freno puesto: lo nuevo espera en cola.'}</span><button className="btn" onClick={() => api('/api/brake', { method: 'DELETE' }).then(load)}>Quitar freno</button></div>}
+
+        <div className="tiles">
+          <Tile label="CPU" value={sys ? `${sys.cpu} %` : '–'} sub={sys ? `carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos${sys.temp ? ` · ${sys.temp} °C` : ''}` : ''} p={sys?.cpu} />
+          <Tile label="Memoria" value={sys ? `${sys.ram} %` : '–'} sub={sys ? `${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(0)} GB${sys.swapTotal ? ` · swap ${((sys.swapUsed || 0) / 2 ** 30).toFixed(1)} de ${(sys.swapTotal / 2 ** 30).toFixed(0)} GB` : ''}` : ''} p={sys?.ram} warn={r?.limits.frenoRam} />
+          <Tile label="Claude Code" value={bytes(claudeTotal)} sub={`${r?.sessions.length || 0} en Orquesta · ${r?.others.length || 0} fuera`} />
+          <Tile label="Disco" value={r?.disk ? `${Math.round((1 - r.disk.free / r.disk.total) * 100)} %` : '–'} sub={r?.disk ? `${bytes(r.disk.free)} libres` : ''} p={r?.disk ? (1 - r.disk.free / r.disk.total) * 100 : undefined} />
+          <Tile label="Uso de Claude" value={usage?.h5 !== undefined ? `${Math.round(usage.h5)} %` : '–'} sub={usage?.d7 !== undefined ? `en 5 horas · ${Math.round(usage.d7)} % esta semana` : 'en 5 horas'} p={usage?.h5} />
+        </div>
+
+        <div className="page-h" style={{ marginTop: 26, marginBottom: 8 }}><h2 className="sub-h">Historial</h2>
+          <div className="seg"><button className={range === '30m' ? 'on' : ''} onClick={() => setRange('30m')}>30 min</button><button className={range === '24h' ? 'on' : ''} onClick={() => setRange('24h')}>24 h</button></div></div>
+        <div className="charts">
+          <Chart title="CPU" pts={pts} k="cpu" color="var(--work)" />
+          <Chart title="Memoria" pts={pts} k="ram" color="var(--queue)" limit={r?.limits.frenoRam} limitLabel="freno" />
+        </div>
+        {range === '24h' && pts.length < 3 && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>El historial de 24 h se va llenando con una media por minuto desde que arrancó Orquesta.</div>}
+
+        <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Sesiones de Orquesta</h2>
+        <div className="usage-list">
+          {r?.sessions.map((u) => (
+            <button key={u.id} className="ul-row" onClick={() => go(`s/${u.id}`)}>
+              <span className="ul-name">{u.name}<small>{u.status === 'working' ? 'trabajando' : u.idleFor ? `en reposo ${dur(u.idleFor)}` : u.status === 'needs_you' ? 'te necesita' : 'en reposo'}</small></span>
+              <span className="ul-bar"><i style={{ width: `${(u.rss / maxRss) * 100}%` }} /></span>
+              <span className="ul-v">{bytes(u.rss)}</span><span className="ul-v t3">{u.cpu} % CPU</span>
+            </button>
+          ))}
+          {r && !r.sessions.length && <div className="t3" style={{ fontSize: 13, padding: 8 }}>No hay ningún Claude Code abierto desde Orquesta.</div>}
+        </div>
+        <div className="btns"><button className="btn" onClick={() => api('/api/sleep-idle', { body: {} }).then((d) => { toast(d.slept ? `${d.slept === 1 ? 'Dormida 1 sesión' : `Dormidas ${d.slept} sesiones`}` : 'No había sesiones en reposo', 'ok'); load(); })}>
+          <Icon n="moon" size={14} />Dormir las que están en reposo</button>
+          <span className="t3" style={{ fontSize: 12.5, alignSelf: 'center' }}>Cierra su Claude Code para liberar memoria; la conversación sigue y despierta al escribirle.</span></div>
+
+        {r && r.others.length > 0 && <>
+          <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Otros Claude Code en el mini PC</h2>
+          <div className="usage-list">{r.others.map((o) => (
+            <div key={o.pid} className="ul-row">
+              <span className="ul-name">{o.cwd}<small>abierto hace {ago(o.since).replace('ahora', 'un momento')}</small></span>
+              <span className="ul-bar"><i style={{ width: `${(o.rss / maxRss) * 100}%`, background: 'var(--t3)' }} /></span>
+              <span className="ul-v">{bytes(o.rss)}</span><span className="ul-v t3">{o.cpu} % CPU</span>
+            </div>))}</div>
+        </>}
+
+        <Version />
+
+        {r && <>
+          <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Límites</h2>
+          <div className="limits">
+            <Limit label="Sesiones hijas trabajando a la vez" hint="Las demás esperan en cola" value={r.limits.maxActivas} opts={[2, 3, 4, 6, 8]} fmt={(v) => String(v)} set={(v) => setLimit('maxActivas', v)} />
+            <Limit label="Freno automático de memoria" hint="Por encima, lo nuevo espera en cola" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
+            <Limit label="Memoria por sesión" hint="Por encima, el sistema la frena a ella sola (aplica al abrirla)" value={r.limits.memoriaSesion} opts={[2, 3, 4, 6]} fmt={(v) => `${v} GB`} set={(v) => setLimit('memoriaSesion', v)} />
+            <Limit label="Dormir sesiones en reposo" hint="Cierra su Claude Code tras ese tiempo sin hacer nada" value={r.limits.dormirHoras} opts={[0, 2, 6, 24]} fmt={(v) => (v ? `${v} h` : 'Nunca')} set={(v) => setLimit('dormirHoras', v)} />
+          </div>
+          <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Avisos</h2>
+          <div className="t3" style={{ fontSize: 12.5, marginBottom: 6 }}>Las preguntas y permisos siempre avisan. No llega nada de una sesión que tienes abierta a la vista.</div>
+          <div className="limits">
+            {AVISOS.map(([k, label, hint]) => (
+              <div key={k} className="limit">
+                <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{label}</div><div className="lh">{hint}</div></div>
+                <button className={'switch' + (r.avisos?.[k] ? ' on' : '')} role="switch" aria-checked={!!r.avisos?.[k]} aria-label={label}
+                  onClick={() => { setR({ ...r, avisos: { ...r.avisos, [k]: !r.avisos[k] } }); api('/api/avisos', { method: 'PATCH', body: { [k]: !r.avisos[k] } }).catch((e) => toast(e.message, 'err')); }}><i /></button>
+              </div>))}
+          </div>
+        </>}
+      </div>
+    </div>
+  );
+}
+
+function Tile({ label, value, sub, p, warn }: { label: string; value: string; sub: string; p?: number; warn?: number }) {
+  const c = p === undefined ? undefined : p >= (warn || 90) ? 'var(--err)' : p >= (warn ? warn - 10 : 75) ? 'var(--att)' : undefined;
+  return (
+    <div className="tile">
+      <div className="tl-l">{p !== undefined && <Ring p={p} c={c} />}{label}</div>
+      <div className="tl-v">{value}</div>
+      <div className="tl-s">{sub}</div>
+    </div>
+  );
+}
+
+function Limit({ label, hint, value, opts, fmt, set }: { label: string; hint: string; value: number; opts: number[]; fmt: (v: number) => string; set: (v: number) => void }) {
+  return (
+    <div className="limit">
+      <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{label}</div><div className="lh">{hint}</div></div>
+      <div className="seg">{opts.map((o) => <button key={o} className={value === o ? 'on' : ''} onClick={() => set(o)}>{fmt(o)}</button>)}</div>
+    </div>
+  );
+}
+
+/** Gráfica de área de una sola serie (0–100 %), con cruz y valor al pasar el ratón o el dedo. */
+function Chart({ title, pts, k, color, limit, limitLabel }: { title: string; pts: Point[]; k: 'cpu' | 'ram'; color: string; limit?: number; limitLabel?: string }) {
+  const H = 150, pad = { l: 30, r: 18, t: 12, b: 20 };
+  const ref = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(600);
+  useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, []);
+  const [hover, setHover] = useState<number | null>(null);
+  if (pts.length < 2) return <div className="chart" ref={box}><div className="ch-t">{title}</div><div className="t3" style={{ fontSize: 12.5, padding: '50px 0', textAlign: 'center' }}>Recogiendo datos…</div></div>;
+  const t0 = pts[0].at, t1 = pts[pts.length - 1].at;
+  const x = (t: number) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - pad.l - pad.r);
+  const y = (v: number) => pad.t + (1 - v / 100) * (H - pad.t - pad.b);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
+  const area = `${line}L${x(t1)},${y(0)}L${x(t0)},${y(0)}Z`;
+  const cur = hover !== null ? pts[hover] : pts[pts.length - 1];
+  const move = (cx: number) => {
+    const b = ref.current!.getBoundingClientRect();
+    const tx = t0 + ((cx - b.left) / b.width * W - pad.l) / (W - pad.l - pad.r) * (t1 - t0);
+    let best = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i].at - tx) < Math.abs(pts[best].at - tx)) best = i;
+    setHover(best);
+  };
+  return (
+    <div className="chart" ref={box}>
+      <div className="ch-t">{title}<span><b>{cur[k]} %</b> · {hhmm(cur.at)}</span></div>
+      <svg ref={ref} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} en el tiempo`}
+        onMouseMove={(e) => move(e.clientX)} onMouseLeave={() => setHover(null)} onTouchMove={(e) => move(e.touches[0].clientX)} onTouchEnd={() => setHover(null)}>
+        {[0, 50, 100].map((v) => <g key={v}><line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="grid" /><text x={pad.l - 6} y={y(v) + 3.5} className="ax" textAnchor="end">{v}</text></g>)}
+        {limit !== undefined && <g><line x1={pad.l} x2={W - pad.r} y1={y(limit)} y2={y(limit)} className="lim" /><text x={W - pad.r - 2} y={y(limit) - 4} className="ax" textAnchor="end">{limitLabel} {limit} %</text></g>}
+        <path d={area} fill={color} opacity={0.14} />
+        <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+        {hover !== null && <g><line x1={x(cur.at)} x2={x(cur.at)} y1={pad.t} y2={H - pad.b} className="cross" /><circle cx={x(cur.at)} cy={y(cur[k])} r={4} fill={color} stroke="var(--bg)" strokeWidth={2} /></g>}
+        <text x={pad.l} y={H - 5} className="ax">{hhmm(t0)}</text><text x={W - pad.r} y={H - 5} className="ax" textAnchor="end">{hhmm(t1)}</text>
+      </svg>
+    </div>
+  );
+}
+
+/** Versión instalada y la última publicada en GitHub, con botón para volver a mirar. */
+function Version() {
+  const u = useStore((s) => s.update);
+  const [busy, setBusy] = useState(false);
+  const check = () => {
+    setBusy(true);
+    api<Update>('/api/actualizaciones?force=1').then((x) => { setUpdate(x); if (!x.newer && !x.error) toast(`Tienes la última versión (${x.current})`, 'ok'); })
+      .catch((e) => toast(e.message, 'err')).finally(() => setBusy(false));
+  };
+  const status = !u ? 'Sin comprobar todavía'
+    : u.error ? u.error
+    : u.newer ? `Hay una versión nueva: ${u.latest}`
+    : `Es la última (${u.latest})`;
+  return <>
+    <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Versión</h2>
+    <div className={'version' + (u?.newer ? ' new' : '')}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div><b>Orquesta {u?.current || ''}</b> · <span className={u?.newer ? '' : 't2'}>{status}</span></div>
+        <div className="t3" style={{ fontSize: 12.5, marginTop: 2 }}>
+          {u?.checkedAt ? `Comprobado ${ago(u.checkedAt)} en ` : 'Se mira al arrancar y cada 12 horas en '}
+          <a href={`https://github.com/${u?.repo || 'Molina8/orquesta'}/releases`} target="_blank" rel="noreferrer">github.com/{u?.repo || 'Molina8/orquesta'}</a>
+        </div>
+      </div>
+      {u?.newer && u.url && <a className="btn go" href={u.url} target="_blank" rel="noreferrer"><Icon n="download" size={14} />Ver {u.latest}</a>}
+      <button className="btn" onClick={check} disabled={busy}><Icon n="refresh" size={14} />{busy ? 'Buscando…' : 'Buscar actualizaciones'}</button>
+    </div>
+    {u?.newer && <>
+      {u.notes && <div className="version-notes">{u.notes}</div>}
+      <div className="t3" style={{ fontSize: 12.5, marginTop: 8 }}>Para instalarla en el mini PC: <code>cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta</code></div>
+    </>}
+  </>;
+}

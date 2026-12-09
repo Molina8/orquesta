@@ -1,0 +1,209 @@
+// Estado global: conexión en tiempo real con el servidor y preferencias de la interfaz.
+import { useSyncExternalStore } from 'react';
+import { setSessionNames } from './util';
+import { nativeNotify } from './native';
+
+export type Project = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
+export type Pending = { reqId: string; kind: 'question' | 'permission' | 'plan'; tool: string; input: any; suggestions: any[]; at: number };
+export type Session = {
+  id: string; projectId: string | null; parentId: string | null; name: string; cwd: string;
+  status: 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued'; alive: boolean;
+  createdAt: number; lastActivity: number | null; seenAt: number | null; stoppedAt: number | null;
+  mode: string | null; model: string | null; effort?: string | null; bgTasks: number; sort: number; branch?: string | null;
+  statusline: { model?: string; context?: number; rate5h?: number; rate7d?: number; version?: string; at?: number };
+  pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; nameAuto?: boolean;
+  rama?: { branch: string; base: string } | null;
+  queue?: { id: string; text: string }[];
+};
+export type Item = {
+  id: string; ts: number; kind: 'user' | 'assistant' | 'tool' | 'event';
+  text?: string; images?: string[]; model?: string;
+  toolId?: string; name?: string; input?: any; done?: boolean; error?: boolean; output?: string;
+  add?: number; del?: number; agent?: { tokens?: number; durationMs?: number; tools?: number; type?: string };
+  event?: 'interrupted' | 'compact' | 'error' | 'local'; meta?: any;
+};
+export type System = { cpu: number; ram: number; ramUsed: number; ramTotal: number; load: number; cores: number; swapUsed?: number; swapTotal?: number; temp?: number | null };
+export type Toast = { id: number; text: string; kind?: 'err' | 'needs' | 'ok'; sessionId?: string };
+export type SendHow = 'ahora' | 'cola' | 'parar';
+export type Outbox = { key: string; sessionId: string; text: string; images: string[]; at: number; queued: boolean; how?: SendHow };
+
+export type Update = { current: string; repo: string; checkedAt: number; latest?: string; newer?: boolean; name?: string; url?: string; notes?: string; publishedAt?: string; error?: string };
+export type ModelInfo = { alias: string; id: string | null; label: string; defaultEffort: string | null };
+type State = {
+  models: ModelInfo[];
+  connected: boolean; ready: boolean; machine: string; colors: string[];
+  projects: Project[]; sessions: Session[]; system: System | null;
+  items: Record<string, Item[]>; toasts: Toast[]; outbox: Outbox[]; brake: { on: boolean; reason: string };
+  update: Update | null;
+};
+
+let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, toasts: [], outbox: [], brake: { on: false, reason: '' }, update: null };
+const listeners = new Set<() => void>();
+const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
+setSessionNames((id) => state.sessions.find((s) => s.id === id || s.id.startsWith(id))?.name);
+export const getState = () => state;
+/** Mete elementos de chat ajenos a una sesión viva (p. ej. una conversación del historial en modo lectura). */
+export const setItems = (id: string, items: Item[]) => set({ items: { ...state.items, [id]: items } });
+export function useStore<T>(sel: (s: State) => T): T {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => sel(state));
+}
+
+// ---------- conexión ----------
+let ws: WebSocket | null = null;
+let subs: string[] = [];
+let retry = 0;
+export function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { retry = 0; set({ connected: true }); sendSubs(); reportView(); loadModels(); };
+  ws.onclose = () => {
+    set({ connected: false });
+    fetch('/api/state').then((r) => { if (r.status === 401) location.href = '/login.html'; }).catch(() => {});
+    setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
+  };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+}
+const loadModels = () => fetch('/api/models').then((r) => r.json()).then((d) => { if (d.models) set({ models: d.models }); }).catch(() => {});
+const sendSubs = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'sub', ids: subs })); };
+export function subscribe(ids: string[]) {
+  const next = [...new Set(ids)].sort();
+  if (next.join() === subs.join()) return;
+  subs = next; sendSubs();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ws && ws.readyState > 1) connect(); reportView(); });
+/** Dice al servidor qué sesión estás mirando, para no mandarte avisos de lo que ya ves. */
+function reportView() {
+  if (ws?.readyState !== 1) return;
+  ws.send(JSON.stringify({ t: 'view', id: route?.view === 'session' ? route.id : null, visible: document.visibilityState === 'visible' }));
+}
+
+/** Guarda lo último que se sabe de actualizaciones y avisa una vez por versión en este dispositivo. */
+export function setUpdate(u: Update) {
+  set({ update: u });
+  if (u.newer && u.latest && localStorage.getItem('orq-aviso-version') !== u.latest) {
+    localStorage.setItem('orq-aviso-version', u.latest);
+    toast(`Hay una versión nueva de Orquesta: ${u.latest} (tienes la ${u.current}). Mírala en Servidor.`, 'ok');
+  }
+}
+
+function handle(m: any) {
+  switch (m.t) {
+    case 'update': setUpdate(m.update); break;
+    case 'state': {
+      const prev = state.sessions;
+      set({ ready: true, machine: m.machine, colors: m.colors, projects: m.projects, sessions: m.sessions, system: m.system, brake: m.brake || state.brake });
+      if (m.update) setUpdate(m.update);
+      if (prev.length) notifyChanges(prev, m.sessions);
+      break;
+    }
+    case 'projects': set({ projects: m.list }); break;
+    case 'sessions': notifyChanges(state.sessions, m.list); set({ sessions: m.list }); break;
+    case 'system': set({ system: m.system, ...(m.brake ? { brake: m.brake } : {}) }); break;
+    case 'snapshot': set({ items: { ...state.items, [m.id]: m.items } }); settleOutbox(m.id, m.items); break;
+    case 'items': {
+      const cur = state.items[m.id] || [];
+      const idx = new Map(cur.map((it, i) => [it.id, i]));
+      const next = cur.slice();
+      for (const it of m.items as Item[]) { const i = idx.get(it.id); if (i === undefined) { idx.set(it.id, next.length); next.push(it); } else next[i] = it; }
+      set({ items: { ...state.items, [m.id]: next } });
+      settleOutbox(m.id, m.items);
+      break;
+    }
+    case 'notice': if (m.text && !/waiting for your input|needs your permission|needs your attention/i.test(m.text)) toast(m.text, undefined, m.id); break;
+  }
+}
+
+// Avisos dentro de la app cuando una sesión te necesita o termina (las notificaciones push llegan en la Fase 4).
+function notifyChanges(prev: Session[], next: Session[]) {
+  const before = new Map(prev.map((s) => [s.id, s]));
+  for (const s of next) {
+    const p = before.get(s.id);
+    if (!p || s.id === currentSessionId()) continue;
+    if (s.status === 'needs_you' && p.status !== 'needs_you') { toast(`${s.name} te necesita`, 'needs', s.id); nativeNotify(s.name, 'Te necesita'); }
+    else if (s.status === 'idle' && p.status === 'working' && !s.parentId) { toast(`${s.name} ha terminado`, 'ok', s.id); nativeNotify(s.name, 'Ha terminado'); }
+  }
+}
+
+// ---------- mensajes enviados que aún no aparecen en el transcript ----------
+export function addOutbox(o: Outbox) { set({ outbox: [...state.outbox, o] }); }
+function settleOutbox(id: string, items: Item[]) {
+  if (!state.outbox.some((o) => o.sessionId === id)) return;
+  const users = items.filter((i) => i.kind === 'user');
+  if (!users.length) return;
+  const out = state.outbox.filter((o) => o.sessionId !== id || !users.some((u) => u.ts >= o.at - 5000 && (norm(u.text) === norm(o.text) || (!o.text && (u.images?.length || 0) > 0))));
+  if (out.length !== state.outbox.length) set({ outbox: out });
+}
+const norm = (t?: string) => (t || '').replace(/\s+/g, ' ').trim();
+setInterval(() => { const now = Date.now(); const out = state.outbox.filter((o) => now - o.at < 120000); if (out.length !== state.outbox.length) set({ outbox: out }); }, 10000);
+
+// ---------- avisos ----------
+let toastId = 0;
+export function toast(text: string, kind?: Toast['kind'], sessionId?: string) {
+  const t = { id: ++toastId, text, kind, sessionId };
+  set({ toasts: [...state.toasts.slice(-3), t] });
+  setTimeout(() => dismiss(t.id), kind === 'needs' ? 9000 : 5000);
+}
+export const dismiss = (id: number) => set({ toasts: state.toasts.filter((t) => t.id !== id) });
+
+// ---------- API ----------
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: Blob | File } = {}): Promise<T> {
+  const r = await fetch(path, {
+    method: opts.method || (opts.body || opts.raw ? 'POST' : 'GET'),
+    headers: opts.raw ? { 'Content-Type': 'application/octet-stream' } : opts.body ? { 'Content-Type': 'application/json' } : undefined,
+    body: opts.raw || (opts.body ? JSON.stringify(opts.body) : undefined),
+  });
+  if (r.status === 401) { location.href = '/login.html'; throw new Error('Inicia sesión'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+  return data;
+}
+export const act = (id: string, action: string, body: unknown = {}) =>
+  api(`/api/sessions/${id}/${action}`, { body }).catch((e) => { toast(e.message, 'err'); throw e; });
+
+export async function upload(file: File | Blob, sessionId?: string, name?: string) {
+  const n = name || (file as File).name || 'imagen.png';
+  return api<{ path: string; url: string }>(`/api/upload?session=${sessionId || 'nueva'}&name=${encodeURIComponent(n)}`, { raw: file });
+}
+
+// ---------- navegación (hash) ----------
+export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'recipes' };
+export function parseRoute(): Route {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [a, b] = h.split('/');
+  if (a === 's' && b) return { view: 'session', id: b };
+  if (a === 'nueva') return { view: 'new', projectId: b || undefined };
+  if (a === 'historial') return { view: 'history', id: b || undefined };
+  if (a === 'servidor') return { view: 'server' };
+  if (a === 'mapa') return { view: 'map' };
+  if (a === 'recetas') return { view: 'recipes' };
+  return { view: 'home' };
+}
+export const go = (path: string) => { if (location.hash !== '#/' + path) location.hash = '/' + path; };
+let route = parseRoute();
+const routeListeners = new Set<() => void>();
+window.addEventListener('hashchange', () => { route = parseRoute(); routeListeners.forEach((l) => l()); reportView(); });
+export const useRoute = () => useSyncExternalStore((l) => { routeListeners.add(l); return () => routeListeners.delete(l); }, () => route);
+const currentSessionId = () => (route.view === 'session' && document.visibilityState === 'visible' ? route.id : null);
+
+// ---------- preferencias ----------
+export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow };
+const PREFS_KEY = 'orq-prefs';
+let prefs: Prefs = { theme: 'dark', sideTab: 'proyectos', sort: 'manual', sidebar: true, panel: null, panelWide: false, split: [], folded: [], sendHow: 'ahora', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+// Antes la vista dividida guardaba una sola sesión.
+if (!Array.isArray(prefs.folded)) prefs.folded = [];
+if (!Array.isArray(prefs.split)) prefs.split = prefs.split ? [prefs.split as unknown as string] : [];
+const prefListeners = new Set<() => void>();
+export const getPrefs = () => prefs;
+export const usePrefs = () => useSyncExternalStore((l) => { prefListeners.add(l); return () => prefListeners.delete(l); }, () => prefs);
+export function setPrefs(p: Partial<Prefs>) {
+  prefs = { ...prefs, ...p };
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  if (p.theme) { localStorage.setItem('orq-tema', p.theme); applyTheme(); }
+  prefListeners.forEach((l) => l());
+}
+export function applyTheme() {
+  const light = prefs.theme === 'light' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF9' : '#0E1015');
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);

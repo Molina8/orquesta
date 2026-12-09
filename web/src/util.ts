@@ -1,0 +1,240 @@
+// Formatos y agrupación del chat: convierte los pasos de Claude Code en "qué y por qué".
+import type { Item, Session } from './store';
+
+export const fileUrl = (p: string) => `/api/file?p=${encodeURIComponent(p)}`;
+export const MEDIA_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic|mp4|webm|mov|mp3|wav|m4a|ogg|pdf)$/i;
+export const IMG_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic)$/i;
+export const VIDEO_RE = /\.(mp4|webm|mov)$/i;
+export const base = (p: string) => (p || '').split('/').filter(Boolean).pop() || p;
+
+/** "claude-opus-5-5" → "Opus 5.5" sin listas fijas de modelos. */
+export function modelName(id?: string | null) {
+  if (!id) return '';
+  const m = id.match(/(?:claude-)?([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/i);
+  if (!m) return id;
+  return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}`;
+}
+
+export function hhmm(ts: number) { return new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); }
+export function when(ts?: number | null) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  if (d.toDateString() === now.toDateString()) return hhmm(ts);
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'ayer';
+  if (now.getTime() - ts < 6 * 864e5) return d.toLocaleDateString('es-ES', { weekday: 'short' });
+  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+export function ago(ts?: number | null) {
+  if (!ts) return '';
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 45) return 'ahora';
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  if (s < 86400) return `${Math.round(s / 3600)} h`;
+  return when(ts);
+}
+export function dur(ms: number) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return r ? `${m} min ${r} s` : `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+export const tokens = (n?: number) => (n === undefined ? '' : n >= 1000 ? `${Math.round(n / 1000)}k tokens` : `${n} tokens`);
+export const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 2 ** 30 ? `${Math.round(n / 1048576)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
+
+// ---------- herramientas ----------
+type Cat = 'bash' | 'read' | 'edit' | 'create' | 'search' | 'web' | 'skill' | 'mcp' | 'other';
+const HIDDEN = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite', 'ToolSearch', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'TaskOutput', 'TaskStop']);
+export const isHiddenTool = (n?: string) => HIDDEN.has(n || '');
+export const isAgentTool = (n?: string) => n === 'Agent' || n === 'Task';
+function cat(name = ''): Cat {
+  if (name === 'Bash' || name === 'BashOutput' || name === 'KillShell' || name === 'Monitor') return 'bash';
+  if (name === 'Read' || name === 'NotebookRead') return 'read';
+  if (name === 'Edit' || name === 'MultiEdit' || name === 'NotebookEdit') return 'edit';
+  if (name === 'Write') return 'create';
+  if (name === 'Grep' || name === 'Glob' || name === 'LS') return 'search';
+  if (name === 'WebFetch' || name === 'WebSearch') return 'web';
+  if (name === 'Skill') return 'skill';
+  if (name.startsWith('mcp__')) return 'mcp';
+  return 'other';
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const VERB: Record<Cat, (n: number) => string> = {
+  bash: (n) => `ejecutó ${plural(n, 'comando', 'comandos')}`,
+  read: (n) => `leyó ${plural(n, 'archivo', 'archivos')}`,
+  edit: (n) => `editó ${plural(n, 'archivo', 'archivos')}`,
+  create: (n) => `creó ${plural(n, 'archivo', 'archivos')}`,
+  search: (n) => `buscó ${n === 1 ? 'una vez' : `${n} veces`}`,
+  web: (n) => `consultó ${plural(n, 'página', 'páginas')}`,
+  skill: (n) => `usó ${plural(n, 'habilidad', 'habilidades')}`,
+  mcp: (n) => `usó ${plural(n, 'herramienta', 'herramientas')}`,
+  other: (n) => `hizo ${plural(n, 'paso', 'pasos')}`,
+};
+const ORDER: Cat[] = ['edit', 'create', 'bash', 'read', 'search', 'web', 'skill', 'mcp', 'other'];
+const LEAD: Record<Cat, string> = { bash: 'terminal', read: 'file', edit: 'pencil', create: 'pencil', search: 'search', web: 'globe', skill: 'zap', mcp: 'zap', other: 'list' };
+
+export function stepText(it: Item): string {
+  const i = it.input || {};
+  switch (it.name) {
+    case 'Bash': return i.description || i.command || 'Comando';
+    case 'BashOutput': return 'Leer la salida de un comando en segundo plano';
+    case 'KillShell': return 'Parar un comando en segundo plano';
+    case 'Read': return `Leer ${base(i.file_path)}`;
+    case 'Edit': case 'MultiEdit': return `Editar ${base(i.file_path)}`;
+    case 'NotebookEdit': return `Editar ${base(i.notebook_path)}`;
+    case 'Write': return `Crear ${base(i.file_path)}`;
+    case 'Grep': return `Buscar «${i.pattern}»${i.path ? ` en ${base(i.path)}` : ''}`;
+    case 'Glob': return `Buscar archivos ${i.pattern}`;
+    case 'WebFetch': try { return `Leer ${new URL(i.url).host}`; } catch { return 'Leer una página'; }
+    case 'WebSearch': return `Buscar en la web «${i.query}»`;
+    case 'Skill': return `Habilidad ${i.skill || i.name || ''}`;
+    case 'mcp__orquesta__listar_sesiones': return 'Mirar cómo van las sesiones hijas';
+    case 'mcp__orquesta__estado': return `Ver cómo va ${short(i.id)}`;
+    case 'mcp__orquesta__enviar': return `Escribir a ${short(i.id)}: «${String(i.mensaje || '').slice(0, 60)}»`;
+    case 'mcp__orquesta__resultado': return `Leer el resultado de ${short(i.id)}`;
+    case 'mcp__orquesta__parar': return `${i.cerrar ? 'Cerrar' : 'Parar'} ${short(i.id)}`;
+    case 'mcp__orquesta__avisar': return `Avisarte al móvil: «${String(i.mensaje || '').slice(0, 80)}»`;
+    default:
+      if (it.name?.startsWith('mcp__')) { const [, srv, tool] = it.name.split('__'); return `${tool?.replace(/_/g, ' ')} · ${srv}`; }
+      return it.name || 'Paso';
+  }
+}
+/** Nombre de una sesión a partir de su id (o el principio del id). */
+let sessionNames: (id: string) => string | undefined = () => undefined;
+export const setSessionNames = (f: typeof sessionNames) => { sessionNames = f; };
+const short = (id?: string) => (id ? `«${sessionNames(id) || id.slice(0, 8)}»` : 'una hija');
+export const stepFile = (it: Item): string | undefined => it.input?.file_path || it.input?.notebook_path;
+
+export type Group = { key: string; steps: Item[]; summary: string; lead: string; desc: string; add: number; del: number; failed: number; live: boolean };
+export function summarize(steps: Item[]): Group {
+  const counts = new Map<Cat, number>();
+  for (const s of steps) {
+    const c = cat(s.name);
+    if (c === 'read' || c === 'edit' || c === 'create') {
+      // Un archivo editado tres veces cuenta como uno.
+      const f = stepFile(s);
+      if (f && steps.some((o) => o !== s && cat(o.name) === c && stepFile(o) === f && steps.indexOf(o) < steps.indexOf(s))) continue;
+    }
+    counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  const parts = ORDER.filter((c) => counts.has(c)).map((c) => VERB[c](counts.get(c)!));
+  const summary = parts.join(', ');
+  const dom = ORDER.find((c) => counts.has(c)) || 'other';
+  const last = steps[steps.length - 1];
+  return {
+    key: steps[0].id, steps, summary: summary[0].toUpperCase() + summary.slice(1), lead: LEAD[dom], desc: stepText(last),
+    add: steps.reduce((a, s) => a + (s.add || 0), 0), del: steps.reduce((a, s) => a + (s.del || 0), 0),
+    failed: steps.filter((s) => s.done && s.error).length, live: steps.some((s) => !s.done),
+  };
+}
+
+// ---------- bloques del chat ----------
+export type Block =
+  | { t: 'user'; item: Item }
+  | { t: 'text'; item: Item }
+  | { t: 'group'; g: Group }
+  | { t: 'agent'; item: Item }
+  | { t: 'event'; item: Item }
+  | { t: 'plan'; item: Item }
+  | { t: 'child'; item: Item }
+  | { t: 'report'; item: Item }
+  | { t: 'meta'; key: string; ms: number; model?: string; at: number; turn: number };
+
+export function buildBlocks(items: Item[], s: Session | undefined): { blocks: Block[]; turns: { key: string; state: 'ok' | 'err' | 'needs' }[] } {
+  const blocks: Block[] = [];
+  let run: Item[] = [];
+  const flush = () => { if (run.length) { blocks.push({ t: 'group', g: summarize(run) }); run = []; } };
+  let turnStart = 0, lastTs = 0, model: string | undefined, hasOutput = false, turn = 0;
+  const turns: { key: string; state: 'ok' | 'err' | 'needs' }[] = [];
+  const endTurn = () => {
+    flush();
+    if (turnStart && hasOutput && lastTs > turnStart) blocks.push({ t: 'meta', key: `meta-${turn}`, ms: lastTs - turnStart, model, at: lastTs, turn });
+    hasOutput = false;
+  };
+  for (const it of items) {
+    if (it.kind === 'user') {
+      endTurn();
+      turn++; turnStart = it.ts;
+      blocks.push(it.text?.startsWith('[Orquesta]') ? { t: 'report', item: it } : { t: 'user', item: it });
+      turns.push({ key: it.id, state: 'ok' });
+      continue;
+    }
+    lastTs = Math.max(lastTs, it.ts);
+    if (it.kind === 'tool') {
+      if (isAgentTool(it.name)) { flush(); blocks.push({ t: 'agent', item: it }); hasOutput = true; continue; }
+      if (it.name === 'ExitPlanMode') { flush(); blocks.push({ t: 'plan', item: it }); continue; }
+      if (it.name === 'mcp__orquesta__crear_sesion') { flush(); blocks.push({ t: 'child', item: it }); hasOutput = true; continue; }
+      if (isHiddenTool(it.name)) continue;
+      run.push(it); hasOutput = true;
+      if (it.error && turns.length) turns[turns.length - 1].state = 'err';
+      continue;
+    }
+    flush();
+    if (it.kind === 'assistant') { blocks.push({ t: 'text', item: it }); model = it.model || model; hasOutput = true; }
+    else if (it.kind === 'event') {
+      blocks.push({ t: 'event', item: it });
+      if (it.event === 'error' && turns.length) turns[turns.length - 1].state = 'err';
+    }
+  }
+  const busy = s && (s.status === 'working' || s.status === 'needs_you' || s.status === 'starting');
+  if (busy) flush(); else endTurn();
+  if (s?.status === 'needs_you' && turns.length) turns[turns.length - 1].state = 'needs';
+  return { blocks, turns };
+}
+
+// ---------- lista de tareas de Claude ----------
+export type Task = { id: string; subject: string; active?: string; status: string };
+export function tasksFrom(items: Item[]): Task[] {
+  let tasks: Task[] = [];
+  for (const it of items) {
+    if (it.kind !== 'tool') continue;
+    if (it.name === 'TodoWrite' && Array.isArray(it.input?.todos)) {
+      tasks = it.input.todos.map((t: any, i: number) => ({ id: String(i + 1), subject: t.content, active: t.activeForm, status: t.status }));
+    } else if (it.name === 'TaskCreate') {
+      const m = it.output?.match(/#(\d+)/);
+      tasks.push({ id: m ? m[1] : String(tasks.length + 1), subject: it.input?.subject || it.input?.description || 'Tarea', active: it.input?.activeForm, status: 'pending' });
+    } else if (it.name === 'TaskUpdate') {
+      const t = tasks.find((x) => x.id === String(it.input?.taskId));
+      if (t) { if (it.input.status) t.status = it.input.status; if (it.input.subject) t.subject = it.input.subject; if (it.input.activeForm) t.active = it.input.activeForm; }
+      if (it.input?.status === 'deleted') tasks = tasks.filter((x) => x.id !== String(it.input.taskId));
+    }
+  }
+  return tasks;
+}
+
+// ---------- estado de una sesión en la barra lateral ----------
+export type Indicator = 'working' | 'needs' | 'done' | 'fail' | 'starting' | 'ended' | 'queued' | '';
+export function indicator(s: Session, items?: Item[]): Indicator {
+  if (s.status === 'needs_you' || s.pending.length) return 'needs';
+  if (s.status === 'working') return 'working';
+  if (s.status === 'starting') return 'starting';
+  if (s.status === 'queued') return 'queued';
+  const last = items?.[items.length - 1];
+  if (last?.kind === 'event' && last.event === 'error') return 'fail';
+  if (s.status === 'idle' && s.stoppedAt && (!s.seenAt || s.stoppedAt > s.seenAt)) return 'done';
+  return '';
+}
+export const STATUS_TEXT: Record<string, string> = { working: 'Trabajando', needs: 'Te necesita', done: 'Por revisar', fail: 'Falló', starting: 'Arrancando', ended: 'Cerrada', queued: 'En cola', '': 'En reposo' };
+
+export const MODES = [
+  { id: 'manual', label: 'Preguntar', hint: 'Te pide permiso antes de cambiar nada', c: 'var(--att)' },
+  { id: 'acceptEdits', label: 'Aceptar ediciones', hint: 'Edita archivos sin preguntar; pregunta para comandos', c: 'var(--work)' },
+  { id: 'plan', label: 'Plan', hint: 'Solo investiga y te propone un plan', c: 'var(--queue)' },
+  { id: 'auto', label: 'Auto', hint: 'Decide solo y para en lo arriesgado', c: 'var(--ok)' },
+];
+export const modeInfo = (m?: string | null) => MODES.find((x) => x.id === m) || (m === 'bypassPermissions' ? { id: m, label: 'Sin permisos', hint: 'Lo hace todo sin preguntar', c: 'var(--err)' } : MODES[0]);
+const MODEL_HINT: Record<string, string> = { opus: 'El más capaz', sonnet: 'Rápido y equilibrado', haiku: 'El más rápido y barato' };
+export const modelHint = (alias: string) => MODEL_HINT[alias] || '';
+export const EFFORTS = [
+  { id: 'low', label: 'Bajo', hint: 'Responde rápido, piensa poco' },
+  { id: 'medium', label: 'Medio', hint: 'Equilibrado; gasta menos uso' },
+  { id: 'high', label: 'Alto', hint: 'Piensa más en tareas difíciles' },
+  { id: 'xhigh', label: 'Muy alto', hint: 'Para problemas complicados' },
+  { id: 'max', label: 'Máximo', hint: 'Todo el razonamiento posible; gasta mucho uso' },
+];
+export const effortLabel = (e?: string | null) => EFFORTS.find((x) => x.id === e)?.label.toLowerCase() || '';
+/** Alias de familia ("opus") a partir de un id o un nombre visible ("claude-opus-5-5", "Opus 5.5"). */
+export const familyOf = (m?: string | null) => (m || '').toLowerCase().match(/(opus|sonnet|haiku|[a-z]+)(?=[\s-]\d|$)/)?.[1] || null;
+export const COLOR_HEX: Record<string, string> = { coral: '#D97757', amber: '#F5B544', green: '#4ADE80', teal: '#2DD4BF', blue: '#7AA2F7', violet: '#9D8CF0', pink: '#F0508C', gray: '#8B9099' };
+export const colorBg = (c: string) => `color-mix(in srgb, ${COLOR_HEX[c] || COLOR_HEX.violet} 20%, transparent)`;

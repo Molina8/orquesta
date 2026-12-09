@@ -1,0 +1,584 @@
+// Sesiones: Claude Code interactivo real dentro de tmux, observado con hooks HTTP y el transcript.
+import { createBranch } from './ramas.ts';
+import type { Contexto } from './contexto.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import type { ServerResponse } from 'node:http';
+import { ADJ_DIR, BASE, CFG, CLAUDE, CONVENTIONS, DIRECTORA, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { logStatus, q, type SessionRow } from './db.ts';
+import { Transcript, findTranscript, type Item } from './transcript.ts';
+import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
+import { projectFor } from './projects.ts';
+import { EFFORTS } from './models.ts';
+import { execFile } from 'node:child_process';
+
+const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
+  execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
+
+export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
+type Pending = { view: any; payload: any; res: ServerResponse };
+export type Statusline = { model?: string; context?: number; rate5h?: number; rate7d?: number; version?: string; cost?: number; at?: number };
+
+export const bus = new EventEmitter();
+bus.setMaxListeners(100);
+
+export type Rama = { branch: string; base: string; root: string; dir: string };
+
+export class Session {
+  row: SessionRow;
+  pending = new Map<string, Pending>();
+  transcript: Transcript;
+  alive = false;
+  statusline: Statusline;
+  bgTasks = 0;
+  asleep = false; // cerrada por el vigilante tras mucho tiempo en reposo
+  branch: string | null = null;
+  queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
+  busySince = 0;
+  /** Mientras se mide el contexto, los ganchos de /context no deben cambiar el estado. */
+  probe = 0;
+  /** Rama propia (git worktree), si la sesión se abrió con ella. */
+  get contextInfo(): Contexto | null { try { return this.row.contexto ? JSON.parse(this.row.contexto) : null; } catch { return null; } }
+  get rama(): Rama | null { try { return this.row.rama ? JSON.parse(this.row.rama) : null; } catch { return null; } }
+  constructor(row: SessionRow) {
+    this.row = row;
+    this.transcript = new Transcript(row.transcript_path);
+    try { this.transcript.hidden = new Set(JSON.parse(row.ocultos || '[]')); } catch { /* vacío */ }
+    this.transcript.onHide = () => this.save({ ocultos: JSON.stringify([...this.transcript.hidden].slice(-200)) });
+    this.statusline = row.statusline ? JSON.parse(row.statusline) : {};
+  }
+  get id() { return this.row.id; }
+  get status() { return this.row.status as Status; }
+  save(f: Partial<SessionRow>) { Object.assign(this.row, f); q.updateSession(this.id, f); }
+  view() {
+    const r = this.row;
+    return {
+      id: r.id, projectId: r.project_id, parentId: r.parent_id, name: r.name, cwd: r.cwd, status: r.status, alive: this.alive,
+      createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
+      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, nameAuto: !!r.name_auto,
+      pending: [...this.pending.values()].map((p) => p.view),
+      queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
+    };
+  }
+}
+
+export const sessions = new Map<string, Session>();
+const byToken = new Map<string, Session>();
+export const tokenSession = (t: string) => byToken.get(t);
+
+let pendingBroadcast = false;
+export function changed() {
+  if (pendingBroadcast) return;
+  pendingBroadcast = true;
+  setImmediate(() => { pendingBroadcast = false; bus.emit('sessions', [...sessions.values()].map((s) => s.view())); });
+}
+
+function setStatus(s: Session, status: Status) {
+  if (s.probe > Date.now() && (status === 'working' || status === 'idle')) {
+    if (status === 'idle') endProbe(s);
+    return;
+  }
+  if (s.status === status) return;
+  const prev = s.status;
+  const f: Partial<SessionRow> = { status, last_activity: Date.now() };
+  if (status === 'working' && prev !== 'needs_you') s.busySince = Date.now();
+  const finished = status === 'idle' && (prev === 'working' || prev === 'needs_you');
+  if (finished) f.stopped_at = Date.now();
+  s.save(f);
+  logStatus(s.id, status);
+  if (status === 'idle' && s.queue.length) flushQueue(s);
+  else if (finished) { reportToParent(s).catch(() => {}); bus.emit('finished', s); }
+  if (status === 'idle' || status === 'ended') setImmediate(launchQueued);
+  changed();
+}
+
+/** Cuando una hija termina un turno, su directora recibe el resultado como mensaje. */
+async function reportToParent(s: Session) {
+  const parent = s.row.parent_id ? sessions.get(s.row.parent_id) : undefined;
+  if (!parent) return;
+  // El Stop llega antes de que el transcript tenga escrito el último mensaje: espera y lee lo nuevo.
+  await sleep(1500);
+  const fresh = await s.transcript.read().catch(() => []);
+  if (fresh.some((i) => !i.hidden)) bus.emit('items', s.id, fresh.filter((i) => !i.hidden));
+  if (s.status !== 'idle') return; // ha vuelto a trabajar: ya avisará cuando acabe
+  const its = s.transcript.visible;
+  let lastUser = -1; for (let i = its.length - 1; i >= 0; i--) if (its[i].kind === 'user') { lastUser = i; break; }
+  const turn = its.slice(lastUser + 1).filter((i) => i.kind === 'assistant');
+  const last = turn.length ? turn.map((i) => i.text).join('\n\n').slice(-3500) : '(no ha escrito nada)';
+  const text = `[Orquesta] La sesión hija «${s.row.name}» (${s.id.slice(0, 8)}) ha terminado su turno. Lo que ha escrito en este turno:\n\n${last}`;
+  await send(parent, text).catch((e) => console.error('avisar a la directora', e.message));
+}
+
+// ---------- cola: como mucho N sesiones hijas trabajando a la vez ----------
+export const maxActive = () => CFG.maxActivas || 4;
+const activeKids = () => [...sessions.values()].filter((x) => x.row.parent_id && x.alive && x.status !== 'idle' && x.status !== 'ended' && x.status !== 'queued').length;
+let launching = false;
+async function launchQueued() {
+  if (launching) return;
+  launching = true;
+  try {
+    for (;;) {
+      const next = [...sessions.values()].filter((x) => x.status === 'queued' && !brake.on).sort((a, b) => a.row.created_at - b.row.created_at)[0];
+      if (!next || activeKids() >= maxActive()) break;
+      await launch(next, false);
+    }
+  } finally { launching = false; }
+}
+/** Freno de recursos: mientras está puesto, lo nuevo espera en cola (lo gestiona el vigilante del servidor). */
+export const brake = { on: false, reason: '' };
+export function setBrake(on: boolean, reason = '') { if (brake.on === on) return; brake.on = on; brake.reason = reason; changed(); bus.emit('brake', on, reason); if (!on) launchQueued(); }
+
+function hookSettings(s: Session) {
+  const url = (ev: string) => `${BASE}/hooks/${s.row.token}/${ev}`;
+  const h = (ev: string, extra = {}) => [{ matcher: '*', hooks: [{ type: 'http', url: url(ev), ...extra }] }];
+  return {
+    hooks: {
+      SessionStart: h('SessionStart'),
+      UserPromptSubmit: h('UserPromptSubmit'),
+      PreToolUse: [{ matcher: 'AskUserQuestion', hooks: [{ type: 'http', url: url('PreToolUse'), timeout: 86400 }] }],
+      PermissionRequest: h('PermissionRequest', { timeout: 86400 }),
+      PostToolUse: h('PostToolUse'),
+      Notification: h('Notification'),
+      Stop: h('Stop'),
+      SubagentStop: h('SubagentStop'),
+      SessionEnd: h('SessionEnd'),
+    },
+    statusLine: { type: 'command', command: `${STATUSLINE} ${BASE}/statusline/${s.row.token}` },
+    permissions: { allow: ['mcp__orquesta'] },
+  };
+}
+
+/** Instrucciones añadidas al prompt de sistema: convenciones, papel de directora y, si es hija, quién la creó. */
+function systemPrompt(s: Session) {
+  const parts = [fs.existsSync(CONVENTIONS) ? fs.readFileSync(CONVENTIONS, 'utf8') : ''];
+  if (s.row.role === 'directora' && fs.existsSync(DIRECTORA)) parts.push(fs.readFileSync(DIRECTORA, 'utf8'));
+  const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
+  if (parent) parts.push(`# Eres una sesión hija\n\nTe ha creado la sesión «${parent.name}» para una tarea concreta. Céntrate en ella y no amplíes el alcance. Tu último mensaje llega a la directora tal cual: termina con un **Resumen:** claro de lo que has hecho, dónde y lo que queda.`);
+  const rama = s.rama;
+  if (rama) parts.push(`# Trabajas en una rama propia\n\nEsta sesión tiene su propia copia del proyecto: la rama \`${rama.branch}\` en \`${rama.dir}\`, que sale de \`${rama.base}\` (carpeta principal: \`${rama.root}\`). Trabaja y haz commit solo aquí; no toques la carpeta principal salvo que el usuario te pida llevar la rama a \`${rama.base}\`. Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
+  return parts.filter(Boolean).join('\n\n');
+}
+
+function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
+
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean };
+export const startQueued = (s: Session) => launch(s, false);
+
+export async function createSession(o: CreateOpts) {
+  const project = projectFor(o.projectId, o.cwd);
+  let cwd = o.cwd ? path.resolve(o.cwd) : project.path;
+  if (!fs.statSync(cwd).isDirectory()) throw new Error('La carpeta no existe');
+  const id = crypto.randomUUID();
+  const given = (o.name || '').trim();
+  const name = given || titleFrom(o.prompt) || 'Sesión nueva';
+  let rama: Rama | null = null;
+  if (o.branch) { const r = await createBranch(cwd, name, id); rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
+  const row: SessionRow = {
+    id, project_id: project.id, parent_id: o.parentId || null, name, cwd, token: crypto.randomBytes(24).toString('hex'),
+    tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
+    model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
+    name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
+  };
+  q.insertSession(row);
+  const s = new Session(row);
+  register(s);
+  if (o.prompt || o.attachments?.length) enqueue(s, composeText(o.prompt || '', o.attachments || []));
+  // Las hijas respetan el tope de sesiones a la vez y el freno de recursos: si no hay hueco, esperan en cola.
+  if (o.parentId && (activeKids() >= maxActive() || brake.on)) { s.save({ status: 'queued' }); logStatus(s.id, 'queued'); changed(); return s; }
+  await launch(s, false);
+  return s;
+}
+
+const hasSystemdRun = fs.existsSync('/usr/bin/systemd-run') && !!process.env.XDG_RUNTIME_DIR;
+async function launch(s: Session, resume: boolean) {
+  s.asleep = false;
+  const dir = path.join(SESS_DIR, s.id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(ADJ_DIR, s.id.slice(0, 8)), { recursive: true });
+  const settingsFile = path.join(dir, 'settings.json');
+  fs.writeFileSync(settingsFile, JSON.stringify(hookSettings(s), null, 2));
+  const mcpFile = path.join(dir, 'mcp.json');
+  fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { orquesta: { type: 'http', url: `${BASE}/mcp/${s.row.token}` } } }, null, 2));
+  const promptFile = path.join(dir, 'instrucciones.md');
+  fs.writeFileSync(promptFile, systemPrompt(s));
+  const args = [resume ? '--resume' : '--session-id', s.id, '--name', s.row.name, '--settings', settingsFile, '--add-dir', ADJ_DIR,
+    '--mcp-config', mcpFile, '--append-system-prompt-file', promptFile];
+  if (!s.row.model && s.statusline.model) s.save({ model: s.statusline.model.toLowerCase().match(/^[a-z]+/)?.[0] || null });
+  if (s.row.model) args.push('--model', s.row.model);
+  if (s.row.effort) args.push('--effort', s.row.effort);
+  if (s.row.mode) args.push('--permission-mode', s.row.mode);
+  await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
+  // Cada sesión en su propio grupo de control: si se dispara de memoria, el sistema la frena a ella y no al resto.
+  const cmd = hasSystemdRun
+    ? ['systemd-run', '--user', '--scope', '--quiet', `--unit=orq-${s.id.slice(0, 8)}-${Date.now()}`, '-p', `MemoryHigh=${CFG.memoriaSesion || 3}G`, '-p', 'CPUWeight=80', '--', CLAUDE, ...args]
+    : [CLAUDE, ...args];
+  await tmux('new-session', '-d', '-s', s.row.tmux_name, '-x', '160', '-y', '48', '-c', s.row.cwd, ...cmd);
+  await tmux('set-option', '-g', 'focus-events', 'on').catch(() => {});
+  await tmux('set-option', '-g', 'status', 'off').catch(() => {});
+  s.alive = true;
+  s.save({ status: 'starting', last_activity: Date.now() });
+  changed();
+  acceptStartupDialogs(s).catch(() => {});
+}
+
+export async function resumeSession(s: Session) {
+  if (s.alive) return;
+  await launch(s, true);
+}
+
+// Diálogos del primer arranque ("¿confías en esta carpeta?", "--add-dir"): solo en carpetas abiertas desde Orquesta.
+async function acceptStartupDialogs(s: Session) {
+  const yes = /Yes, I trust this folder|Yes, add it|Yes, continue/;
+  // Vigila 20 s sin mirar el estado: SessionStart puede llegar antes que el diálogo y la reconciliación puede ver la sesión un instante cerrada.
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    const screen = await capture(s.row.tmux_name).catch(() => '');
+    if (!yes.test(screen)) continue;
+    const opts = screen.split('\n').filter((l) => /^\s*(❯\s*)?(\d+\.\s*)?(Yes|No)\b/.test(l));
+    const cursor = opts.findIndex((l) => l.includes('❯'));
+    const target = opts.findIndex((l) => yes.test(l));
+    if (cursor < 0 || target < 0) continue;
+    for (let k = 0; k < Math.abs(target - cursor); k++) await keys(s.row.tmux_name, target > cursor ? 'Down' : 'Up');
+    await sleep(200);
+    await keys(s.row.tmux_name, 'Enter');
+    await sleep(800);
+  }
+}
+
+const titleFrom = (t?: string) => {
+  const line = (t || '').trim().split('\n')[0].replace(/\s+/g, ' ');
+  if (!line) return '';
+  return line.length > 52 ? line.slice(0, 50).replace(/\s+\S*$/, '') + '…' : line;
+};
+const composeText = (text: string, atts: string[]) =>
+  [text.trim(), ...atts.filter((a) => path.resolve(a).startsWith(ADJ_DIR + path.sep)).map((a) => `[Imagen adjunta: ${a}]`)].filter(Boolean).join('\n');
+
+function enqueue(s: Session, text: string, front = false) {
+  const x = { id: crypto.randomBytes(4).toString('hex'), text };
+  if (front) s.queue.unshift(x); else s.queue.push(x);
+  changed();
+}
+
+async function flushQueue(s: Session) {
+  const x = s.queue.shift();
+  if (!x) return;
+  changed();
+  await sendText(s, x.text);
+}
+
+/** Quita un mensaje de la cola, o lo manda ya (Claude lo lee al terminar el paso que está haciendo). */
+export async function queueAction(s: Session, id: string, action: 'remove' | 'now') {
+  const i = s.queue.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const [x] = s.queue.splice(i, 1);
+  changed();
+  if (action === 'now') await sendText(s, x.text);
+}
+
+async function sendText(s: Session, text: string) {
+  await paste(s.row.tmux_name, text);
+  setStatus(s, 'working');
+}
+
+/**
+ * Manda un mensaje. Con la sesión trabajando hay tres formas:
+ * - 'ahora': se pega ya y Claude Code lo lee al terminar el paso actual (corrige el rumbo sin parar).
+ * - 'cola': espera en Orquesta y se envía como turno nuevo cuando la sesión termine.
+ * - 'parar': interrumpe y se envía en cuanto la sesión queda libre.
+ */
+export async function send(s: Session, text: string, attachments: string[] = [], how: 'ahora' | 'cola' | 'parar' = 'ahora') {
+  const full = composeText(text, attachments);
+  if (!full) return;
+  if (s.status === 'queued') { enqueue(s, full); return; }
+  if (!s.alive) { enqueue(s, full); await resumeSession(s); return; }
+  if (s.status === 'starting' || s.probe > Date.now()) { enqueue(s, full); return; }
+  const busy = s.status === 'working' || s.status === 'needs_you';
+  if (busy && how === 'cola') { enqueue(s, full); return; }
+  if (busy && how === 'parar') { enqueue(s, full, true); await interrupt(s); return; }
+  if (s.row.name === 'Sesión nueva') { s.save({ name: titleFrom(text) || s.row.name }); changed(); }
+  await sendText(s, full);
+}
+
+/**
+ * Pide a Claude Code el reparto del contexto (/context) sin que aparezca en el chat.
+ * Solo con la sesión libre: si está trabajando o esperándote, devuelve la última lectura.
+ */
+export async function requestContext(s: Session): Promise<{ context: Contexto | null; fresh: boolean; reason?: string }> {
+  const cached = s.contextInfo;
+  if (!s.alive) return { context: cached, fresh: false, reason: 'cerrada' };
+  if (s.status !== 'idle') return { context: cached, fresh: false, reason: s.status === 'working' ? 'trabajando' : 'ocupada' };
+  // Si no ha pasado nada desde la última lectura, sigue siendo exacta: no gastamos contexto en repetirla.
+  const last = s.transcript.visible.at(-1);
+  if (cached && (!last || last.ts <= cached.at)) return { context: cached, fresh: true };
+  const since = Date.now() - 1500;
+  s.transcript.hideCtxSince = since;
+  s.probe = Date.now() + 15_000;
+  setTimeout(() => { if (s.probe && s.probe <= Date.now()) endProbe(s); }, 15_500);
+  await paste(s.row.tmux_name, '/context');
+  for (let i = 0; i < 40; i++) {
+    await sleep(250);
+    const c = s.contextInfo;
+    if (c && c.at >= since) return { context: c, fresh: true };
+  }
+  s.transcript.hideCtxSince = 0;
+  return { context: cached, fresh: false, reason: 'sin-respuesta' };
+}
+
+function endProbe(s: Session) {
+  if (!s.probe) return;
+  s.probe = 0;
+  if (s.status === 'idle' && s.queue.length) flushQueue(s);
+}
+
+export async function interrupt(s: Session) {
+  await keys(s.row.tmux_name, 'Escape');
+  for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Interrumpido desde Orquesta.' });
+}
+
+export async function kill(s: Session) {
+  for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Sesión cerrada.' });
+  await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
+  s.alive = false; setStatus(s, 'ended'); changed();
+}
+
+/** Duerme una sesión: cierra su Claude Code para liberar memoria. La conversación sigue y despierta al escribirle. */
+export async function sleepSession(s: Session) { await kill(s); s.asleep = true; changed(); }
+
+export async function archive(s: Session) {
+  if (s.alive) await kill(s);
+  s.save({ archived: 1 });
+  sessions.delete(s.id); byToken.delete(s.row.token);
+  changed();
+}
+
+export async function setMode(s: Session, target: string) {
+  if (!s.alive) { s.save({ mode: target }); changed(); return; }
+  for (let i = 0; i < 6; i++) {
+    const cur = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
+    if (cur === target) break;
+    await keys(s.row.tmux_name, 'BTab');
+    await sleep(450);
+  }
+  const now = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
+  s.save({ mode: now || s.row.mode });
+  changed();
+  if (now !== target) throw new Error('Ese modo no está disponible en esta sesión');
+}
+
+/**
+ * Cambia modelo o razonamiento solo para esta sesión. No usa /model ni /effort: esos comandos guardan
+ * el valor como predeterminado global en ~/.claude/settings.json. En su lugar se reabre la misma
+ * conversación con --resume y los parámetros nuevos (tarda unos segundos).
+ */
+export async function setModel(s: Session, o: { model?: string; effort?: string }) {
+  const f: Partial<SessionRow> = {};
+  if (o.model) f.model = o.model;
+  if (o.effort && EFFORTS.includes(o.effort)) f.effort = o.effort;
+  if (s.alive && (s.status === 'working' || s.status === 'needs_you' || s.status === 'starting')) throw new Error('Espera a que Claude termine para cambiarlo');
+  s.save(f);
+  if (s.alive) {
+    await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
+    s.alive = false;
+    await launch(s, true);
+  }
+  changed();
+}
+
+export function markSeen(s: Session) { s.save({ seen_at: Date.now() }); changed(); }
+export function rename(s: Session, name: string) { s.save({ name: name.trim().slice(0, 120) || s.row.name, name_auto: 0 }); changed(); }
+export function pin(s: Session, pinned: boolean) { s.save({ pinned: pinned ? 1 : 0 }); changed(); }
+
+/** Saca una sesión del archivo. No la arranca: se reabre sola al escribirle. */
+export function unarchive(id: string) {
+  const live = sessions.get(id);
+  if (live) return live;
+  const row = q.session(id);
+  if (!row) throw new Error('Esa sesión no existe');
+  q.updateSession(id, { archived: 0, status: 'ended' });
+  const s = new Session({ ...row, archived: 0, status: 'ended' });
+  register(s); changed();
+  return s;
+}
+
+/** Trae a Orquesta una conversación que se empezó fuera (terminal, VS Code…) para seguirla aquí con --resume. */
+export function adopt(o: { id: string; file: string; cwd: string; title: string; projectId?: string }) {
+  if (q.session(o.id)) return unarchive(o.id);
+  if (!fs.existsSync(o.cwd)) throw new Error('La carpeta de esa conversación ya no existe');
+  const project = projectFor(o.projectId, o.cwd);
+  const row: SessionRow = {
+    id: o.id, project_id: project.id, parent_id: null, name: o.title.slice(0, 120) || 'Conversación', cwd: o.cwd,
+    token: crypto.randomBytes(24).toString('hex'), tmux_name: `orq-${o.id.slice(0, 8)}`, created_at: fs.statSync(o.file).birthtimeMs || Date.now(),
+    transcript_path: o.file, status: 'ended', model: null, mode: null, statusline: null, last_activity: Date.now(), seen_at: Date.now(),
+    stopped_at: null, effort: null, archived: 0, sort: Date.now(), name_auto: 1, role: null,
+  };
+  q.insertSession(row);
+  const s = new Session(row);
+  register(s); changed();
+  return s;
+}
+
+// ---------- hooks ----------
+function addPending(s: Session, kind: string, payload: any, res: ServerResponse) {
+  const reqId = crypto.randomUUID().slice(0, 8);
+  const view = { reqId, kind, tool: payload.tool_name, input: payload.tool_input, suggestions: payload.permission_suggestions || [], at: Date.now() };
+  s.pending.set(reqId, { view, payload, res });
+  res.on('close', () => { if (s.pending.delete(reqId)) { setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); } });
+  setStatus(s, 'needs_you'); changed();
+  bus.emit('attention', s, view);
+}
+
+const json = (res: ServerResponse, code: number, obj: unknown) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+
+export function handleHook(s: Session, event: string, payload: any, res: ServerResponse) {
+  s.save({ last_activity: Date.now() });
+  if (payload.transcript_path && s.transcript.file !== payload.transcript_path) {
+    s.transcript.file = payload.transcript_path; s.save({ transcript_path: payload.transcript_path });
+  }
+  switch (event) {
+    case 'SessionStart': if (s.status === 'starting') setStatus(s, 'idle'); return json(res, 200, {});
+    case 'UserPromptSubmit': case 'PostToolUse': if (s.status !== 'needs_you') setStatus(s, 'working'); return json(res, 200, {});
+    case 'Stop':
+      s.bgTasks = Array.isArray(payload.background_tasks) ? payload.background_tasks.length : 0;
+      setStatus(s, 'idle'); changed(); return json(res, 200, {});
+    case 'SessionEnd': s.alive = false; setStatus(s, 'ended'); return json(res, 200, {});
+    case 'Notification':
+      bus.emit('notice', s, String(payload.message || ''));
+      return json(res, 200, {});
+    case 'PreToolUse':
+      if (payload.tool_name === 'AskUserQuestion') return addPending(s, 'question', { ...payload, via: 'PreToolUse' }, res);
+      return json(res, 200, {});
+    case 'PermissionRequest':
+      if (payload.tool_name === 'AskUserQuestion') return addPending(s, 'question', { ...payload, via: 'PermissionRequest' }, res);
+      return addPending(s, payload.tool_name === 'ExitPlanMode' ? 'plan' : 'permission', { ...payload, via: 'PermissionRequest' }, res);
+    default: return json(res, 200, {});
+  }
+}
+
+export function decide(s: Session, reqId: string, d: { behavior?: string; always?: boolean; message?: string; answers?: Record<string, string> }) {
+  const p = s.pending.get(reqId);
+  if (!p) throw new Error('Esa petición ya no está pendiente');
+  const { payload, res, view } = p;
+  let out;
+  if (view.kind === 'question' && d.behavior !== 'deny') {
+    const updatedInput = { ...payload.tool_input, answers: d.answers || {} };
+    out = payload.via === 'PreToolUse'
+      ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput } }
+      : { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput } } };
+  } else if (d.behavior === 'allow') {
+    const decision: any = { behavior: 'allow' };
+    if (view.kind === 'plan') decision.updatedInput = payload.tool_input;
+    if (d.always && view.suggestions.length) decision.updatedPermissions = view.suggestions;
+    out = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };
+  } else if (payload.via === 'PreToolUse') {
+    out = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.message || 'El usuario no ha querido responder.' } };
+  } else {
+    out = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: d.message || 'El usuario lo ha denegado desde Orquesta.' } } };
+  }
+  s.pending.delete(reqId);
+  json(res, 200, out);
+  setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed();
+}
+
+/** Aviso único al cruzar el 80 % de uso (5 h o semana); se rearma al bajar del 70 %. */
+const usageWarned = { h5: false, d7: false };
+function checkUsage(h5?: number, d7?: number) {
+  for (const [k, v] of [['h5', h5], ['d7', d7]] as const) {
+    if (v === undefined || v === null) continue;
+    if (v >= 80 && !usageWarned[k]) { usageWarned[k] = true; bus.emit('usage', k, v); }
+    else if (v < 70) usageWarned[k] = false;
+  }
+}
+
+export function statusline(s: Session, d: any) {
+  s.statusline = {
+    model: d.model?.display_name, context: d.context_window?.used_percentage,
+    rate5h: d.rate_limits?.five_hour?.used_percentage, rate7d: d.rate_limits?.seven_day?.used_percentage,
+    version: d.version, cost: d.cost?.total_cost_usd, at: Date.now(),
+  };
+  s.save({ statusline: JSON.stringify(s.statusline) });
+  checkUsage(s.statusline.rate5h, s.statusline.rate7d);
+  if (s.status === 'starting') setStatus(s, 'idle');
+  changed();
+}
+
+// ---------- bucles: transcript y reconciliación con la pantalla ----------
+/** Importa una vez las sesiones de la prueba técnica (meta.json) a la base de datos. */
+function importLegacy() {
+  if (q.sessions().length) return;
+  for (const id of fs.readdirSync(SESS_DIR)) {
+    const f = path.join(SESS_DIR, id, 'meta.json');
+    if (!fs.existsSync(f)) continue;
+    try {
+      const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const project = projectFor(undefined, m.cwd);
+      q.insertSession({
+        id: m.id, project_id: project.id, parent_id: null, name: m.name, cwd: m.cwd, token: m.token, tmux_name: m.tmuxName,
+        created_at: m.createdAt, transcript_path: m.transcriptPath || null, status: m.status, model: null, mode: null,
+        statusline: m.statusline ? JSON.stringify(m.statusline) : null, last_activity: m.createdAt, seen_at: Date.now(), stopped_at: null, effort: null, archived: 0, sort: m.createdAt,
+      });
+      fs.renameSync(f, f + '.importado');
+    } catch (e: any) { console.error('importar', id, e.message); }
+  }
+}
+
+export function start() {
+  importLegacy();
+  for (const row of q.sessions()) {
+    const s = new Session({ ...row, status: row.status === 'needs_you' ? 'working' : row.status });
+    register(s);
+  }
+  setInterval(async () => {
+    for (const s of sessions.values()) {
+      try {
+        if (!s.transcript.file && s.status !== 'ended' && s.status !== 'queued') {
+          const f = await findTranscript(HOME, s.id);
+          if (f) { s.transcript.file = f; s.save({ transcript_path: f }); }
+        }
+        const items = await s.transcript.read();
+        if (items.length) {
+          // Lo que pide Orquesta por su cuenta (/context) no cuenta como actividad de la sesión.
+          if (items.some((i) => !i.hidden)) s.save({ last_activity: Date.now() });
+          if (items.some((i) => !i.hidden)) bus.emit('items', s.id, items.filter((i) => !i.hidden));
+          const c = s.transcript.context;
+          if (c && c.at > (s.contextInfo?.at || 0)) { s.save({ contexto: JSON.stringify(c) }); bus.emit('context', s.id, c); }
+        }
+        const t = s.transcript.aiTitle;
+        if (s.row.name_auto && t && t !== s.row.name) { s.save({ name: t.slice(0, 120) }); changed(); }
+      } catch (e: any) { console.error('transcript', s.id.slice(0, 8), e.message); }
+    }
+  }, 300);
+
+  let tick = 0;
+  const reconcile = async () => {
+    const live = await liveSessions();
+    if (tick++ % 5 === 0) {
+      for (const s of sessions.values()) {
+        const b = await gitBranch(s.row.cwd);
+        if (b !== s.branch) { s.branch = b; changed(); }
+      }
+    }
+    for (const s of sessions.values()) {
+      if (s.status === 'queued') continue;
+      const alive = live.has(s.row.tmux_name);
+      if (alive !== s.alive) { s.alive = alive; if (!alive) setStatus(s, 'ended'); changed(); }
+      if (!alive) continue;
+      if (s.status === 'ended') setStatus(s, 'idle');
+      const screen = await capture(s.row.tmux_name).catch(() => '');
+      if (!screen) continue;
+      const mode = modeFromScreen(screen);
+      if (mode && mode !== s.row.mode) { s.save({ mode }); changed(); }
+      if (s.status === 'starting') continue;
+      const busy = isBusy(screen);
+      // Interrumpir (Esc) no dispara Stop: si la TUI ya no dice "esc to interrupt", está libre.
+      if (s.status === 'working' && !busy && !s.pending.size && Date.now() - (s.row.last_activity || 0) > 3000) setStatus(s, 'idle');
+      // Si alguien escribe directamente en la terminal, también lo vemos.
+      if (s.status === 'idle' && busy) setStatus(s, 'working');
+    }
+  };
+  reconcile();
+  setInterval(() => reconcile().catch((e) => console.error('reconcile', e.message)), 2000);
+}
+
+export const sessionItems = (s: Session): Item[] => s.transcript.visible;

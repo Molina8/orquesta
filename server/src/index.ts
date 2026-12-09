@@ -1,0 +1,428 @@
+// Orquesta — servidor. Maneja Claude Code interactivo real (tmux + hooks + transcript): sin Agent SDK y sin `claude -p`.
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import * as pty from 'node-pty';
+import {
+  ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, MAQUETAS, PORT, WEB_DIST, checkPassword, inside, isAuthed,
+} from './config.ts';
+import * as S from './sessions.ts';
+import { createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
+import { gitDiff, gitStatus, listDir, readText } from './files.ts';
+import { systemStats } from './system.ts';
+import { TMUX_ARGS } from './tmux.ts';
+import { q, statusBefore, statusLog } from './db.ts';
+import { Transcript } from './transcript.ts';
+import { handleMcp } from './mcp.ts';
+import * as R from './rutinas.ts';
+import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
+import { panic, releaseBrake, serverReport, startMonitor, limits } from './monitor.ts';
+import { CFG, saveCfg } from './config.ts';
+import { EFFORTS, listModels } from './models.ts';
+import { transcribe, voiceAvailable } from './voz.ts';
+import { branchInfo, removeBranch } from './ramas.ts';
+import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
+import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
+import { checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.avif': 'image/avif', '.heic': 'image/heic', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.pdf': 'application/pdf',
+  '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
+};
+const MEDIA = /\.(png|jpe?g|gif|webp|svg|avif|heic|mp4|webm|mov|mp3|wav|m4a|ogg|pdf)$/i;
+
+const json = (res: ServerResponse, code: number, obj: unknown) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+const readBody = (req: IncomingMessage, limit = 60e6) => new Promise<Buffer>((ok, ko) => {
+  const chunks: Buffer[] = []; let n = 0;
+  req.on('data', (c: Buffer) => { n += c.length; if (n > limit) { ko(new Error('Demasiado grande')); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => ok(Buffer.concat(chunks))); req.on('error', ko);
+});
+const body = async (req: IncomingMessage) => JSON.parse((await readBody(req, 2e6)).toString() || '{}');
+
+async function serveFile(req: IncomingMessage, res: ServerResponse, file: string, headers: Record<string, string> = {}) {
+  let st;
+  try { st = await fsp.stat(file); if (!st.isFile()) throw new Error(); } catch { res.writeHead(404); res.end('No encontrado'); return; }
+  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  if (range && st.size) {
+    const start = range[1] ? Number(range[1]) : st.size - Number(range[2]);
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
+    res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...headers });
+    fs.createReadStream(file, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', ...headers });
+  fs.createReadStream(file).pipe(res);
+}
+
+const projectRoots = () => listProjects().map((p) => p.path);
+const sessionRoots = () => [...S.sessions.values()].map((s) => s.row.cwd);
+/** ¿Se puede servir este archivo? Medios: cualquier sitio de tu usuario o /tmp. Texto: solo dentro de proyectos. */
+function allowed(f: string, text = false) {
+  const roots = [ADJ_DIR, CACHE_DIR, ...projectRoots(), ...sessionRoots()];
+  if (roots.some((d) => f === d || inside(f, d))) return true;
+  if (!text && MEDIA.test(f) && (inside(f, HOME) || inside(f, '/tmp'))) return true;
+  return false;
+}
+const rootOf = (req: URL) => {
+  const sid = req.searchParams.get('session'), pid = req.searchParams.get('project');
+  if (sid) { const s = S.sessions.get(sid); if (s) return s.row.cwd; }
+  if (pid) { const p = q.project(pid); if (p) return p.path; }
+  throw new Error('Falta la sesión o el proyecto');
+};
+
+// Intentos fallidos de contraseña: a partir del 5.º en 15 min hay que esperar, cada vez más (hasta 15 min).
+let loginFails: number[] = [];
+const loginWait = () => {
+  const now = Date.now();
+  loginFails = loginFails.filter((t) => now - t < 15 * 60e3);
+  if (loginFails.length < 5) return 0;
+  const pause = Math.min(15 * 60e3, 30e3 * 2 ** (loginFails.length - 5));
+  return Math.max(0, loginFails[loginFails.length - 1] + pause - now);
+};
+const loginFailed = () => { loginFails.push(Date.now()); console.warn(`Contraseña incorrecta (${loginFails.length} en 15 min)`); };
+/** El navegador dice que la petición la lanza otra web (p. ej. la vista previa de un proyecto, en el puerto de al lado). */
+const crossSite = (req: IncomingMessage) => { const f = req.headers['sec-fetch-site']; return !!f && f !== 'same-origin' && f !== 'none'; };
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', BASE);
+  const p = url.pathname;
+  const method = req.method || 'GET';
+  try {
+    let m: RegExpMatchArray | null;
+    // Endpoints que llama Claude Code (token propio por sesión, solo desde la propia máquina).
+    if ((m = p.match(/^\/hooks\/([a-f0-9]{48})\/(\w+)$/)) && method === 'POST') {
+      const s = S.tokenSession(m[1]); if (!s) return json(res, 404, {});
+      return S.handleHook(s, m[2], JSON.parse((await readBody(req)).toString() || '{}'), res);
+    }
+    if ((m = p.match(/^\/mcp\/([a-f0-9]{48})$/))) {
+      const s = S.tokenSession(m[1]); if (!s) return json(res, 404, {});
+      return await handleMcp(s, req, res, method === 'POST' ? (await readBody(req, 2e6)).toString() : '');
+    }
+    if ((m = p.match(/^\/statusline\/([a-f0-9]{48})$/)) && method === 'POST') {
+      const s = S.tokenSession(m[1]); if (!s) return json(res, 404, {});
+      S.statusline(s, JSON.parse((await readBody(req)).toString() || '{}'));
+      return json(res, 200, {});
+    }
+
+    // Acceso.
+    if (p === '/login' && method === 'POST') {
+      const wait = loginWait();
+      if (wait) { res.writeHead(302, { Location: `/login.html?e=2&s=${Math.ceil(wait / 1000)}` }); return res.end(); }
+      const pw = new URLSearchParams((await readBody(req, 1e4)).toString()).get('password');
+      if (!checkPassword(pw)) { loginFailed(); res.writeHead(302, { Location: '/login.html?e=1' }); return res.end(); }
+      loginFails = [];
+      const secure = req.headers['x-forwarded-proto'] === 'https' || req.headers['tailscale-user-login'] ? '; Secure' : '';
+      res.writeHead(302, { Location: '/', 'Set-Cookie': `orq=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}` });
+      return res.end();
+    }
+    const PUBLIC = ['/login.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/sw.js', '/favicon.ico'];
+    if (PUBLIC.includes(p)) return serveFile(req, res, path.join(WEB_DIST, p), { 'Cache-Control': p === '/sw.js' ? 'no-cache' : 'public, max-age=3600' });
+    if (p === '/logout') { res.writeHead(302, { Location: '/login.html', 'Set-Cookie': 'orq=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
+    if (p === '/login') { res.writeHead(302, { Location: '/login.html' }); return res.end(); }
+    if (!isAuthed(req)) {
+      if (p.startsWith('/api/')) return json(res, 401, { error: 'Inicia sesión' });
+      res.writeHead(302, { Location: '/login.html' }); return res.end();
+    }
+
+    // ---------- API ----------
+    if (p.startsWith('/api/')) {
+      if (method !== 'GET' && method !== 'HEAD' && crossSite(req)) return json(res, 403, { error: 'Petición desde otro origen' });
+      return await api(req, res, url, method);
+    }
+
+    // Maquetas (Fase 0B).
+    if (p.startsWith('/maquetas')) {
+      const f = path.resolve(MAQUETAS, '.' + (p.slice('/maquetas'.length) || '/index.html'));
+      if (f !== MAQUETAS && !inside(f, MAQUETAS)) return json(res, 403, {});
+      return serveFile(req, res, fs.existsSync(f) && fs.statSync(f).isDirectory() ? path.join(f, 'index.html') : f);
+    }
+    // Aplicación web (SPA).
+    const f = path.resolve(WEB_DIST, '.' + p);
+    if (inside(f, WEB_DIST) && fs.existsSync(f) && fs.statSync(f).isFile()) {
+      return serveFile(req, res, f, { 'Cache-Control': p.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    }
+    return serveFile(req, res, path.join(WEB_DIST, 'index.html'), { 'Cache-Control': 'no-cache' });
+  } catch (e: any) {
+    if (!res.headersSent) json(res, 400, { error: e.message });
+    else res.end();
+  }
+});
+
+async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: string) {
+  const p = url.pathname;
+  let m: RegExpMatchArray | null;
+  if (p === '/api/state') return json(res, 200, state());
+  if (p === '/api/models') return json(res, 200, { models: await listModels(), efforts: EFFORTS });
+
+  // Proyectos.
+  if (p === '/api/projects' && method === 'POST') { const r = await createProject(await body(req)); pushProjects(); return json(res, 200, r); }
+  if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {
+    if (method === 'PATCH') { const r = updateProject(m[1], await body(req)); pushProjects(); return json(res, 200, r); }
+    if (method === 'DELETE') {
+      for (const s of [...S.sessions.values()].filter((x) => x.row.project_id === m![1])) await S.archive(s);
+      removeProject(m[1]); pushProjects(); return json(res, 200, { ok: true });
+    }
+  }
+  if (p === '/api/dirs') return json(res, 200, listDirs(url.searchParams.get('p') || undefined));
+
+  // Sesiones.
+  if (p === '/api/sessions' && method === 'POST') { const s = await S.createSession(await body(req)); pushProjects(); return json(res, 200, s.view()); }
+  if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/(\w+)$/))) {
+    const s = S.sessions.get(m[1]); if (!s) return json(res, 404, { error: 'Esa sesión ya no existe' });
+    const b = method === 'POST' || method === 'PATCH' ? await body(req) : {};
+    switch (m[2]) {
+      case 'items': return json(res, 200, { items: S.sessionItems(s) });
+      case 'send': await S.send(s, b.text || '', b.attachments || [], ['cola', 'parar'].includes(b.how) ? b.how : 'ahora'); return json(res, 200, { ok: true });
+      case 'queue': await S.queueAction(s, String(b.id || ''), b.action === 'now' ? 'now' : 'remove'); return json(res, 200, { ok: true });
+      case 'stop': await S.interrupt(s); return json(res, 200, { ok: true });
+      case 'decide': S.decide(s, b.reqId, b); return json(res, 200, { ok: true });
+      case 'kill': await S.kill(s); return json(res, 200, { ok: true });
+      case 'resume': await S.resumeSession(s); return json(res, 200, { ok: true });
+      case 'archive': await S.archive(s); return json(res, 200, { ok: true });
+      case 'seen': S.markSeen(s); return json(res, 200, { ok: true });
+      case 'mode': await S.setMode(s, b.mode); return json(res, 200, { ok: true });
+      case 'model': await S.setModel(s, { model: b.model, effort: b.effort }); return json(res, 200, { ok: true });
+      case 'rename': S.rename(s, b.name || ''); return json(res, 200, { ok: true });
+      case 'sort': s.save({ sort: Number(b.sort) || Date.now(), ...(b.projectId && q.project(b.projectId) ? { project_id: b.projectId } : {}) }); S.changed(); return json(res, 200, { ok: true });
+      case 'pin': S.pin(s, !!b.pinned); return json(res, 200, { ok: true });
+      case 'start': if (s.status === 'queued') await S.startQueued(s); return json(res, 200, { ok: true });
+      case 'context': return json(res, 200, await S.requestContext(s));
+      case 'rama': {
+        const r = s.rama; if (!r) return json(res, 404, { error: 'Esta sesión no tiene rama propia' });
+        if (method === 'GET') return json(res, 200, await branchInfo(r.root, r.dir, r.branch, r.base));
+        if (method === 'DELETE') {
+          // Borrar la rama deja la conversación sin carpeta: se cierra y se archiva.
+          await removeBranch(r.root, r.dir, r.branch, r.base, url.searchParams.get('forzar') === '1');
+          await S.archive(s); pushProjects();
+          return json(res, 200, { ok: true });
+        }
+        break;
+      }
+    }
+  }
+  if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/unarchive$/)) && method === 'POST') return json(res, 200, S.unarchive(m[1]).view());
+
+  // Historial: archivadas + todas las conversaciones de Claude Code del mini PC + búsqueda.
+  if (p === '/api/history') {
+    const ids = q.allIds();
+    const archived = q.archived().map((r) => ({ id: r.id, name: r.name, cwd: r.cwd, projectId: r.project_id, lastActivity: r.last_activity, model: r.model }));
+    const all = (await history()).map((c) => ({ ...c, orquesta: ids.has(c.id) ? (ids.get(c.id) ? 'archivada' : 'activa') : null }));
+    return json(res, 200, { archived, all });
+  }
+  if (p === '/api/transcript') {
+    const file = transcriptFile(url.searchParams.get('id') || '');
+    if (!file) return json(res, 404, { error: 'No encuentro esa conversación' });
+    const t = new Transcript(file); await t.read();
+    return json(res, 200, { items: t.items });
+  }
+  if (p === '/api/timeline') {
+    const h = Math.min(168, Math.max(1, Number(url.searchParams.get('h')) || 6));
+    const since = Date.now() - h * 3600e3;
+    const names = Object.fromEntries((q.sessionsMeta() as any[]).map((r) => [r.id, r]));
+    return json(res, 200, { since, now: Date.now(), before: statusBefore(since), log: statusLog(since), names });
+  }
+  if (p === '/api/search') return json(res, 200, { results: await search(url.searchParams.get('q') || '') });
+  if (p === '/api/adopt' && method === 'POST') {
+    const b = await body(req);
+    const file = transcriptFile(String(b.id || ''));
+    if (!file) return json(res, 404, { error: 'No encuentro esa conversación' });
+    const h = (await history()).find((c) => c.id === b.id);
+    const cwd = h?.cwd || (await fsp.readFile(file, 'utf8')).match(/"cwd":"([^"]+)"/)?.[1];
+    if (!cwd) return json(res, 400, { error: 'No sé en qué carpeta se hizo esa conversación' });
+    const s = S.adopt({ id: b.id, file, cwd, title: h?.title || 'Conversación', projectId: b.projectId });
+    pushProjects();
+    return json(res, 200, s.view());
+  }
+  if (p === '/api/commands') {
+    const sid = url.searchParams.get('session');
+    return json(res, 200, { commands: listCommands(sid ? S.sessions.get(sid)?.row.cwd : undefined) });
+  }
+  if (p === '/api/find') return json(res, 200, { files: await findFiles(rootOf(url), url.searchParams.get('q') || '') });
+
+  // Adjuntos: el cuerpo es el archivo tal cual.
+  if (p === '/api/upload' && method === 'POST') {
+    const sid = url.searchParams.get('session') || 'nueva';
+    const dir = path.join(ADJ_DIR, sid === 'nueva' ? 'nuevas' : sid.slice(0, 8));
+    fs.mkdirSync(dir, { recursive: true });
+    const safe = (url.searchParams.get('name') || 'imagen.jpg').replace(/[^\w.\-]/g, '_').slice(-80);
+    const file = path.join(dir, `${Date.now()}-${safe}`);
+    await fsp.writeFile(file, await readBody(req));
+    return json(res, 200, { path: file, url: `/api/file?p=${encodeURIComponent(file)}` });
+  }
+  if (p === '/api/file') {
+    const f = path.resolve((url.searchParams.get('p') || '').replace(/^~(?=\/|$)/, HOME));
+    if (!allowed(f)) return json(res, 403, { error: 'Ruta no permitida' });
+    return serveFile(req, res, f, { 'Cache-Control': 'private, max-age=3600' });
+  }
+
+  // Archivos y cambios.
+  if (p === '/api/tree') return json(res, 200, await listDir(rootOf(url), url.searchParams.get('dir') || ''));
+  if (p === '/api/text') {
+    const root = rootOf(url); const f = path.resolve(root, url.searchParams.get('rel') || '');
+    if (!inside(f, root)) return json(res, 403, { error: 'Ruta no permitida' });
+    return json(res, 200, { ...(await readText(f)), path: f });
+  }
+  if (p === '/api/git') return json(res, 200, await gitStatus(rootOf(url)));
+  if (p === '/api/diff') return json(res, 200, { diff: await gitDiff(rootOf(url), url.searchParams.get('file') || '') });
+  if (p === '/api/system') return json(res, 200, systemStats());
+  if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
+  if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
+  if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
+  if (p === '/api/actualizaciones' && method === 'GET') return json(res, 200, await checkUpdates(url.searchParams.has('force')));
+  if (p === '/api/voz' && method === 'GET') return json(res, 200, { ok: voiceAvailable() });
+  if (p === '/api/voz' && method === 'POST') {
+    try { return json(res, 200, { text: await transcribe(await readBody(req, 25e6), String(req.headers['content-type'] || '')) }); }
+    catch (e) { return json(res, 500, { error: (e as Error).message }); }
+  }
+  if (p === '/api/push/test' && method === 'POST') { await push({ title: 'Orquesta', body: 'Las notificaciones funcionan en este dispositivo.', url: '/', tag: 'prueba' }); return json(res, 200, { ok: true }); }
+  // Recetas, tareas programadas y parte de la mañana.
+  if (p === '/api/recipes' && method === 'GET') return json(res, 200, { recipes: R.recipes(), schedules: R.schedules(), parteHora: CFG.parteHora || null });
+  if (p === '/api/recipes' && method === 'POST') return json(res, 200, R.saveRecipe(await body(req)));
+  if ((m = p.match(/^\/api\/recipes\/([\w-]+)$/)) && method === 'DELETE') { R.deleteRecipe(m[1]); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/recipes\/([\w-]+)\/run$/)) && method === 'POST') { const b = await body(req); const s = await R.runRecipe(m[1], b.projectId); pushProjects(); return json(res, 200, s.view()); }
+  if (p === '/api/schedules' && method === 'POST') return json(res, 200, R.saveSchedule(await body(req)));
+  if ((m = p.match(/^\/api\/schedules\/([\w-]+)$/)) && method === 'DELETE') { R.deleteSchedule(m[1]); return json(res, 200, { ok: true }); }
+  if (p === '/api/brief') return json(res, 200, await R.brief(Number(url.searchParams.get('h')) || 12));
+  if (p === '/api/parte' && method === 'PATCH') { const b = await body(req); saveCfg({ parteHora: /^\d{2}:\d{2}$/.test(b.hora || '') ? b.hora : null }); return json(res, 200, { parteHora: CFG.parteHora }); }
+  if (p === '/api/server') return json(res, 200, { ...serverReport(), avisos: { termino: aviso('termino'), fallo: aviso('fallo'), servidor: aviso('servidor'), uso: aviso('uso') } });
+  if (p === '/api/avisos' && method === 'PATCH') {
+    const b = await body(req); const cur = { ...(CFG.avisos || {}) };
+    for (const k of ['termino', 'fallo', 'servidor', 'uso']) if (typeof b[k] === 'boolean') cur[k] = b[k];
+    saveCfg({ avisos: cur }); return json(res, 200, { ok: true });
+  }
+  if (p === '/api/ports') {
+    const all = await listPorts();
+    const roots = [...S.sessions.values()].map((s) => ({ id: s.row.id, cwd: s.row.cwd }));
+    const ports = all.map((x) => ({ ...x, sessions: roots.filter((r) => x.cwd && (x.cwd === r.cwd || x.cwd.startsWith(r.cwd + '/'))).map((r) => r.id) }));
+    return json(res, 200, { ports, publicPort: CFG.previewPublic || 8451, localPort: PREVIEW_PORT, mainLocal: PORT });
+  }
+  if (p === '/api/limits' && method === 'PATCH') {
+    const b = await body(req); const f: any = {};
+    const num = (k: string, lo: number, hi: number) => { if (b[k] !== undefined) f[k] = Math.min(hi, Math.max(lo, Number(b[k]) || 0)); };
+    num('maxActivas', 1, 12); num('frenoRam', 50, 98); num('dormirHoras', 0, 72); num('memoriaSesion', 1, 12);
+    saveCfg(f); return json(res, 200, limits());
+  }
+  if (p === '/api/panic' && method === 'POST') { const b = await body(req); await panic(!!b.closeAll); return json(res, 200, { ok: true }); }
+  if (p === '/api/brake' && method === 'DELETE') { releaseBrake(); return json(res, 200, { ok: true }); }
+  if (p === '/api/sleep-idle' && method === 'POST') {
+    let n = 0;
+    for (const s of S.sessions.values()) if (s.alive && s.status === 'idle' && !s.pending.size && !s.bgTasks) { await S.sleepSession(s); n++; }
+    return json(res, 200, { slept: n });
+  }
+  return json(res, 404, { error: 'No existe' });
+}
+
+// ---------- tiempo real ----------
+type Client = WebSocket & { subs?: Set<string>; viewing?: string | null };
+const clients = new Set<Client>();
+const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(JSON.stringify(msg)); };
+const all = (msg: unknown) => { for (const c of clients) send(c, msg); };
+let lastSystem = systemStats();
+function state() {
+  return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate() };
+}
+const pushProjects = () => all({ t: 'projects', list: listProjects() });
+
+S.bus.on('sessions', (list) => all({ t: 'sessions', list }));
+S.bus.on('items', (id: string, items) => { for (const c of clients) if (c.subs?.has(id)) send(c, { t: 'items', id, items }); });
+S.bus.on('notice', (s: S.Session, text: string) => all({ t: 'notice', id: s.id, text }));
+
+// ---------- avisos al móvil ----------
+/** ¿Alguien tiene esta sesión abierta y a la vista ahora mismo? Entonces no hace falta notificar. */
+const watched = (id: string) => [...clients].some((c) => c.viewing === id);
+const headline = (v: any) => {
+  if (v.kind === 'question') return v.input?.questions?.[0]?.question || 'Te hace una pregunta';
+  if (v.kind === 'plan') return 'Tiene un plan listo para que lo revises';
+  if (v.tool === 'Bash') return `Pide permiso para: ${v.input?.description || v.input?.command || 'ejecutar un comando'}`;
+  if (v.tool === 'Write' || v.tool === 'Edit' || v.tool === 'MultiEdit') return `Pide permiso para editar ${String(v.input?.file_path || '').split('/').pop()}`;
+  return `Pide permiso para usar ${v.tool}`;
+};
+S.bus.on('attention', (s: S.Session, v: any) => { if (!watched(s.id)) push({ title: s.row.name, body: headline(v), url: `/#/s/${s.id}`, tag: s.id }); });
+const aviso = (k: string) => CFG.avisos?.[k] !== false;
+S.bus.on('finished', (s: S.Session) => {
+  if (s.row.parent_id || watched(s.id)) return; // las hijas informan a su directora
+  const vis = s.transcript.visible;
+  const tail = vis[vis.length - 1];
+  if (tail?.kind === 'event' && tail.event === 'error') {
+    if (aviso('fallo')) push({ title: `${s.row.name} ha fallado`, body: String(tail.text || 'Claude Code devolvió un error').slice(0, 180), url: `/#/s/${s.id}`, tag: s.id });
+    return;
+  }
+  if (!aviso('termino')) return;
+  const last = [...vis].reverse().find((i) => i.kind === 'assistant')?.text || '';
+  const summary = (last.match(/\*\*Resumen:?\*\*:?\s*([\s\S]+)/)?.[1] || last).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  setTimeout(() => { if (!watched(s.id) && s.status === 'idle') push({ title: `${s.row.name} ha terminado`, body: summary.slice(0, 180) || 'Listo para que lo revises', url: `/#/s/${s.id}`, tag: s.id }); }, 2000);
+});
+S.bus.on('brake', (on: boolean, reason: string) => { if (on && reason.startsWith('La RAM') && aviso('servidor')) push({ title: 'Servidor al límite', body: reason, url: '/#/servidor', tag: 'servidor' }); });
+S.bus.on('usage', (k: 'h5' | 'd7', v: number) => { if (aviso('uso')) push({ title: 'Uso de Claude alto', body: `Llevas el ${Math.round(v)} % ${k === 'h5' ? 'de la ventana de 5 horas' : 'del límite semanal'}.`, url: '/#/servidor', tag: 'uso' + k }); });
+S.bus.on('push', (s: S.Session, text: string) => push({ title: s.row.name, body: text, url: `/#/s/${s.id}`, tag: s.id + 'a' }));
+startUpdateChecks((u) => all({ t: 'update', update: u }));
+startMonitor((st) => { lastSystem = st; all({ t: 'system', system: st, brake: S.brake }); });
+
+const wss = new WebSocketServer({ noServer: true });
+const ptyWss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const u = new URL(req.url || '/', BASE);
+  if (!isAuthed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  // Solo la propia Orquesta puede abrir el chat en vivo o una terminal; otra web con tu cookie, no.
+  if (crossSite(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
+  if (u.pathname === '/ws') return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  if (u.pathname === '/pty') return ptyWss.handleUpgrade(req, socket, head, (ws) => ptyWss.emit('connection', ws, req));
+  socket.destroy();
+});
+
+wss.on('connection', (ws: Client) => {
+  clients.add(ws); ws.subs = new Set();
+  send(ws, { t: 'state', ...state() });
+  ws.on('message', (raw) => {
+    let msg: any; try { msg = JSON.parse(String(raw)); } catch { return; }
+    if (msg.t === 'sub' && Array.isArray(msg.ids)) {
+      const next = new Set<string>(msg.ids);
+      for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) send(ws, { t: 'snapshot', id, items: S.sessionItems(s) }); }
+      ws.subs = next;
+    }
+    if (msg.t === 'ping') send(ws, { t: 'pong' });
+    if (msg.t === 'view') ws.viewing = typeof msg.id === 'string' && msg.visible ? msg.id : null;
+  });
+  const bye = () => clients.delete(ws);
+  ws.on('close', bye); ws.on('error', bye);
+});
+
+// Terminal: se engancha a la sesión de tmux de Claude Code, o abre una shell en la carpeta del proyecto.
+ptyWss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+  const u = new URL(req.url || '/', BASE);
+  const cols = Math.max(20, Number(u.searchParams.get('cols')) || 100), rows = Math.max(5, Number(u.searchParams.get('rows')) || 30);
+  const sid = u.searchParams.get('session'), pid = u.searchParams.get('project');
+  let term: pty.IPty;
+  const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'es_ES.UTF-8' } as Record<string, string>;
+  if (sid) {
+    const s = S.sessions.get(sid);
+    if (!s || !s.alive) { ws.send('\r\n  La sesión no está abierta.\r\n'); return ws.close(); }
+    term = pty.spawn('tmux', [...TMUX_ARGS, 'attach-session', '-t', s.row.tmux_name], { name: 'xterm-256color', cols, rows, cwd: s.row.cwd, env });
+  } else {
+    const proj = pid ? q.project(pid) : null;
+    term = pty.spawn(process.env.SHELL || '/bin/bash', ['-l'], { name: 'xterm-256color', cols, rows, cwd: proj?.path || HOME, env });
+  }
+  term.onData((d) => { if (ws.readyState === 1) ws.send(d); });
+  term.onExit(() => { if (ws.readyState === 1) ws.close(); });
+  ws.on('message', (raw, isBinary) => {
+    const s = String(raw);
+    if (!isBinary && s.startsWith('\u0000{')) {
+      try { const m = JSON.parse(s.slice(1)); if (m.cols && m.rows) term.resize(Math.max(20, m.cols), Math.max(5, m.rows)); } catch { /* nada */ }
+      return;
+    }
+    term.write(s);
+  });
+  ws.on('close', () => { try { term.kill(); } catch { /* ya cerrada */ } });
+});
+
+S.start();
+R.startScheduler();
+startPreview();
+server.listen(PORT, '127.0.0.1', () => console.log(`Orquesta en ${BASE}`));
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { server.close(); process.exit(0); });

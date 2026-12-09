@@ -1,0 +1,97 @@
+# Orquesta
+
+Una interfaz para usar **Claude Code** desde el móvil (PWA) y el escritorio, con las sesiones corriendo en tu propia máquina. Organiza el trabajo en proyectos y sesiones, enseña un chat limpio (qué se hace y por qué, con los detalles plegados) y deja que una sesión «directora» lance y coordine otras.
+
+> *English:* Orquesta is a self-hosted web UI (PWA + desktop app) for driving the real interactive Claude Code CLI on your own machine: projects and sessions, a clean chat, permission prompts as buttons, multi-session orchestration and server monitoring. The UI is in Spanish.
+
+Orquesta no sustituye a Claude Code ni usa el Agent SDK: cada sesión es un `claude` interactivo normal dentro de `tmux`. Orquesta escribe en él como lo harías tú, lee el transcript que Claude Code ya guarda y recibe sus hooks. Usa tu suscripción y tu configuración de siempre.
+
+## Qué hace
+
+- **Proyectos y sesiones** en una barra lateral en árbol, con el estado de cada una (trabajando, te necesita, por revisar, falló).
+- **Chat limpio**, permisos y preguntas de Claude como botones, adjuntos, dictado por voz transcrito en local (faster-whisper) y borradores que no se pierden.
+- **Orquestación**: una sesión directora crea hijas (con su propia rama de git si quieres), con cola y cupo; la vista *Partitura* enseña quién dirige a quién.
+- **Control del servidor**: CPU, memoria, disco y uso de Claude; límites por sesión, freno automático y botón de parar todo.
+- **Avisos** Web Push, paleta de órdenes, recetas, tareas programadas, vista previa web de lo que estás desarrollando e historial con búsqueda.
+- **App de escritorio** (Tauri 2) para Windows y macOS.
+
+## Requisitos
+
+- Linux con `systemd` (probado en Ubuntu), Node.js 22 o superior, `tmux` y `git`.
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) instalado y con sesión iniciada (`~/.local/bin/claude`, o indica otra ruta con `ORQ_CLAUDE`).
+- Recomendado: [Tailscale](https://tailscale.com) para llegar desde el móvil sin abrir nada a internet.
+- Opcional, para el dictado: Python 3 con `faster-whisper` en `~/.orquesta/voz`.
+
+## Instalación
+
+```sh
+git clone https://github.com/Molina8/orquesta.git ~/orquesta
+cd ~/orquesta/server && npm install
+cd ~/orquesta/web && npm install && npm run build
+```
+
+Servicio de usuario (`~/.config/systemd/user/orquesta.service`):
+
+```ini
+[Unit]
+Description=Orquesta
+
+[Service]
+WorkingDirectory=%h/orquesta/server
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning --import tsx %h/orquesta/server/src/index.ts
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload && systemctl --user enable --now orquesta
+loginctl enable-linger "$USER"          # para que siga en marcha sin sesión abierta
+cat ~/.orquesta/config.json             # la contraseña generada en el primer arranque
+```
+
+Orquesta escucha **solo en `127.0.0.1:18110`**. Para usarla desde otros dispositivos, publícala dentro de tu tailnet:
+
+```sh
+tailscale serve --bg --https=8450 http://127.0.0.1:18110
+tailscale serve --bg --https=8451 http://127.0.0.1:18111   # vista previa web (opcional)
+```
+
+Variables útiles: `ORQ_PORT` (18110), `ORQ_PREVIEW_PORT` (puerto + 1), `ORQ_DATA` (`~/.orquesta`), `ORQ_CLAUDE`, `ORQ_REPO` (de dónde mirar actualizaciones).
+
+## Actualizaciones
+
+Orquesta mira las [releases de este repositorio](https://github.com/Molina8/orquesta/releases) al arrancar y cada 12 horas, y avisa en la app cuando hay una versión nueva. También puedes buscarla a mano en **Servidor → Versión**. No se instala nada sola. Para actualizar:
+
+```sh
+cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta
+```
+
+Las sesiones viven en `tmux`, así que reiniciar Orquesta no las corta.
+
+Para publicar una versión: sube `version` en `server/package.json`, haz commit y crea una release con la etiqueta `vX.Y.Z`. Las etiquetas `escritorio-v*` son de los instaladores de la app de escritorio y el comprobador las ignora.
+
+## Seguridad
+
+Orquesta da a quien entra el control de Claude Code y una terminal en tu máquina. Trátala como un acceso SSH:
+
+- **No la expongas a internet.** Escucha solo en `127.0.0.1`; úsala a través de Tailscale o de otra red privada.
+- La contraseña y el secreto de la cookie se generan al azar en `~/.orquesta/config.json` (permisos `600`). Tras varios intentos fallidos, el login obliga a esperar.
+- Las peticiones que cambian algo y las conexiones en vivo (chat y terminal) se rechazan si el navegador dice que vienen de otra web, como la vista previa de un proyecto en el puerto de al lado.
+- Claude Code habla con Orquesta (hooks, statusline, MCP) con un token aleatorio por sesión.
+
+Si encuentras un fallo de seguridad, lee [SECURITY.md](SECURITY.md).
+
+## Desarrollo
+
+```sh
+cd web && npx vite --host 127.0.0.1    # web en caliente contra el servidor de 127.0.0.1:18110
+```
+
+Las pruebas de interfaz con Playwright están en `tools/`. El diseño y las decisiones están en `PLAN.md` y `docs/`.
+
+## Licencia
+
+[MIT](LICENSE).
