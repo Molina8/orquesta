@@ -1,4 +1,5 @@
 // Servidor: cómo va el servidor, cuánto gasta cada sesión, otros Claude Code abiertos, límites y botón de pánico.
+import { ruta } from '../servidor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
@@ -181,6 +182,20 @@ function Version() {
     api<Update>('/api/actualizaciones?force=1').then((x) => { setUpdate(x); if (!x.newer && !x.error) toast(`Tienes la última versión (${x.current})`, 'ok'); })
       .catch((e) => toast(e.message, 'err')).finally(() => setBusy(false));
   };
+  const [instalando, setInstalando] = useState(false);
+  const instalar = async () => {
+    if (!u || !(await ask({ title: `¿Actualizar a Orquesta ${u.latest}?`, text: 'El servidor descarga la versión nueva y se reinicia (tarda un minuto). Tus sesiones siguen vivas: viven en tmux.', ok: 'Actualizar ahora' }))) return;
+    setInstalando(true);
+    try { await api('/api/actualizaciones/instalar', { body: {} }); } catch (e: any) { setInstalando(false); return toast(e.message, 'err'); }
+    const antes = u.current, fin = Date.now() + 5 * 60e3;
+    const mirar = async () => {
+      const x = await fetch(ruta('/api/actualizaciones')).then((r) => r.json()).catch(() => null);
+      if (x?.current && x.current !== antes) return location.reload();
+      if (Date.now() > fin) { setInstalando(false); return toast('La actualización está tardando: mira ~/.orquesta/actualizacion.log en el servidor', 'err'); }
+      setTimeout(mirar, 3000);
+    };
+    setTimeout(mirar, 5000);
+  };
   const status = !u ? 'Sin comprobar todavía'
     : u.error ? u.error
     : u.newer ? `Hay una versión nueva: ${u.latest}`
@@ -195,12 +210,12 @@ function Version() {
           <a href={`https://github.com/${u?.repo || 'Molina8/orquesta'}/releases`} target="_blank" rel="noreferrer">github.com/{u?.repo || 'Molina8/orquesta'}</a>
         </div>
       </div>
-      {u?.newer && u.url && <a className="btn go" href={u.url} target="_blank" rel="noreferrer"><Icon n="download" size={14} />Ver {u.latest}</a>}
-      <button className="btn" onClick={check} disabled={busy}><Icon n="refresh" size={14} />{busy ? 'Buscando…' : 'Buscar actualizaciones'}</button>
+      {u?.newer && <button className="btn go" onClick={instalar} disabled={instalando}><Icon n="download" size={14} />{instalando ? 'Actualizando…' : 'Actualizar ahora'}</button>}
+      {u?.newer && u.url && <a className="btn" href={u.url} target="_blank" rel="noreferrer">Novedades</a>}
+      {!u?.newer && <button className="btn" onClick={check} disabled={busy}><Icon n="refresh" size={14} />{busy ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
     </div>
     {u?.newer && <>
       {u.notes && <div className="version-notes">{u.notes}</div>}
-      <div className="t3" style={{ fontSize: 12.5, marginTop: 8 }}>Para instalarla en el servidor: <code>cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta</code></div>
     </>}
   </>;
 }

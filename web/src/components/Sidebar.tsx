@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, claudeUsage, colorBg, indicator, modelName, resetWhen, untilText, type Indicator } from '../util';
+import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
-import { MenuItem, Popover, Ring, Status, ask, useMenu } from './ui';
+import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
+import { COLOR_MARCA, Marca } from '../marcas';
 import { openProjectDialog } from './ProjectDialog';
 import { useDraftKeys } from '../drafts';
 
@@ -14,9 +15,8 @@ export function sessionSubtitle(s: Session, ind: Indicator) {
   if (ind === 'starting') return 'Arrancando…';
   if (s.status === 'queued') return 'En cola · espera un hueco';
   if (s.asleep) return 'Dormida · despierta al escribirle';
-  if (s.status === 'ended') return `Cerrada · ${ago(s.lastActivity)}`;
-  const parts = [s.branch, s.statusline?.model || modelName(s.model)].filter(Boolean);
-  return parts.length ? parts.join(' · ') : ago(s.lastActivity);
+  if (s.status === 'ended') return 'Cerrada';
+  return lineaSesion(s);
 }
 
 export function useGrouped() {
@@ -198,8 +198,8 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
   return (
     <>
       <button className={'row' + (child ? ' child' : '') + (sel ? ' sel' : '') + (ended ? ' ended' : '')} onClick={() => go(`s/${s.id}`)}
-        onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }} title={STATUS_TEXT[ind]}>
-        <Status ind={ended ? 'ended' : ind} />
+        onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }} title={`${STATUS_TEXT[ended ? 'ended' : ind]} · ${cuentaSesion(s).nombre} · ${cuentaSesion(s).cuenta}`}>
+        <SessionGlyph s={s} ind={ind} />
         <div style={{ minWidth: 0 }}>
           <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.name}</div>
           <div className="rs">{proj && <span className="rp">{proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
@@ -208,6 +208,7 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
           onClick={(e) => { e.stopPropagation(); onFold?.(); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onFold?.(); } }}>
           {sub.n}<Icon n="right" size={11} />
         </span>}
+        {!sub && s.lastActivity && ind !== 'working' && <span className="rtime">{ago(s.lastActivity)}</span>}
       </button>
       {more.anchor && <SessionMenu s={s} anchor={more.anchor} onClose={more.close} />}
     </>
@@ -237,18 +238,47 @@ export function Usage({ onClick }: { onClick?: () => void }) {
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
   const u = useMemo(() => claudeUsage(sessions), [sessions, tick]);
   const [hover, setHover] = useState(false);
-  const c = (p: number | undefined, label: string, work?: boolean, tip?: string) => (
+  const menu = useMenu();
+  const c = (p: number | undefined, label: React.ReactNode, work?: boolean, tip?: string) => (
     <span title={tip}><span><Ring p={p || 0} c={(p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : work ? 'var(--work)' : undefined} /><b>{p === undefined ? '–' : `${Math.round(p)}%`}</b></span><small>{label}</small></span>
   );
   const win = (p: number | undefined, reset: number | undefined, name: string, short: string) =>
-    c(p, reset ? `${short} · ${resetWhen(reset, true)}` : name, false,
-      p === undefined ? `Uso de ${name}: aún no hay lectura` : `Uso de ${name}: ${Math.round(p)} %` + (reset ? `. Se reinicia ${resetWhen(reset)} (dentro de ${untilText(reset)}).` : ''));
-  return (
-    <button className="usage" onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
-      title={sys ? `Carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos · RAM ${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(1)} GB` : ''} data-hover={hover}>
+    c(p, <><Marca id="claude" size={9} />{reset ? `${short} · ${resetWhen(reset, true)}` : short}</>, false,
+      p === undefined ? `Claude, ${name}: aún no hay lectura` : `Claude, ${name}: ${Math.round(p)} %` + (reset ? `. Se reinicia ${resetWhen(reset)} (dentro de ${untilText(reset)}).` : ''));
+  return <>
+    <button className="usage" onClick={menu.open} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      title="Uso de cada cuenta" data-hover={hover}>
       {win(u?.h5, u?.r5, 'la ventana de 5 horas', '5 h')}{win(u?.d7, u?.r7, 'la semana', 'sem')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
     </button>
+    {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} up className="uso-pop"><UsoCuentas sessions={sessions} onServidor={() => { menu.close(); onClick?.(); }} /></Popover>}
+  </>;
+}
+
+/** Uso de cada cuenta: las ventanas de Claude y lo que se sabe del resto. */
+function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onServidor: () => void }) {
+  const cuentas = usoPorCuenta(sessions);
+  const barra = (p: number | undefined, nombre: string, reset?: number) => (
+    <div className="uso-win">
+      <div className="uso-h"><span>{nombre}</span><b>{p === undefined ? '–' : `${Math.round(p)} %`}</b></div>
+      <div className="uso-bar"><i style={{ width: `${Math.min(100, p || 0)}%`, background: (p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : 'var(--c)' }} /></div>
+      <div className="uso-r">{reset ? `Se reinicia ${resetWhen(reset)} · en ${untilText(reset)}` : 'Aún no hay lectura'}</div>
+    </div>
   );
+  return <div className="uso-cuentas">
+    <div className="mh">Uso por cuenta</div>
+    {cuentas.map((c) => (
+      <div key={c.clave} className="uso-c" style={{ ['--c' as any]: COLOR_MARCA[c.agente] }}>
+        <div className="uso-t"><span className="sg" style={{ ['--c' as any]: COLOR_MARCA[c.tipo === 'pago-por-uso' ? c.clave : c.agente] }}><Marca id={c.tipo === 'pago-por-uso' ? c.clave : c.agente} size={13} color="inherit" /></span>
+          <div><b>{c.nombre}</b><small>{c.cuenta}</small></div>
+          <span className="t3">{c.sesiones ? `${c.sesiones} ${c.sesiones === 1 ? 'sesión' : 'sesiones'}` : 'sin sesiones'}</span></div>
+        {c.tipo === 'ventanas' && <>{barra(c.uso?.h5, 'Ventana de 5 horas', c.uso?.r5)}{barra(c.uso?.d7, 'Semana', c.uso?.r7)}</>}
+        {c.tipo === 'pago-por-uso' && <div className="uso-nota">Clave de API: pagas por lo que gastas, sin ventanas de uso.</div>}
+        {c.tipo === 'sin-datos' && <div className="uso-nota">{c.agente === 'antigravity' ? 'Antigravity no ofrece una forma oficial de consultar su cuota.' : `${c.nombre} todavía no le pasa su cuota a Orquesta.`}</div>}
+      </div>
+    ))}
+    <div className="sep" />
+    <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={onServidor} />
+  </div>;
 }
 
 function BrakeNote() {

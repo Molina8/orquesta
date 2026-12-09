@@ -1,9 +1,10 @@
 // Actualizaciones: compara la versión instalada con las releases publicadas en GitHub.
-// Solo se mira (no se instala nada solo): se comprueba al arrancar, cada 12 horas y cuando lo pides.
+// Se comprueba al arrancar, cada 12 horas y cuando lo pides. Nunca se instala sola: solo cuando pulsas «Actualizar ahora».
 // Las releases de Orquesta van con etiqueta v1.2.3; las del instalador de escritorio (escritorio-v*) se ignoran.
 import fs from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
-import { CFG, ROOT } from './config.ts';
+import { CFG, DATA, ROOT } from './config.ts';
 
 export const REPO = process.env.ORQ_REPO || CFG.repo || 'Molina8/orquesta';
 export const VERSION: string = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'package.json'), 'utf8')).version;
@@ -58,4 +59,27 @@ export function startUpdateChecks(onNew: (u: Update) => void) {
   const run = () => checkUpdates(true).then((u) => { if (u.newer && u.latest !== told) { told = u.latest!; onNew(u); } }).catch(() => {});
   setTimeout(run, 15e3);
   setInterval(run, 12 * 3600e3).unref();
+}
+
+// ---------- actualizar desde la app ----------
+const q = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
+/** Órdenes para actualizar la instalación de `dir`. Solo si está en main y sin cambios sin guardar (para no pisar nada). */
+export function planActualizacion(dir = ROOT): string {
+  const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
+  if (git('rev-parse', '--abbrev-ref', 'HEAD') !== 'main') throw new Error('La instalación no está en la rama main: actualízala a mano');
+  if (git('status', '--porcelain', '--untracked-files=no')) throw new Error('La instalación tiene cambios sin guardar: actualízala a mano para no perderlos');
+  const d = q(dir);
+  return `set -e; git -C ${d} pull --ff-only; cd ${d}/server && npm install; cd ${d}/web && npm install && npm run build; systemctl --user restart orquesta`;
+}
+
+let lanzada = 0;
+/** Lanza la actualización fuera del servicio (systemd-run), porque al final reinicia Orquesta. Deja el registro en ~/.orquesta. */
+export function actualizarAhora(): { log: string } {
+  if (Date.now() - lanzada < 10 * 60e3) throw new Error('Ya se está actualizando');
+  const plan = planActualizacion();
+  const log = path.join(DATA, 'actualizacion.log');
+  const p = spawn('systemd-run', ['--user', '--collect', '--quiet', '--unit', `orquesta-actualizar-${Date.now()}`, 'bash', '-lc', `{ ${plan}; } > ${q(log)} 2>&1`], { stdio: 'ignore', detached: true });
+  p.unref();
+  lanzada = Date.now();
+  return { log };
 }

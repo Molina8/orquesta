@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDraft, onDraft, setDraft, type DraftAtt } from '../drafts';
 import { Icon } from '../icons';
+import { Marca } from '../marcas';
 import { AGENT_LABEL, act, addOutbox, api, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
 import { EFFORTS, MODES, effortLabel, familyOf, modeInfo, modelHint } from '../util';
 import { Thumbs } from './Media';
@@ -183,7 +184,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
         {atts.length > 0 && <Thumbs urls={atts.map((a) => a.url)} names={atts.map((a) => a.name)} small onRemove={(i) => setAtts(atts.filter((_, j) => j !== i))} />}
-        <textarea ref={ta} rows={1} value={text} placeholder={placeholder || `Escribe a ${s?.acp?.name || (s?.agent && s.agent !== 'claude' ? AGENT_LABEL[s.agent] : 'Claude Code')}`} aria-label="Mensaje"
+        <textarea ref={ta} rows={1} value={text} placeholder={placeholder || `Escribe a ${s?.agent && s.agent !== 'claude' ? AGENT_LABEL[s.agent] : 'Claude Code'}`} aria-label="Mensaje"
           onChange={(e) => { setText(e.target.value); updateSug(e.target.value, e.target.selectionStart); }}
           onBlur={() => setTimeout(() => setSug(null), 150)}
           onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); addFiles(files); } }}
@@ -206,9 +207,9 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           <button className="sendb" onClick={voice.stop} aria-label="Terminar y transcribir"><Icon n="check" /></button>
         </div> : <div className="crow">
           <button className="chip plus" onClick={plus.open} aria-label="Adjuntar"><Icon n="plus" /></button>
-          {acp ? <button className="chip" onClick={acp.models.length ? modelMenu.open : undefined} title={acp.name}><b>{acpModel}</b>{acp.models.length > 0 && <Icon n="down" size={12} />}</button>
-            : fixedModel ? <span className="chip" title="Modelo del proveedor de API (fijado al crear la sesión)"><b>{s!.model || 'Modelo'}</b></span>
-            : (setModel || s) && <button className="chip" onClick={modelMenu.open}><b>{curModel}</b>{curEffort && ' ' + effortLabel(curEffort)}<Icon n="down" size={12} /></button>}
+          {acp ? <button className="chip" onClick={acp.models.length ? modelMenu.open : undefined} title={acp.name}>{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{acpModel}</b>{acp.models.length > 0 && <Icon n="down" size={12} />}</button>
+            : fixedModel ? <span className="chip" title="Modelo del proveedor de API (fijado al crear la sesión)">{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{s!.model || 'Modelo'}</b></span>
+            : (setModel || s) && <button className="chip" onClick={modelMenu.open}>{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{curModel}</b>{curEffort && ' ' + effortLabel(curEffort)}<Icon n="down" size={12} /></button>}
           {ctx !== undefined && ctx !== null && (s && !s.acp ? <ContextButton s={s} ctx={ctx} /> : <span className="chip" title="Contexto usado"><Ring p={ctx} c={ctx >= 70 ? 'var(--att)' : undefined} />{Math.round(ctx)}%</span>)}
           <span style={{ flex: 1 }} />
           {acp ? acp.modes.length > 0 && <button className="chip mode" onClick={modeMenu.open}><span className="d" />{acpMode?.label || acp.mode}<Icon n="down" size={12} /></button>

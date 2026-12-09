@@ -11,6 +11,8 @@ export const base = (p: string) => (p || '').split('/').filter(Boolean).pop() ||
 /** "claude-opus-5-5" → "Opus 5.5" sin listas fijas de modelos. */
 export function modelName(id?: string | null) {
   if (!id) return '';
+  const g = id.match(/^gpt-([\d.]+)((?:-[a-z]+)*)$/i);
+  if (g) return `GPT-${g[1]}${g[2].split('-').filter(Boolean).map((w) => ' ' + w[0].toUpperCase() + w.slice(1)).join('')}`;
   const m = id.match(/(?:claude-)?([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/i);
   if (!m) return id;
   return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}`;
@@ -271,4 +273,39 @@ export function untilText(ts: number) {
   if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
   const dd = Math.round(h / 24);
   return dd === 1 ? '1 día' : `${dd} días`;
+}
+
+// ---------- agente y cuenta de cada sesión ----------
+const NOMBRE_AGENTE: Record<string, string> = { claude: 'Claude', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };
+const CUENTA_PROPIA: Record<string, string> = { claude: 'Tu suscripción', antigravity: 'Cuenta de Google', codex: 'Cuenta de ChatGPT', opencode: 'Modelos de OpenCode' };
+export const PROVEEDOR: Record<string, string> = { openrouter: 'OpenRouter', xai: 'xAI', openai: 'OpenAI' };
+export type CuentaSesion = { agente: string; nombre: string; cuenta: string; clave: string };
+
+/** Con qué agente y con qué cuenta trabaja una sesión. `clave` agrupa las sesiones que gastan la misma cuota. */
+export function cuentaSesion(s: Pick<Session, 'agent' | 'provider'>): CuentaSesion {
+  const agente = s.agent || 'claude';
+  const p = s.provider || '';
+  return { agente, nombre: NOMBRE_AGENTE[agente] || agente, cuenta: p ? PROVEEDOR[p] || p : CUENTA_PROPIA[agente] || 'Su cuenta', clave: p || agente };
+}
+
+/** Segunda línea de una sesión en reposo: el modelo, la cuenta si es de pago por uso y la rama solo si es propia. */
+export function lineaSesion(s: Session) {
+  const modelo = s.statusline?.model || modelName(s.model) || cuentaSesion(s).nombre;
+  return [modelo, s.provider ? PROVEEDOR[s.provider] || s.provider : '', s.rama?.branch || ''].filter(Boolean).join(' · ');
+}
+
+export type UsoCuenta = CuentaSesion & { sesiones: number; tipo: 'ventanas' | 'sin-datos' | 'pago-por-uso'; uso?: ClaudeUsage | null };
+/** Uso por cuenta: Claude con sus ventanas (las da Claude Code), las claves de API pagan por uso y del resto no hay cuota oficial. */
+export function usoPorCuenta(sessions: Session[]): UsoCuenta[] {
+  const abiertas = sessions.filter((s) => s.status !== 'ended');
+  const m = new Map<string, UsoCuenta>();
+  const claude = cuentaSesion({});
+  m.set('claude', { ...claude, sesiones: 0, tipo: 'ventanas', uso: claudeUsage(sessions.filter((s) => cuentaSesion(s).clave === 'claude')) });
+  for (const s of abiertas) {
+    const c = cuentaSesion(s);
+    const x = m.get(c.clave) || { ...c, sesiones: 0, tipo: s.provider ? 'pago-por-uso' : 'sin-datos' as const };
+    x.sesiones++;
+    m.set(c.clave, x);
+  }
+  return [...m.values()];
 }

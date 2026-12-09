@@ -25,7 +25,7 @@ import { transcribe, voiceAvailable } from './voz.ts';
 import { branchInfo, removeBranch } from './ramas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
-import { checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
+import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
 import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
@@ -296,6 +296,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     if (method === 'PUT') { const b = await body(req); if (!String(b.key || '').trim()) return json(res, 400, { error: 'Falta la clave' }); setProviderKey(id, String(b.key)); return json(res, 200, agentsView()); }
     if (method === 'DELETE') { setProviderKey(id, null); return json(res, 200, agentsView()); }
   }
+  if (p === '/api/actualizaciones/instalar' && method === 'POST') return json(res, 200, actualizarAhora());
   if (p === '/api/actualizaciones' && method === 'GET') return json(res, 200, await checkUpdates(url.searchParams.has('force')));
   if (p === '/api/voz' && method === 'GET') return json(res, 200, { ok: voiceAvailable() });
   if (p === '/api/voz' && method === 'POST') {

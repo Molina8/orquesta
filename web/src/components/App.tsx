@@ -4,7 +4,7 @@ import { Icon, ProjIcon, glyphOf } from '../icons';
 import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
-import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo } from '../util';
+import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
 import { Viewer, openViewer } from './Media';
@@ -111,6 +111,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
           <SessionIcon s={current} size="sm" />
           <button className="name" onClick={sess.open} style={{ fontWeight: 500 }}>{current.name}</button>
           {project && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {project.name}</span>}
+          <span className="quien" title="Agente y cuenta con los que trabaja esta sesión">{cuentaSesion(current).nombre}<i>·</i>{cuentaSesion(current).cuenta}</span>
         </>}
       </div>
       <div className="tb-right">

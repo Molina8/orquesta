@@ -3,6 +3,7 @@ import logoSvg from '../../public/logo.svg?raw';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../icons';
+import { COLOR_MARCA, Marca } from '../marcas';
 import type { Indicator } from '../util';
 
 export function Popover({ anchor, onClose, children, align = 'left', up, className }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; up?: boolean; className?: string }) {
@@ -112,8 +113,22 @@ export function Dialogs() {
 /** Icono de una sesión: batuta si es directora, el de Claude si no. */
 export function SessionIcon({ s, size }: { s?: { role?: string | null; status?: string; agent?: string | null }; size?: 'sm' | 'big' }) {
   const dir = s?.role === 'directora';
-  const ag = s?.agent && s.agent !== 'claude' ? s.agent : '';
-  return <span className={['ico', size, dir ? 'dir' : '', ag ? 'ag-' + ag : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')}><Icon n={dir ? 'batuta' : ag || 'claude'} /></span>;
+  const ag = s?.agent || 'claude';
+  const px = size === 'big' ? 36 : size === 'sm' ? 12 : 15;
+  return <span className={['ico', size, dir ? 'dir' : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')} style={dir ? undefined : { ['--c' as any]: COLOR_MARCA[ag] }}>
+    {dir ? <Icon n="batuta" /> : <Marca id={ag} size={px} color={size === 'big' ? '#fff' : 'inherit'} />}
+  </span>;
+}
+
+/** Glifo de una sesión en la lista: el logotipo de su agente y, encima, su estado (trabajando, te necesita, por revisar…). */
+export function SessionGlyph({ s, ind }: { s: { agent?: string | null; status?: string }; ind: Indicator }) {
+  const ag = s.agent || 'claude';
+  const st = s.status === 'ended' ? 'ended' : ind || 'idle';
+  return <span className={'sg ' + st} style={{ ['--c' as any]: COLOR_MARCA[ag] }}>
+    <Marca id={ag} size={14} color="inherit" />
+    {(st === 'working' || st === 'starting') && <i className="sg-spin" />}
+    {(st === 'needs' || st === 'done' || st === 'fail' || st === 'queued') && <i className="sg-dot">{st === 'done' ? <Icon n="check" /> : st === 'fail' ? <Icon n="x" /> : null}</i>}
+  </span>;
 }
 
 /** Logo de Orquesta: símbolo y nombre. */
