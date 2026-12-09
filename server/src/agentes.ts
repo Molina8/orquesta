@@ -4,6 +4,7 @@
 // Las claves de API se guardan en ~/.orquesta/config.json (permisos 600) y solo se pasan por entorno o por un
 // settings.json privado de la sesión: nunca en la línea de órdenes, que cualquier usuario del sistema puede ver.
 import fs from 'node:fs';
+import { modelosVistos } from './traspaso.ts';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { CFG, CLAUDE, DATA, HOME, saveCfg } from './config.ts';
@@ -125,7 +126,7 @@ export function agentsView() {
   return {
     agents: Object.values(AGENTS).map((a) => ({
       id: a.id, label: a.label, engine: a.engine, installed: !!findBin(a.bin), canLogin: !!a.login, loginHint: a.loginHint,
-      loggedIn: loggedIn(a.id), providers: a.providers, ownLogin: a.ownLogin, install: a.install, web: a.web, note: a.note,
+      loggedIn: loggedIn(a.id), providers: a.providers, ownLogin: a.ownLogin, install: a.install, web: a.web, note: a.note, models: modelosVistos(a.id),
     })),
     providers: Object.values(PROVIDERS).map((p) => {
       const k = providerKey(p.id);

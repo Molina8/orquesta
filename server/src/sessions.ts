@@ -14,7 +14,7 @@ import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, type AcpInfo } from './acp.ts';
-import { apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
+import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
@@ -259,7 +259,7 @@ function acpFor(s: Session): AcpAgent {
     mcpServers: [{ name: 'orquesta', url: `${BASE}/mcp/${s.row.token}` }],
     onItems: (items) => { s.save({ last_activity: Date.now() }); bus.emit('items', s.id, items); },
     onBusy: (busy) => setStatus(s, busy ? 'working' : 'idle'),
-    onInfo: (info) => { s.acpInfo = info; if (info.ventana && !s.row.provider) apuntarVentana(s.agent, info.model, info.ventana); if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
+    onInfo: (info) => { s.acpInfo = info; if (!s.row.provider) apuntarModelos(s.agent, info.models); if (info.ventana && !s.row.provider) apuntarVentana(s.agent, info.model, info.ventana); if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
     onPermission: (v, resolve) => addPendingAcp(s, v, resolve),
     onExit: () => { s.alive = false; if (s.status !== 'queued') setStatus(s, 'ended'); changed(); },
   });

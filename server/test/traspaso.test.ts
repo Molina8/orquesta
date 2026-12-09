@@ -61,3 +61,11 @@ test('valoración: cabe, justo o no cabe frente a la ventana de destino', async 
   assert.equal(valorar(120_000, 200_000), 'justo');
   assert.equal(valorar(190_000, 200_000), 'no-cabe');
 });
+
+test('modelos vistos: se apuntan por agente sin repetir y se recuerdan', async () => {
+  const { apuntarModelos, modelosVistos } = await import('../src/traspaso.ts');
+  assert.deepEqual(modelosVistos('codex'), []);
+  apuntarModelos('codex', [{ id: 'gpt-6', label: 'GPT-6' }, { id: 'gpt-6-mini', label: 'GPT-6 mini' }]);
+  apuntarModelos('codex', [{ id: 'gpt-6', label: 'GPT-6' }]);
+  assert.deepEqual(modelosVistos('codex').map((m) => m.id), ['gpt-6', 'gpt-6-mini']);
+});

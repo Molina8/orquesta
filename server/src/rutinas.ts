@@ -19,18 +19,21 @@ db.exec(`
     enabled INTEGER NOT NULL DEFAULT 1, last_run INTEGER, last_session TEXT, created_at INTEGER NOT NULL
   );
 `);
+// Agente y cuenta de la receta (antes solo Claude).
+for (const c of ['agent', 'provider']) { try { db.exec(`ALTER TABLE recipes ADD COLUMN ${c} TEXT`); } catch {} }
 
-export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; created_at: number };
+export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; created_at: number; agent?: string | null; provider?: string | null };
 export type Schedule = { id: string; recipe_id: string; project_id: string | null; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number };
 
 export const recipes = () => db.prepare('SELECT * FROM recipes ORDER BY name').all() as Recipe[];
 export const recipe = (id: string) => db.prepare('SELECT * FROM recipes WHERE id = ?').get(id) as Recipe | undefined;
 export function saveRecipe(r: Partial<Recipe>) {
-  if (!r.name?.trim() || !r.prompt?.trim()) throw new Error('La receta necesita nombre y encargo');
+  if (!r.name?.trim() || !r.prompt?.trim()) throw new Error('La tarea necesita nombre y encargo');
   const row = { id: r.id || crypto.randomUUID().slice(0, 8), name: r.name.trim().slice(0, 80), prompt: r.prompt.trim(), project_id: r.project_id || null,
-    model: r.model || null, effort: r.effort || null, mode: r.mode || null, role: r.role || null, icon: r.icon || 'book', created_at: r.created_at || Date.now() };
-  db.prepare(`INSERT OR REPLACE INTO recipes (id, name, prompt, project_id, model, effort, mode, role, icon, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(row.id, row.name, row.prompt, row.project_id, row.model, row.effort, row.mode, row.role, row.icon, row.created_at);
+    model: r.model || null, effort: r.effort || null, mode: r.mode || null, role: r.role || null, icon: r.icon || 'timer', created_at: r.created_at || Date.now(),
+    agent: r.agent && r.agent !== 'claude' ? r.agent : null, provider: r.provider || null };
+  db.prepare(`INSERT OR REPLACE INTO recipes (id, name, prompt, project_id, model, effort, mode, role, icon, created_at, agent, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(row.id, row.name, row.prompt, row.project_id, row.model, row.effort, row.mode, row.role, row.icon, row.created_at, row.agent, row.provider);
   return row;
 }
 export function deleteRecipe(id: string) {
@@ -41,11 +44,17 @@ export function deleteRecipe(id: string) {
 /** Lanza una receta: una sesión nueva con su encargo. */
 export async function runRecipe(id: string, projectId?: string, auto = false) {
   const r = recipe(id);
-  if (!r) throw new Error('Esa receta ya no existe');
+  if (!r) throw new Error('Esa tarea ya no existe');
   const pid = projectId || r.project_id || q.projects()[0]?.id;
   if (!pid) throw new Error('No hay ningún proyecto donde lanzarla');
+  return S.createSession(opcionesDeSesion(r, pid, auto));
+}
+
+/** Con qué se abre la sesión de una receta: su agente y cuenta (Claude si no tiene), modelo y modo. */
+export function opcionesDeSesion(r: Recipe, projectId: string, auto: boolean) {
   const fecha = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-  return S.createSession({ projectId: pid, name: auto ? `${r.name} · ${fecha}` : r.name, prompt: r.prompt, model: r.model || undefined, effort: r.effort || undefined, mode: r.mode || undefined, role: r.role || undefined });
+  return { projectId, name: auto ? `${r.name} · ${fecha}` : r.name, prompt: r.prompt, agent: r.agent || undefined, provider: r.provider || undefined,
+    model: r.model || undefined, effort: r.effort || undefined, mode: r.mode || undefined, role: r.role || undefined };
 }
 
 // ---------- tareas programadas ----------

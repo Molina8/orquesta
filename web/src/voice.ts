@@ -17,10 +17,25 @@ let available: boolean | null = null;
 let rec: MediaRecorder | null = null;
 let cancelled = false;
 
+// iOS no guarda el permiso del micro en las apps de la pantalla de inicio: cada getUserMedia vuelve a preguntar.
+// Así que reutilizamos el mismo micro mientras la app está abierta y lo soltamos a los 5 min sin usarlo
+// o al salir de la app (para que no quede el micro abierto).
+let abierto: MediaStream | null = null;
+let soltar: ReturnType<typeof setTimeout> | undefined;
+const cerrarMicro = () => { clearTimeout(soltar); abierto?.getTracks().forEach((t) => t.stop()); abierto = null; };
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden && st.phase !== 'rec') cerrarMicro(); });
+async function micro(): Promise<MediaStream> {
+  clearTimeout(soltar);
+  if (abierto && abierto.getAudioTracks().some((t) => t.readyState === 'live')) { abierto.getAudioTracks().forEach((t) => (t.enabled = true)); return abierto; }
+  abierto = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return abierto;
+}
+const enReposo = () => { abierto?.getAudioTracks().forEach((t) => (t.enabled = false)); clearTimeout(soltar); soltar = setTimeout(cerrarMicro, 5 * 60_000); };
+
 async function start(key: string) {
   if (st.phase === 'rec') return;
   let stream: MediaStream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  try { stream = await micro(); }
   catch { toast('Sin permiso para usar el micrófono', 'err'); return; }
   const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
   const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -28,7 +43,7 @@ async function start(key: string) {
   cancelled = false;
   r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   r.onstop = async () => {
-    stream.getTracks().forEach((t) => t.stop());
+    enReposo();
     rec = null;
     if (cancelled || !chunks.length) { set({ phase: 'idle', key: null }); return; }
     set({ phase: 'busy', since: Date.now() });

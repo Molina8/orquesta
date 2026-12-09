@@ -1,11 +1,13 @@
-// Recetas (encargos que repites), tareas programadas que las lanzan solas y el parte de la mañana.
+// Tareas (encargos guardados, antes «recetas»), sus horarios para lanzarse solas y el parte de la mañana.
 import { useEffect, useState } from 'react';
 import { Icon, PROJECT_ICONS, ProjIcon, glyphOf } from '../icons';
-import { api, go, toast, useStore } from '../store';
+import { AGENT_LABEL, api, go, toast, useStore, type AgentId, type Session } from '../store';
+import { Marca } from '../marcas';
+import { useAgents } from './Agentes';
 import { EFFORTS, MODES, ago, colorBg, modelName } from '../util';
 import { Modal, ask } from './ui';
 
-export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string };
+export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; agent?: AgentId | null; provider?: string | null };
 type Schedule = { id: string; recipe_id: string; project_id: string | null; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null };
 const DAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']; // getDay(): 0 = domingo
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -35,10 +37,10 @@ export function Recetas() {
   return (
     <div className="page">
       <div className="page-in">
-        <div className="page-h"><h1>Recetas</h1><button className="btn go" onClick={() => setEdit({ icon: '📝' })}><Icon n="plus" size={14} />Nueva receta</button></div>
-        <div className="t2" style={{ fontSize: 13.5, marginBottom: 16, lineHeight: 1.5 }}>Encargos que repites a menudo. Lánzalos con un toque o prográmalos para que se hagan solos.</div>
+        <div className="page-h"><h1>Tareas programadas</h1><button className="btn go" onClick={() => setEdit({ icon: 'timer' })}><Icon n="plus" size={14} />Nueva tarea</button></div>
+        <div className="t2" style={{ fontSize: 13.5, marginBottom: 16, lineHeight: 1.5 }}>Encargos que repites a menudo, con el agente que quieras. Lánzalos con un toque o ponles hora para que se hagan solos.</div>
 
-        {d && !d.recipes.length && <div className="empty-box">Aún no tienes recetas. Ejemplos: «Revisa las dependencias y dime qué hay que actualizar», «Pasa los tests y arregla lo que falle», «Resume los commits de ayer».</div>}
+        {d && !d.recipes.length && <div className="empty-box">Aún no tienes tareas. Ejemplos: «Revisa las dependencias y dime qué hay que actualizar», «Pasa los tests y arregla lo que falle», «Resume los commits de ayer».</div>}
         <div className="rc-list">{d?.recipes.map((r) => {
           const p = proj(r.project_id);
           return (
@@ -46,16 +48,16 @@ export function Recetas() {
               <span className="rc-i"><Icon n={glyphOf(r.icon)} size={17} /></span>
               <div style={{ minWidth: 0, flex: 1 }} role="button" onClick={() => setEdit(r)}>
                 <div className="rc-n">{r.name}{r.role === 'directora' && <Icon n="batuta" size={12} />}</div>
-                <div className="rc-s">{[p ? p.name : 'Cualquier proyecto', r.model && modelName(r.model) || r.model].filter(Boolean).join(' · ')} — {r.prompt.slice(0, 90)}</div>
+                <div className="rc-s"><Marca id={r.agent || 'claude'} size={12} /> {[AGENT_LABEL[r.agent || 'claude'], p ? p.name : 'Cualquier proyecto', r.model && modelName(r.model) || r.model].filter(Boolean).join(' · ')} — {r.prompt.slice(0, 90)}</div>
               </div>
-              <button className="btn" onClick={() => setSched({ recipe_id: r.id, project_id: r.project_id, days: '1,2,3,4,5', time: '08:00' })} title="Programar"><Icon n="calendar" size={14} /></button>
+              <button className="btn" onClick={() => setSched({ recipe_id: r.id, project_id: r.project_id, days: '1,2,3,4,5', time: '08:00' })} title="Ponerle hora"><Icon n="timer" size={14} /></button>
               <button className="btn go" onClick={() => runRecipe(r)}><Icon n="play" size={13} />Lanzar</button>
             </div>
           );
         })}</div>
 
-        <h2 className="sub-h" style={{ marginTop: 32, marginBottom: 8 }}>Tareas programadas</h2>
-        {d && !d.schedules.length && <div className="t3" style={{ fontSize: 13 }}>Nada programado. Usa el calendario de una receta para que se lance sola.</div>}
+        <h2 className="sub-h" style={{ marginTop: 32, marginBottom: 8 }}>Programadas</h2>
+        {d && !d.schedules.length && <div className="t3" style={{ fontSize: 13 }}>Nada programado. Usa el reloj de una tarea para que se lance sola a su hora.</div>}
         <div className="rc-list">{d?.schedules.map((s) => {
           const r = d.recipes.find((x) => x.id === s.recipe_id);
           const p = proj(s.project_id || r?.project_id || null);
@@ -63,7 +65,7 @@ export function Recetas() {
             <div key={s.id} className={'rc' + (s.enabled ? '' : ' off')}>
               <span className="rc-time">{s.time}</span>
               <div style={{ minWidth: 0, flex: 1 }} role="button" onClick={() => setSched(s)}>
-                <div className="rc-n">{r?.name || 'Receta borrada'}</div>
+                <div className="rc-n">{r?.name || 'Tarea borrada'}</div>
                 <div className="rc-s">{daysText(s.days)}{p ? ` · ${p.name}` : ''}{s.last_run ? ` · última vez ${ago(s.last_run)}` : ''}</div>
               </div>
               <button className={'switch' + (s.enabled ? ' on' : '')} role="switch" aria-checked={!!s.enabled} aria-label="Activada"
@@ -89,12 +91,21 @@ function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: ()
   const [f, setF] = useState<Partial<Recipe>>(r);
   const projects = useStore((s) => s.projects);
   const models = useStore((s) => s.models);
+  const sessions = useStore((s) => s.sessions);
+  const agents = useAgents();
   const set = (k: keyof Recipe, v: any) => setF({ ...f, [k]: v || null });
+  const agent: AgentId = f.agent || 'claude';
+  const adef = agents?.agents.find((a) => a.id === agent);
+  const cuentas = [...(adef?.ownLogin ? [{ id: '', label: agent === 'claude' ? 'Tu suscripción' : agent === 'opencode' ? 'Modelos de OpenCode' : 'Su cuenta' }] : []),
+    ...(adef?.providers || []).filter((id) => agents?.providers.find((x) => x.id === id)?.set).map((id) => ({ id, label: agents!.providers.find((x) => x.id === id)!.label }))];
+  const modelos: { id: string; label: string }[] = f.provider ? (agents?.providers.find((x) => x.id === f.provider)?.models || []).map((m) => ({ id: m, label: m }))
+    : agent === 'claude' ? models.map((m) => ({ id: m.alias, label: m.label })) : modelosVistos(agent, sessions, adef?.models);
+  const esClaude = agent === 'claude' && !f.provider;
   const [picking, setPicking] = useState(false);
   const save = () => api('/api/recipes', { body: f }).then(() => { onSaved(); onClose(); }).catch((e) => toast(e.message, 'err'));
   return (
     <Modal onClose={onClose} width={520}>
-      <h3>{r.id ? 'Editar receta' : 'Nueva receta'}</h3>
+      <h3>{r.id ? 'Editar tarea' : 'Nueva tarea'}</h3>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button className="input rc-pick" onClick={() => setPicking(!picking)} aria-label="Icono" title="Icono"><Icon n={glyphOf(f.icon)} size={18} /></button>
         <input className="input" placeholder="Nombre (p. ej. «Revisar dependencias»)" value={f.name || ''} onChange={(e) => set('name', e.target.value)} autoFocus />
@@ -102,16 +113,24 @@ function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: ()
       {picking && <div className="emojis" style={{ marginTop: 8 }}>{PROJECT_ICONS.map((e) => <button key={e} className={glyphOf(f.icon) === e ? 'on' : ''} onClick={() => { set('icon', e); setPicking(false); }} aria-label={e}><Icon n={e} size={17} /></button>)}</div>}
       <label>Encargo</label>
       <textarea className="input" rows={6} placeholder="Lo que le dirías al agente, completo" value={f.prompt || ''} onChange={(e) => set('prompt', e.target.value)} />
+      <label>Agente</label>
+      <div className="ag-pick">{(agents?.agents || []).filter((a) => a.installed).map((a) => (
+        <button key={a.id} className={agent === a.id ? 'on' : ''} onClick={() => setF({ ...f, agent: a.id === 'claude' ? null : a.id, provider: null, model: null, effort: null, mode: null })}>
+          <Marca id={a.id} size={18} /><span>{a.label}</span></button>))}</div>
+      {cuentas.length > 1 && <><label>Cuenta</label>
+        <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={(f.provider || '') === c.id ? 'on' : ''} onClick={() => setF({ ...f, provider: c.id || null, model: null })}>{c.label}</button>)}</div></>}
       <div className="grid2">
         <div><label>Proyecto</label><select className="input" value={f.project_id || ''} onChange={(e) => set('project_id', e.target.value)}>
           <option value="">El que elijas al lanzarla</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div><label>Modelo</label><select className="input" value={f.model || ''} onChange={(e) => set('model', e.target.value)}>
-          <option value="">Por defecto</option>{models.map((m) => <option key={m.alias} value={m.alias}>{m.label}</option>)}</select></div>
-        <div><label>Razonamiento</label><select className="input" value={f.effort || ''} onChange={(e) => set('effort', e.target.value)}>
+          <option value="">Por defecto</option>{modelos.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          {f.model && !modelos.some((m) => m.id === f.model) && <option value={f.model}>{f.model}</option>}</select></div>
+        {esClaude && <><div><label>Razonamiento</label><select className="input" value={f.effort || ''} onChange={(e) => set('effort', e.target.value)}>
           <option value="">Por defecto</option>{EFFORTS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></div>
         <div><label>Permisos</label><select className="input" value={f.mode || ''} onChange={(e) => set('mode', e.target.value)}>
-          <option value="">Por defecto</option>{MODES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></div>
+          <option value="">Por defecto</option>{MODES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></div></>}
       </div>
+      {!esClaude && !f.provider && !modelos.length && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>Los modelos de {adef?.label} aparecen aquí cuando abras una sesión con él; mientras, usa el suyo por defecto.</div>}
       <label className="check"><input type="checkbox" checked={f.role === 'directora'} onChange={(e) => set('role', e.target.checked ? 'directora' : null)} />Como directora (reparte el trabajo entre varias sesiones)</label>
       <div className="foot">
         {r.id && <button className="btn no" style={{ marginRight: 'auto' }} onClick={() => ask({ title: `¿Borrar «${r.name}»?`, text: 'También se borran sus tareas programadas.', ok: 'Borrar', danger: true })
@@ -131,12 +150,12 @@ function ScheduleDialog({ s, recipes, onClose, onSaved }: { s: Partial<Schedule>
   const save = () => api('/api/schedules', { body: f }).then(() => { onSaved(); onClose(); }).catch((e) => toast(e.message, 'err'));
   return (
     <Modal onClose={onClose} width={460}>
-      <h3>{s.id ? 'Tarea programada' : 'Programar receta'}</h3>
-      <label>Receta</label>
+      <h3>{s.id ? 'Horario de la tarea' : 'Ponerle hora a la tarea'}</h3>
+      <label>Tarea</label>
       <select className="input" value={f.recipe_id || ''} onChange={(e) => setF({ ...f, recipe_id: e.target.value })}>{recipes.map((r) => <option key={r.id} value={r.id}>{r.icon} {r.name}</option>)}</select>
       <label>Proyecto</label>
       <select className="input" value={f.project_id || ''} onChange={(e) => setF({ ...f, project_id: e.target.value || null })}>
-        <option value="">El de la receta</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <option value="">El de la tarea</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       <label>Días</label>
       <div className="days">{DAY_ORDER.map((d) => <button key={d} className={days.has(d) ? 'on' : ''} onClick={() => toggle(d)}>{DAYS[d]}</button>)}</div>
       <label>Hora</label>
@@ -180,4 +199,11 @@ export function Parte({ compact }: { compact?: boolean }) {
       </div>}
     </div>
   );
+}
+
+/** Modelos de un agente ACP: los que el servidor ha visto anunciar y los de las sesiones abiertas ahora. */
+function modelosVistos(agent: AgentId, sessions: Session[], delServidor: { id: string; label: string }[] = []) {
+  const lista = [...delServidor];
+  for (const s of sessions) if ((s.agent || 'claude') === agent) for (const m of s.acp?.models || []) if (!lista.some((x) => x.id === m.id)) lista.push(m);
+  return lista;
 }

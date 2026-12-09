@@ -22,7 +22,7 @@ export type Session = {
 };
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
 export type AgentsView = {
-  agents: { id: AgentId; label: string; engine: 'claude' | 'acp'; installed: boolean; canLogin: boolean; loginHint?: string; loggedIn: boolean | null; providers: string[]; ownLogin: boolean; install: string; web: string; note?: string }[];
+  agents: { id: AgentId; label: string; engine: 'claude' | 'acp'; installed: boolean; canLogin: boolean; loginHint?: string; loggedIn: boolean | null; providers: string[]; ownLogin: boolean; install: string; web: string; note?: string; models?: { id: string; label: string }[] }[];
   providers: { id: string; label: string; keyUrl: string; hint: string; models: string[]; set: boolean; masked: string | null }[];
 };
 export const AGENT_LABEL: Record<AgentId, string> = { claude: 'Claude Code', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };

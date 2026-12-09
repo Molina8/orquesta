@@ -67,7 +67,7 @@ export function Palette() {
       { id: 'proj', label: 'Nuevo proyecto', icon: 'folder', run: () => openProjectDialog() },
       { id: 'map', label: 'Partitura', hint: 'Quién dirige a quién y la línea de tiempo', icon: 'map', run: () => go('mapa') },
       { id: 'hist', label: 'Historial', hint: 'Archivadas y búsqueda en todas las conversaciones', icon: 'clock', run: () => go('historial') },
-      { id: 'rec', label: 'Recetas', hint: 'Encargos guardados y tareas programadas', icon: 'book', run: () => go('recetas') },
+      { id: 'rec', label: 'Tareas programadas', hint: 'Encargos que se lanzan solos a su hora', icon: 'timer', run: () => go('recetas') },
       { id: 'srv', label: 'Servidor', hint: 'Recursos, límites y botón de pánico', icon: 'server', run: () => go('servidor') },
       { id: 'side', label: prefs.sidebar ? 'Esconder la barra lateral' : 'Mostrar la barra lateral', icon: 'sidebar', keys: `${MOD}B`, run: () => setPrefs({ sidebar: !prefs.sidebar }) },
       { id: 'theme', label: prefs.theme === 'light' ? 'Tema oscuro' : 'Tema claro', icon: prefs.theme === 'light' ? 'moon' : 'sun', run: () => setPrefs({ theme: prefs.theme === 'light' ? 'dark' : 'light' }) },

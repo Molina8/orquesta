@@ -77,3 +77,18 @@ export function ventanaDe(agente: string, modelo?: string | null): { tokens: num
 /** ¿Cabe la conversación en la ventana de destino? Se deja sitio para que el agente trabaje. */
 export const valorar = (tokens: number, ventana: number): 'cabe' | 'justo' | 'no-cabe' =>
   tokens <= ventana * 0.5 ? 'cabe' : tokens <= ventana * 0.8 ? 'justo' : 'no-cabe';
+
+// Modelos que ofrece cada agente ACP, tal como los anuncia al abrir sesión: para elegirlos sin tener una abierta
+// (p. ej. en las tareas programadas). En ~/.orquesta/modelos.json.
+type Modelo = { id: string; label: string };
+const MODELOS = () => path.join(DATA, 'modelos.json');
+const cargarModelos = (): Record<string, Modelo[]> => { try { return JSON.parse(fs.readFileSync(MODELOS(), 'utf8')); } catch { return {}; } };
+export function apuntarModelos(agente: string, lista: Modelo[]) {
+  if (!lista?.length) return;
+  const v = cargarModelos(), antes = v[agente] || [];
+  const nuevos = lista.filter((m) => m?.id && !antes.some((x) => x.id === m.id)).map((m) => ({ id: m.id, label: m.label || m.id }));
+  if (!nuevos.length) return;
+  v[agente] = [...antes, ...nuevos];
+  try { fs.writeFileSync(MODELOS(), JSON.stringify(v, null, 2)); } catch { /* no es crítico */ }
+}
+export const modelosVistos = (agente: string): Modelo[] => cargarModelos()[agente] || [];

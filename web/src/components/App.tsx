@@ -161,7 +161,7 @@ function AppMenu({ close }: { close: () => void }) {
     <div className="sep" />
     {pushItem()}
  <MenuItem icon="folder" label="Nuevo proyecto" onClick={() => { close(); openProjectDialog(); }} />
-    <MenuItem icon="book" label="Recetas" hint="Encargos guardados y tareas programadas" onClick={() => { close(); go('recetas'); }} />
+    <MenuItem icon="timer" label="Tareas programadas" hint="Encargos que se lanzan solos a su hora, con el agente que quieras" onClick={() => { close(); go('recetas'); }} />
     <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={() => { close(); go('servidor'); }} />
     <MenuItem icon="map" label="Partitura" hint="Quién dirige a quién y la línea de tiempo" onClick={() => { close(); go('mapa'); }} />
     <MenuItem icon="clock" label="Historial" hint="Archivadas y todas las conversaciones" onClick={() => { close(); go('historial'); }} />
@@ -210,7 +210,7 @@ function Welcome() {
       <div className="btns" style={{ marginTop: 16, flexWrap: 'nowrap', justifyContent: 'center' }}>
         <button className="btn go" onClick={() => go('nueva')}><Icon n="plus" size={14} />Nueva sesión</button>
         <button className="btn" onClick={() => openProjectDialog()}>Nuevo proyecto</button>
-        <button className="btn" onClick={() => go('recetas')}><Icon n="book" size={14} />Recetas</button>
+        <button className="btn" onClick={() => go('recetas')}><Icon n="timer" size={14} />Tareas programadas</button>
       </div>
       <div style={{ width: 'min(560px, 90vw)', marginTop: 22 }}><Parte /></div>
     </div></div>
@@ -333,7 +333,7 @@ function MobileShell({ route, current }: ShellProps) {
     </div>
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
-  if (route.view === 'recipes') return <div className="win"><MobileHead title="Recetas" /><main className="main"><Recetas /></main></div>;
+  if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;
   if (route.view === 'server') return <div className="win"><MobileHead title="Servidor" /><main className="main"><Servidor /></main></div>;
   if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;
   if (route.view === 'history') return <div className="win">{!route.id && <MobileHead title="Historial" />}<main className="main"><Historial id={route.id} /></main></div>;

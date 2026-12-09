@@ -142,7 +142,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
 
   async function send(how: SendHow = prefs.sendHow) {
     const t = text.trim();
-    if ((!t && !atts.length) || atts.some((a) => a.uploading)) return;
+    if ((!t && !atts.length) || atts.some((a) => a.uploading) || voice.phase === 'busy') return;
     const paths = atts.map((a) => a.path);
     const urls = atts.map((a) => a.url);
     const k = key, kept = saved(atts);
@@ -185,7 +185,8 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
         {atts.length > 0 && <Thumbs urls={atts.map((a) => a.url)} names={atts.map((a) => a.name)} small onRemove={(i) => setAtts(atts.filter((_, j) => j !== i))} />}
-        <textarea ref={ta} rows={1} value={text} placeholder={placeholder || `Escribe a ${s?.agent && s.agent !== 'claude' ? AGENT_LABEL[s.agent] : 'Claude Code'}`} aria-label="Mensaje"
+        {voice.phase === 'busy' && <div className="transcribiendo" role="status"><span className="ondas"><i /><i /><i /><i /><i /></span>Transcribiendo el audio…</div>}
+        <textarea ref={ta} rows={1} style={voice.phase === 'busy' ? { display: 'none' } : undefined} value={text} placeholder={placeholder || `Escribe a ${s?.agent && s.agent !== 'claude' ? AGENT_LABEL[s.agent] : 'Claude Code'}`} aria-label="Mensaje"
           onChange={(e) => { setText(e.target.value); updateSug(e.target.value, e.target.selectionStart); }}
           onBlur={() => setTimeout(() => setSug(null), 150)}
           onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); addFiles(files); } }}
@@ -216,7 +217,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           {acp ? acp.modes.length > 0 && <button className="chip mode" onClick={modeMenu.open}><span className="d" />{acpMode?.label || acp.mode}<Icon n="down" size={12} /></button>
             : (setMode || s) && <button className="chip mode" onClick={modeMenu.open} style={{ ['--c' as any]: curMode.c }}><span className="d" />{curMode.label}<Icon n="down" size={12} /></button>}
           {voice.ok && (voice.phase === 'busy'
-            ? <span className="chip t2" title="Transcribiendo"><span className="st starting" />Transcribiendo</span>
+            ? null
             : voice.elsewhere
               ? <button className="chip t2" onClick={voice.elsewhere === 'rec' ? voice.stop : undefined}
                 title={voice.elsewhere === 'rec' ? 'Estás grabando para otra sesión: toca para terminar y transcribir allí' : 'Transcribiendo para otra sesión; el texto irá a su borrador'}>
@@ -226,7 +227,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
             ? <button className="sendb stop" onClick={() => act(s!.id, 'stop')} aria-label="Parar"><i /></button>
             : <>
               {working && <button className="chip how" onClick={howMenu.open} title="Cómo enviarlo mientras trabaja">{HOW.find((h) => h.id === prefs.sendHow)!.label}<Icon n="down" size={12} /></button>}
-              <button className="sendb" onClick={() => send()} disabled={(!text.trim() && !atts.length) || atts.some((a) => a.uploading)}
+              <button className="sendb" onClick={() => send()} disabled={(!text.trim() && !atts.length) || atts.some((a) => a.uploading) || voice.phase === 'busy'}
                 aria-label={working ? HOW.find((h) => h.id === prefs.sendHow)!.label : 'Enviar'}><Icon n={working ? HOW.find((h) => h.id === prefs.sendHow)!.icon : 'up'} /></button>
             </>}
         </div>}
