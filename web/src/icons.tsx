@@ -7,7 +7,7 @@ import {
   Gamepad2, GitBranch, GitCommitHorizontal, Globe, GraduationCap, HardDrive, Hash, Headphones, Heart, Hexagon, House, Image,
   Keyboard, Layers, LayoutGrid, Leaf, Lightbulb, Link, List, ListFilter, Lock, LogIn, LogOut, Mail, Maximize2,
   MessageCircleQuestion, MessageSquare, Mic, Moon, Music, Network, Newspaper, Orbit, Package, Palette, PanelLeft, Pause, Pencil,
-  Pin, Pizza, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
+  Pin, Pizza, Plug, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
   Smartphone, Sparkles, Square, SquareTerminal, Store, Sun, Timer, Trash2, TriangleAlert, Undo2, Wand, Wrench, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -37,7 +37,7 @@ export function Icon({ n, size, style, className }: { n: string; size?: number; 
 // ---------- iconos de proyecto (y de recetas) ----------
 const PROJ: Record<string, LucideIcon> = {
   folder: Folder, code: Code, terminal: SquareTerminal, globe: Globe, smartphone: Smartphone, server: Server, database: Database,
-  cloud: Cloud, box: Box, package: Package, layers: Layers, puzzle: Puzzle, wrench: Wrench, settings: Settings, flask: FlaskConical,
+  cloud: Cloud, box: Box, package: Package, layers: Layers, puzzle: Puzzle, plug: Plug, wrench: Wrench, settings: Settings, flask: FlaskConical,
   rocket: Rocket, zap: Zap, brain: Brain, bot: Bot, sparkle: Sparkles, lock: Lock, chart: ChartColumn, receipt: Receipt,
   cart: ShoppingCart, store: Store, briefcase: Briefcase, mail: Mail, message: MessageSquare, camera: Camera, image: Image,
   film: Clapperboard, music: Music, headphones: Headphones, palette: Palette, book: BookOpen, news: Newspaper, school: GraduationCap,

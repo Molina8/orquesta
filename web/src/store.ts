@@ -178,7 +178,7 @@ export async function upload(file: File | Blob, sessionId?: string, name?: strin
 }
 
 // ---------- navegación (hash) ----------
-export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'recipes' };
+export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'connectors' } | { view: 'recipes' };
 export function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b] = h.split('/');
@@ -188,6 +188,7 @@ export function parseRoute(): Route {
   if (a === 'servidor') return { view: 'server' };
   if (a === 'mapa') return { view: 'map' };
   if (a === 'recetas') return { view: 'recipes' };
+  if (a === 'conectores') return { view: 'connectors' };
   return { view: 'home' };
 }
 export const go = (path: string) => { if (location.hash !== '#/' + path) location.hash = '/' + path; };

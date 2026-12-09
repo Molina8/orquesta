@@ -50,6 +50,10 @@ Cada sesión la mueve un agente, que eliges al crearla. Se configuran en **Servi
 - Las claves de API se guardan en `~/.orquesta/config.json` (permisos 600) y se pasan al agente por entorno o por el `settings.json` privado de la sesión, nunca en la línea de órdenes.
 - Con OpenRouter, Claude Code funciona mejor con modelos de Anthropic; con otros puede fallar el uso de herramientas.
 
+### Conectores
+
+En el menú, «Conectores» enseña los servidores MCP y las skills de cada agente (Claude Code, Antigravity, Codex y OpenCode), agrupados por origen: tuyos, compartidos (`~/.agents/skills`), de plugins, de cada proyecto o integrados. Solo se lee lo público de su configuración (nombre, comando o dominio): nunca cabeceras, variables de entorno ni ficheros de credenciales.
+
 ### Cambiar de agente en una sesión
 
 Desde el selector de modelo o el menú de la sesión, «Cambiar de agente…» pasa la sesión a otro agente (por ejemplo, de Claude sin cuota a Antigravity) en la misma carpeta y rama. El nuevo recibe un relevo con el encargo, la conversación (sin las salidas largas de las herramientas) y los cambios de git. Si no cabe en su ventana de contexto, eliges pasar solo lo más reciente o empezar limpia. Orquesta aprende la ventana de cada agente de lo que el propio agente informa (`~/.orquesta/ventanas.json`).

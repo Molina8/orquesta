@@ -6,6 +6,7 @@ import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subs
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost } from './CambiarAgente';
+import { Conectores } from './Conectores';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
@@ -83,6 +84,7 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
         {route.view === 'map' && <Partitura />}
         {route.view === 'server' && <Servidor />}
         {route.view === 'recipes' && <Recetas />}
+        {route.view === 'connectors' && <Conectores />}
       </main>
       {showPanel && current && <Panel s={current} kind={panel!} filePath={filePath} onClose={close} />}
     </div>
@@ -162,6 +164,7 @@ function AppMenu({ close }: { close: () => void }) {
     {pushItem()}
  <MenuItem icon="folder" label="Nuevo proyecto" onClick={() => { close(); openProjectDialog(); }} />
     <MenuItem icon="timer" label="Tareas programadas" hint="Encargos que se lanzan solos a su hora, con el agente que quieras" onClick={() => { close(); go('recetas'); }} />
+    <MenuItem icon="plug" label="Conectores" hint="MCP y skills de cada agente" onClick={() => { close(); go('conectores'); }} />
     <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={() => { close(); go('servidor'); }} />
     <MenuItem icon="map" label="Partitura" hint="Quién dirige a quién y la línea de tiempo" onClick={() => { close(); go('mapa'); }} />
     <MenuItem icon="clock" label="Historial" hint="Archivadas y todas las conversaciones" onClick={() => { close(); go('historial'); }} />
@@ -333,6 +336,7 @@ function MobileShell({ route, current }: ShellProps) {
     </div>
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
+  if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
   if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;
   if (route.view === 'server') return <div className="win"><MobileHead title="Servidor" /><main className="main"><Servidor /></main></div>;
   if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;

@@ -1,3 +1,4 @@
+import os from 'node:os';
 // Orquesta — servidor. Maneja Claude Code interactivo real (tmux + hooks + transcript): sin Agent SDK y sin `claude -p`.
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import fs from 'node:fs';
@@ -14,6 +15,7 @@ import { gitDiff, gitStatus, listDir, readText } from './files.ts';
 import { systemStats } from './system.ts';
 import { TMUX_ARGS } from './tmux.ts';
 import { q, statusBefore, statusLog } from './db.ts';
+import { conectores } from './conectores.ts';
 import { Transcript } from './transcript.ts';
 import { handleMcp } from './mcp.ts';
 import * as R from './rutinas.ts';
@@ -293,6 +295,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/servidores' && method === 'GET') return json(res, 200, { local: MACHINE, servidores: servidoresVista() });
   if (p === '/api/servidores' && method === 'POST') { const b = await body(req); await añadirServidor(b); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
   if ((m = p.match(/^\/api\/servidores\/([a-z0-9-]+)$/)) && method === 'DELETE') { quitarServidor(m[1]); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
+  if (p === '/api/conectores' && method === 'GET') return json(res, 200, { agentes: conectores(os.homedir(), q.projects().map((x) => ({ nombre: x.name, ruta: x.path }))) });
   if (p === '/api/agentes' && method === 'GET') {
     // ?check=1 pregunta a los agentes si tienen la sesión iniciada (con caché); ?check=force, sin caché.
     const check = new URL(req.url!, 'http://x').searchParams.get('check');

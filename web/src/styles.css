@@ -854,3 +854,15 @@ html.ios-app .m-chathead { padding-top: calc(var(--safe-t) + 32px); }
 .m-tabs .sort { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--t2); font-size: 13.5px; padding: 6px 8px; }
 .m-estado { padding: 0 10px 8px; }
 .m-estado .st-label { padding: 14px 8px 4px; }
+/* Conectores */
+.cn-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cn-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--border); font-size: 13.5px; white-space: nowrap; color: var(--t2); }
+.cn-tabs button.on { border-color: var(--text); color: var(--text); background: var(--s1); } .cn-tabs small { color: var(--t3); font-size: 12px; }
+.cn-h { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; } .cn-h .t3 { font-weight: 400; font-size: 13px; }
+.cn-g { font-size: 12px; color: var(--t3); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 6px; }
+.cn-list { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.cn-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 9px 12px; font-size: 13.5px; }
+.cn-row + .cn-row { border-top: 1px solid var(--border); }
+.cn-row b { font-weight: 500; } .cn-row small { flex-basis: 100%; color: var(--t2); font-size: 12.5px; line-height: 1.4; }
+.cn-tag { font-size: 11px; color: var(--t3); border: 1px solid var(--border); border-radius: 99px; padding: 0 7px; }
+.cuando { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }

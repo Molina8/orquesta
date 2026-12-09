@@ -5,7 +5,7 @@ import { AGENT_LABEL, api, go, toast, useStore, type AgentId, type Session } fro
 import { Marca } from '../marcas';
 import { useAgents } from './Agentes';
 import { EFFORTS, MODES, ago, colorBg, modelName } from '../util';
-import { Modal, ask } from './ui';
+import { MenuItem, Modal, Popover, ask, useMenu } from './ui';
 
 export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; agent?: AgentId | null; provider?: string | null };
 type Schedule = { id: string; recipe_id: string; project_id: string | null; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null };
@@ -50,14 +50,14 @@ export function Recetas() {
                 <div className="rc-n">{r.name}{r.role === 'directora' && <Icon n="batuta" size={12} />}</div>
                 <div className="rc-s"><Marca id={r.agent || 'claude'} size={12} /> {[AGENT_LABEL[r.agent || 'claude'], p ? p.name : 'Cualquier proyecto', r.model && modelName(r.model) || r.model].filter(Boolean).join(' · ')} — {r.prompt.slice(0, 90)}</div>
               </div>
-              <button className="btn" onClick={() => setSched({ recipe_id: r.id, project_id: r.project_id, days: '1,2,3,4,5', time: '08:00' })} title="Ponerle hora"><Icon n="timer" size={14} /></button>
               <button className="btn go" onClick={() => runRecipe(r)}><Icon n="play" size={13} />Lanzar</button>
+              <MasTarea r={r} onEdit={() => setEdit(r)} onSched={() => setSched({ recipe_id: r.id, project_id: r.project_id, days: '1,2,3,4,5', time: '08:00' })} onBorrada={reload} />
             </div>
           );
         })}</div>
 
         <h2 className="sub-h" style={{ marginTop: 32, marginBottom: 8 }}>Programadas</h2>
-        {d && !d.schedules.length && <div className="t3" style={{ fontSize: 13 }}>Nada programado. Usa el reloj de una tarea para que se lance sola a su hora.</div>}
+        {d && !d.schedules.length && <div className="t3" style={{ fontSize: 13 }}>Nada programado. Al crear o editar una tarea, elige «A su hora» para que se lance sola.</div>}
         <div className="rc-list">{d?.schedules.map((s) => {
           const r = d.recipes.find((x) => x.id === s.recipe_id);
           const p = proj(s.project_id || r?.project_id || null);
@@ -81,14 +81,37 @@ export function Recetas() {
             <button key={h || 'no'} className={(d?.parteHora || null) === h ? 'on' : ''} onClick={() => api('/api/parte', { method: 'PATCH', body: { hora: h } }).then(reload)}>{h || 'No'}</button>))}</div>
         </div>
       </div>
-      {edit && <RecipeDialog r={edit} onClose={() => setEdit(null)} onSaved={reload} />}
+      {edit && d && <RecipeDialog r={edit} schedules={d.schedules} onClose={() => setEdit(null)} onSaved={reload} />}
       {sched && d && <ScheduleDialog s={sched} recipes={d.recipes} onClose={() => setSched(null)} onSaved={reload} />}
     </div>
   );
 }
 
-function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: () => void; onSaved: () => void }) {
+export const borrarTarea = (r: Pick<Recipe, 'id' | 'name'>) =>
+  ask({ title: `¿Borrar «${r.name}»?`, text: 'También se borra su horario.', ok: 'Borrar', danger: true })
+    .then((y) => (y ? api(`/api/recipes/${r.id}`, { method: 'DELETE' }).then(() => true) : false));
+
+function MasTarea({ r, onEdit, onSched, onBorrada }: { r: Recipe; onEdit: () => void; onSched: () => void; onBorrada: () => void }) {
+  const m = useMenu();
+  return <>
+    <button className="btn" onClick={m.open} aria-label={`Acciones de ${r.name}`}><Icon n="more" size={14} /></button>
+    {m.anchor && <Popover anchor={m.anchor} onClose={m.close} align="right">
+      <MenuItem icon="pencil" label="Editar" onClick={() => { m.close(); onEdit(); }} />
+      <MenuItem icon="timer" label="Otro horario" hint="Añadir otra hora o días distintos" onClick={() => { m.close(); onSched(); }} />
+      <div className="sep" />
+      <MenuItem icon="trash" danger label="Borrar" onClick={() => { m.close(); borrarTarea(r).then((y) => { if (y) onBorrada(); }); }} />
+    </Popover>}
+  </>;
+}
+
+function RecipeDialog({ r, schedules, onClose, onSaved }: { r: Partial<Recipe>; schedules: Schedule[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<Partial<Recipe>>(r);
+  // El horario va en el mismo diálogo: al crearla ya eliges cuándo se lanza.
+  const horario = r.id ? schedules.find((x) => x.recipe_id === r.id) : undefined;
+  const [prog, setProg] = useState(r.id ? !!horario : true);
+  const [dias, setDias] = useState(new Set((horario?.days || '1,2,3,4,5').split(',').map(Number)));
+  const [hora, setHora] = useState(horario?.time || '09:00');
+  const toggleDia = (x: number) => { const n = new Set(dias); if (n.has(x)) n.delete(x); else n.add(x); setDias(n); };
   const projects = useStore((s) => s.projects);
   const models = useStore((s) => s.models);
   const sessions = useStore((s) => s.sessions);
@@ -102,7 +125,14 @@ function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: ()
     : agent === 'claude' ? models.map((m) => ({ id: m.alias, label: m.label })) : modelosVistos(agent, sessions, adef?.models);
   const esClaude = agent === 'claude' && !f.provider;
   const [picking, setPicking] = useState(false);
-  const save = () => api('/api/recipes', { body: f }).then(() => { onSaved(); onClose(); }).catch((e) => toast(e.message, 'err'));
+  const save = async () => {
+    try {
+      const g = await api<Recipe>('/api/recipes', { body: f });
+      if (prog) await api('/api/schedules', { body: { ...(horario || {}), recipe_id: g.id, project_id: horario?.project_id ?? null, days: [...dias].join(','), time: hora, enabled: horario?.enabled ?? 1 } });
+      else if (horario) await api(`/api/schedules/${horario.id}`, { method: 'DELETE' });
+      onSaved(); onClose();
+    } catch (e: any) { toast(e.message, 'err'); }
+  };
   return (
     <Modal onClose={onClose} width={520}>
       <h3>{r.id ? 'Editar tarea' : 'Nueva tarea'}</h3>
@@ -131,12 +161,18 @@ function RecipeDialog({ r, onClose, onSaved }: { r: Partial<Recipe>; onClose: ()
           <option value="">Por defecto</option>{MODES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></div></>}
       </div>
       {!esClaude && !f.provider && !modelos.length && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>Los modelos de {adef?.label} aparecen aquí cuando abras una sesión con él; mientras, usa el suyo por defecto.</div>}
+      <label>Cuándo</label>
+      <div className="seg"><button className={!prog ? 'on' : ''} onClick={() => setProg(false)}>Cuando yo la lance</button><button className={prog ? 'on' : ''} onClick={() => setProg(true)}>A su hora</button></div>
+      {prog && <div className="cuando">
+        <div className="days">{DAY_ORDER.map((x) => <button key={x} className={dias.has(x) ? 'on' : ''} onClick={() => toggleDia(x)}>{DAYS[x]}</button>)}</div>
+        <input className="input" type="time" value={hora} onChange={(e) => setHora(e.target.value)} style={{ width: 120 }} />
+      </div>}
+      {prog && <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>{dias.size ? `${daysText([...dias].join(','))} a las ${hora}.` : 'Elige al menos un día.'} Se abre una sesión nueva con el encargo y te avisa al terminar.</div>}
       <label className="check"><input type="checkbox" checked={f.role === 'directora'} onChange={(e) => set('role', e.target.checked ? 'directora' : null)} />Como directora (reparte el trabajo entre varias sesiones)</label>
       <div className="foot">
-        {r.id && <button className="btn no" style={{ marginRight: 'auto' }} onClick={() => ask({ title: `¿Borrar «${r.name}»?`, text: 'También se borran sus tareas programadas.', ok: 'Borrar', danger: true })
-          .then((y) => { if (y) api(`/api/recipes/${r.id}`, { method: 'DELETE' }).then(() => { onSaved(); onClose(); }); })}>Borrar</button>}
+        {r.id && <button className="btn no" style={{ marginRight: 'auto' }} onClick={() => borrarTarea({ id: r.id!, name: r.name || '' }).then((y) => { if (y) { onSaved(); onClose(); } })}>Borrar</button>}
         <button className="btn" onClick={onClose}>Cancelar</button>
-        <button className="btn go" onClick={save} disabled={!f.name?.trim() || !f.prompt?.trim()}>Guardar</button>
+        <button className="btn go" onClick={save} disabled={!f.name?.trim() || !f.prompt?.trim() || (prog && !dias.size)}>Guardar</button>
       </div>
     </Modal>
   );
