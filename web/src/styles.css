@@ -839,3 +839,5 @@ html.ios-app body::before { height: calc(var(--safe-t) + 12px); }
 
 /* La cabecera del inicio no se desplaza: así nada pasa por la franja que iOS 26 difumina. */
 .m-fija { flex: none; background: var(--bg); position: relative; z-index: 5; padding-bottom: 6px; }
+.btn.ghost.sm { background: none; border-color: transparent; color: var(--t2); font-size: 12.5px; padding: 5px 8px; } .btn.ghost.sm:hover { color: var(--text); background: var(--s1); }
+html.ios-app .m-chathead { padding-top: calc(var(--safe-t) + 22px); }

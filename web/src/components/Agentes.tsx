@@ -6,6 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import { portapapeles } from '../terminal';
 import { wsUrl } from '../servidor';
 import { Icon } from '../icons';
+import { Marca } from '../marcas';
 import { api, toast, type AgentId, type AgentsView } from '../store';
 import { ask } from './ui';
 
@@ -31,8 +32,11 @@ export function useAgents() {
 /** Botón y diálogo de inicio de sesión de un agente, para usarlo donde haga falta (Servidor, Nueva sesión…). */
 export function LoginButton({ agent, primary }: { agent: AgentsView['agents'][number]; primary?: boolean }) {
   const [open, setOpen] = useState(false);
+  const yaDentro = agent.loggedIn === true;
   return <>
-    <button className={'btn' + (primary ? ' go' : '')} onClick={() => setOpen(true)}><Icon n="login" size={14} />Iniciar sesión</button>
+    {yaDentro
+      ? <button className="btn ghost sm" onClick={() => setOpen(true)} title="Iniciar sesión con otra cuenta">Cambiar de cuenta</button>
+      : <button className={'btn' + (primary ? ' go' : '')} onClick={() => setOpen(true)}><Icon n="login" size={14} />Iniciar sesión</button>}
     {open && <LoginDialog agent={{ id: agent.id, label: agent.label, hint: agent.loginHint }} onClose={() => { setOpen(false); loadAgents(true, 'force').catch(() => {}); }} />}
   </>;
 }
@@ -48,7 +52,7 @@ export function AgentesSection() {
     <div className="agents">
       {v.agents.map((a) => (
         <div key={a.id} className={'agent' + (a.installed ? '' : ' off')}>
-          <span className={'ag-ico ' + a.id}><Icon n={agentIcon(a.id)} size={16} /></span>
+          <span className="ag-ico" style={{ background: 'var(--s1)' }}><Marca id={a.id} size={18} /></span>
           <div className="ag-main">
             <div className="ag-h"><b>{a.label}</b>
               {!a.installed ? <span className="tag">No instalado</span>
