@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getDraft, onDraft, setDraft, type DraftAtt } from '../drafts';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
+import { cambiarAgente } from './CambiarAgente';
 import { AGENT_LABEL, act, addOutbox, api, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
 import { EFFORTS, MODES, effortLabel, familyOf, modeInfo, modelHint } from '../util';
 import { Thumbs } from './Media';
@@ -241,6 +242,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         <div className="mh">Modelo de {acp.name || 'el agente'}</div>
         <div className="acp-models">{acp.models.map((m) => <MenuItem key={m.id} label={m.label} hint={m.label !== m.id ? m.id : undefined} on={acp.model === m.id}
           onClick={() => { modelMenu.close(); if (acp.model !== m.id) change({ model: m.id }); }} />)}</div>
+        {s && <><div className="sep" /><MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { modelMenu.close(); cambiarAgente(s); }} /></>}
       </Popover>}
       {modeMenu.anchor && acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
         <div className="mh">Modo</div>
@@ -255,6 +257,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         {EFFORTS.map((e) => <MenuItem key={e.id} label={e.label} hint={e.hint} on={curEffort === e.id}
           onClick={() => { modelMenu.close(); if (curEffort === e.id) return; if (setEffort) setEffort(e.id); else change({ effort: e.id }); }} />)}
         {s?.alive && <div className="mh" style={{ paddingTop: 8 }}>Al cambiarlo, la conversación se reabre en unos segundos.</div>}
+        {s && <><div className="sep" /><MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { modelMenu.close(); cambiarAgente(s); }} /></>}
       </Popover>}
       {howMenu.anchor && <Popover anchor={howMenu.anchor} onClose={howMenu.close} up align="right">
         <div className="mh">Mientras trabaja</div>

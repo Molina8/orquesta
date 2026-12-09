@@ -6,6 +6,7 @@ import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaS
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
 import { COLOR_MARCA, Marca } from '../marcas';
+import { cambiarAgente } from './CambiarAgente';
 import { openProjectDialog } from './ProjectDialog';
 import { useDraftKeys } from '../drafts';
 
@@ -219,6 +220,7 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
   return (
     <Popover anchor={anchor} onClose={onClose} align={align}>
       <MenuItem icon="pencil" label="Renombrar" onClick={() => { onClose(); ask({ title: 'Renombrar sesión', input: s.name, ok: 'Guardar' }).then((n) => { if (n) act(s.id, 'rename', { name: n }); }); }} />
+      <MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { onClose(); cambiarAgente(s); }} />
       <MenuItem icon="pin" label={s.pinned ? 'Dejar de fijar' : 'Fijar arriba'} onClick={() => { onClose(); act(s.id, 'pin', { pinned: !s.pinned }); }} />
       {s.status === 'queued' && <MenuItem icon="play" label="Empezar ya" hint="Sin esperar a que haya hueco" onClick={() => { onClose(); act(s.id, 'start'); }} />}
       {s.status === 'queued' ? null : s.alive

@@ -1,7 +1,7 @@
 // Iconos: Lucide (https://lucide.dev, licencia ISC). Se usan por nombre corto con <Icon n="..." />.
 import type { CSSProperties } from 'react';
 import {
-  Archive, ArrowDown, ArrowUp, Asterisk, Bell, BookOpen, Bot, Box, Brain, Briefcase, Cake, Calendar, Camera, Car, ChartColumn,
+  Archive, ArrowDown, ArrowLeftRight, ArrowUp, Asterisk, Bell, BookOpen, Bot, Box, Brain, Briefcase, Cake, Calendar, Camera, Car, ChartColumn,
   ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleCheck, CircleX, Clapperboard, Clock, Cloud, Code,
   CodeXml, Columns2, Command, Cpu, Database, Download, Dumbbell, Ellipsis, Eye, File, FlaskConical, Folder, FoldVertical,
   Gamepad2, GitBranch, GitCommitHorizontal, Globe, GraduationCap, HardDrive, Hash, Headphones, Heart, Hexagon, House, Image,
@@ -25,7 +25,7 @@ const I: Record<string, LucideIcon> = {
   stop: Square, trash: Trash2, archive: Archive, sun: Sun, moon: Moon, logout: LogOut, login: LogIn, download: Download, link: Link,
   zap: Zap, list: List, compact: FoldVertical, alert: TriangleAlert, pin: Pin, cpu: Cpu, disk: HardDrive, pause: Pause,
   chart: ChartLine, split: Columns2, map: Network, sparkle: Sparkles, calendar: Calendar, book: BookOpen, keyboard: Keyboard,
-  hash: Hash, command: Command, power: Power, bell: Bell, settings: Settings,
+  swap: ArrowLeftRight, hash: Hash, command: Command, power: Power, bell: Bell, settings: Settings,
 };
 
 export function Icon({ n, size, style, className }: { n: string; size?: number; style?: CSSProperties; className?: string }) {

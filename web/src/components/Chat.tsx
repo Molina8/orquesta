@@ -1,7 +1,8 @@
 // El chat: tus mensajes, el texto de Claude y filas de actividad plegadas con el "qué".
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
-import { act, agentName, go, useStore, type Item, type Session } from '../store';
+import { act, agentName, api, go, useStore, type Item, type Session } from '../store';
+import { kTok } from './CambiarAgente';
 import { STATUS_TEXT, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
 import { Markdown } from './Markdown';
 import { Thumbs } from './Media';
@@ -46,6 +47,7 @@ export function Chat({ s, onPath }: Props) {
             <div className="chat-empty"><SessionIcon s={s} size="big" /><h2>{s.status === 'starting' ? `Arrancando ${agentName(s)}…` : `${agentName(s)} está listo`}</h2>
               <div style={{ fontSize: 13 }}>{s.cwd.replace(/^\/home\/[^/]+/, '~')}</div></div>
           )}
+          {s.continuaDe && <Anterior id={s.continuaDe} s={s} onPath={onPath} />}
           {blocks.map((b) => <BlockView key={blockKey(b)} b={b} s={s} onPath={onPath} />)}
           {outbox.map((o) => (
             <div key={o.key} style={{ display: 'contents' }}>
@@ -68,7 +70,8 @@ const blockKey = (b: Block) => (b.t === 'group' ? 'g' + b.g.key : b.t === 'meta'
 
 const BlockView = memo(function BlockView({ b, s, onPath }: { b: Block; s: Session; onPath: (p: string) => void }) {
   switch (b.t) {
-    case 'user': return <div className="u" data-turn={b.item.id}>{(b.item.images?.length || 0) > 0 && <Thumbs urls={b.item.images!} tall />}{b.item.text}</div>;
+    case 'user': if (b.item.text?.startsWith(MARCA_RELEVO)) return <RelevoCard text={b.item.text} s={s} />;
+      return <div className="u" data-turn={b.item.id}>{(b.item.images?.length || 0) > 0 && <Thumbs urls={b.item.images!} tall />}{b.item.text}</div>;
     case 'text': {
       // El resumen final que piden las convenciones ("**Resumen:** …") se muestra destacado.
       const t = b.item.text || '';
@@ -278,3 +281,40 @@ function MiniMap({ turns, scroller }: { turns: { key: string; state: string }[];
   );
 }
 
+
+// ---------- cambio de agente ----------
+const MARCA_RELEVO = '# Relevo de Orquesta';
+
+/** El relevo que recibió el agente nuevo: plegado, porque es largo. */
+function RelevoCard({ text, s }: { text: string; s: Session }) {
+  const [open, setOpen] = useState(false);
+  const de = text.match(/llevaba \*\*(.+?)\*\*/)?.[1];
+  const omitidos = text.match(/Se omiten (\d+) mensajes/)?.[1];
+  return <div className="relevo-card">
+    <button className="rc-h" onClick={() => setOpen(!open)}>
+      <Icon n="swap" size={15} /><span><b>Relevo{de ? ` de ${de}` : ''} a {agentName(s)}</b>
+        <small>Le pasó el encargo, la conversación{omitidos ? ` (sin los ${omitidos} mensajes más antiguos)` : ''} y los cambios de git · {kTok(Math.ceil(text.length / 3.5))} tokens</small></span>
+      <Icon n="right" size={14} className={'chev' + (open ? ' open' : '')} />
+    </button>
+    {open && <div className="rc-body"><Markdown text={text.slice(MARCA_RELEVO.length).trim()} cwd={s.cwd} /></div>}
+  </div>;
+}
+
+/** La conversación con el agente anterior, de solo lectura y plegada. */
+function Anterior({ id, s, onPath }: { id: string; s: Session; onPath: (p: string) => void }) {
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState('');
+  const abrir = () => {
+    setOpen(!open);
+    if (!items) api<{ items: Item[] }>(`/api/sessions/${id}/mensajes`).then((r) => setItems(r.items)).catch((e) => setErr(e.message));
+  };
+  const blocks = useMemo(() => (items ? buildBlocks(items, { ...s, status: 'idle', pending: [] }).blocks : []), [items]);
+  return <div className="anterior">
+    <button className="ant-h" onClick={abrir}><Icon n="clock" size={14} />{open ? 'Ocultar la conversación anterior' : 'Ver la conversación anterior'}<Icon n="right" size={13} className={'chev' + (open ? ' open' : '')} /></button>
+    {open && <div className="ant-body">
+      {err ? <div className="t3">{err}</div> : !items ? <div className="t3">Cargando…</div>
+        : blocks.map((b) => <BlockView key={'ant' + blockKey(b)} b={b} s={s} onPath={onPath} />)}
+    </div>}
+  </div>;
+}

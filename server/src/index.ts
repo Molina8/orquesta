@@ -179,10 +179,20 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
 
   // Sesiones.
   if (p === '/api/sessions' && method === 'POST') { const s = await S.createSession(await body(req)); pushProjects(); return json(res, 200, s.view()); }
+  // Mensajes de cualquier sesión, también archivada (la conversación anterior a un cambio de agente).
+  if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/mensajes$/)) && method === 'GET') return json(res, 200, { items: await S.mensajesDe(m[1]) });
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/(\w+)$/))) {
     const s = S.sessions.get(m[1]); if (!s) return json(res, 404, { error: 'Esa sesión ya no existe' });
     const b = method === 'POST' || method === 'PATCH' ? await body(req) : {};
     switch (m[2]) {
+      case 'cambiar': {
+        const d = method === 'POST' ? b : Object.fromEntries(url.searchParams);
+        const destino = { agent: d.agent as AgentId, provider: d.provider || null, model: d.model || null };
+        if (method !== 'POST') return json(res, 200, await S.previsualizarCambio(s, destino));
+        const nueva = await S.cambiarAgente(s, { ...destino, modo: ['reciente', 'limpio'].includes(d.modo) ? d.modo : 'completo' });
+        pushProjects();
+        return json(res, 200, nueva.view());
+      }
       case 'items': return json(res, 200, { items: S.sessionItems(s) });
       case 'send': await S.send(s, b.text || '', b.attachments || [], ['cola', 'parar'].includes(b.how) ? b.how : 'ahora'); return json(res, 200, { ok: true });
       case 'queue': await S.queueAction(s, String(b.id || ''), b.action === 'now' ? 'now' : 'remove'); return json(res, 200, { ok: true });

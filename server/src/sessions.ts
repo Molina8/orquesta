@@ -14,6 +14,7 @@ import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, type AcpInfo } from './acp.ts';
+import { apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
@@ -21,7 +22,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
 type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void };
-export type Statusline = { model?: string; context?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
+export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(100);
@@ -67,7 +68,7 @@ export class Session {
       statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, nameAuto: !!r.name_auto,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
-      agent: this.agent, provider: r.provider || null,
+      agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
       acp: this.isAcp ? { context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model, modes: this.acpInfo?.modes || [], mode: this.acpInfo?.mode || null, name: this.acpInfo?.agent } : null,
     };
   }
@@ -258,7 +259,7 @@ function acpFor(s: Session): AcpAgent {
     mcpServers: [{ name: 'orquesta', url: `${BASE}/mcp/${s.row.token}` }],
     onItems: (items) => { s.save({ last_activity: Date.now() }); bus.emit('items', s.id, items); },
     onBusy: (busy) => setStatus(s, busy ? 'working' : 'idle'),
-    onInfo: (info) => { s.acpInfo = info; if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
+    onInfo: (info) => { s.acpInfo = info; if (info.ventana && !s.row.provider) apuntarVentana(s.agent, info.model, info.ventana); if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
     onPermission: (v, resolve) => addPendingAcp(s, v, resolve),
     onExit: () => { s.alive = false; if (s.status !== 'queued') setStatus(s, 'ended'); changed(); },
   });
@@ -591,6 +592,7 @@ function checkUsage(h5?: number, d7?: number) {
 export function statusline(s: Session, d: any) {
   s.statusline = {
     model: d.model?.display_name, context: d.context_window?.used_percentage,
+    tokens: d.context_window?.total_input_tokens, ventana: d.context_window?.context_window_size,
     rate5h: d.rate_limits?.five_hour?.used_percentage, rate7d: d.rate_limits?.seven_day?.used_percentage,
     // Cuándo se reinicia cada ventana (Claude Code lo da en segundos Unix; aquí, en milisegundos).
     reset5h: d.rate_limits?.five_hour?.resets_at ? d.rate_limits.five_hour.resets_at * 1000 : undefined,
@@ -598,6 +600,7 @@ export function statusline(s: Session, d: any) {
     version: d.version, cost: d.cost?.total_cost_usd, at: Date.now(),
   };
   s.save({ statusline: JSON.stringify(s.statusline) });
+  if (!s.row.provider && s.statusline.ventana) apuntarVentana('claude', familiaClaude(d.model?.id || s.row.model), s.statusline.ventana);
   checkUsage(s.statusline.rate5h, s.statusline.rate7d);
   if (s.status === 'starting') setStatus(s, 'idle');
   changed();
@@ -685,3 +688,58 @@ export function start() {
 }
 
 export const sessionItems = (s: Session): Item[] => (s.isAcp ? acpFor(s).items.filter((i) => !i.hidden) : s.transcript.visible);
+
+// ---------- cambiar de agente (relevo) ----------
+const familiaClaude = (m?: string | null) => m?.toLowerCase().match(/opus|sonnet|haiku/)?.[0] || m || null;
+const gitCorto = (cwd: string) => new Promise<string>((ok) => execFile('git', ['-C', cwd, 'status', '--short'], { timeout: 8000 }, (e, out) => ok(e ? '' : out)));
+export type Destino = { agent: AgentId; provider?: string | null; model?: string | null };
+const nombreAgente = (agent: AgentId, model?: string | null) => `${AGENTS[agent].label}${model ? ` (${model})` : ''}`;
+
+async function datosRelevo(s: Session, d: Destino) {
+  const items = sessionItems(s);
+  const project = q.project(s.row.project_id || '');
+  const modelo = s.statusline.model || s.acpInfo?.models.find((m) => m.id === s.acpInfo?.model)?.label || s.row.model;
+  const ctx = { de: nombreAgente(s.agent, modelo), a: nombreAgente(d.agent, d.model), proyecto: project?.name || path.basename(s.row.cwd), cwd: s.row.cwd, rama: s.rama?.branch || null, cambios: await gitCorto(s.row.cwd) };
+  const ventana = d.provider ? { tokens: 128_000, segura: false } : ventanaDe(d.agent, d.agent === 'claude' ? familiaClaude(d.model) : d.model);
+  return { items, ctx, ventana };
+}
+
+/** Qué pasaría al cambiar de agente: cuánto ocupa la conversación, cuánto el relevo y cuánto admite el destino. */
+export async function previsualizarCambio(s: Session, d: Destino) {
+  if (!AGENTS[d.agent]) throw new Error('Ese agente no existe');
+  const { items, ctx, ventana } = await datosRelevo(s, d);
+  const completo = relevo(items, ctx, Number.MAX_SAFE_INTEGER);
+  const reciente = relevo(items, ctx, Math.floor(ventana.tokens * 0.3));
+  return {
+    de: ctx.de, a: ctx.a,
+    conversacion: s.isAcp ? s.acpInfo?.usados ?? null : s.statusline.tokens ?? null,
+    relevo: completo.tokens, mensajes: completo.total, ventana: ventana.tokens, ventanaSegura: ventana.segura,
+    valoracion: valorar(completo.tokens, ventana.tokens),
+    reciente: { tokens: reciente.tokens, incluidos: reciente.incluidos },
+  };
+}
+
+/** Cambia de agente: abre el nuevo en la misma carpeta y rama con el relevo, y guarda la anterior (archivada y enlazada). */
+export async function cambiarAgente(s: Session, d: Destino & { modo: 'completo' | 'reciente' | 'limpio' }) {
+  if (!AGENTS[d.agent]) throw new Error('Ese agente no existe');
+  const { items, ctx, ventana } = await datosRelevo(s, d);
+  const presupuesto = d.modo === 'reciente' ? Math.floor(ventana.tokens * 0.3) : Math.floor(ventana.tokens * 0.8);
+  const r = relevo(items, ctx, presupuesto, d.modo === 'limpio' ? 'limpio' : 'completo');
+  const nueva = await createSession({ projectId: s.row.project_id || undefined, cwd: s.row.cwd, name: s.row.name, agent: d.agent, provider: d.provider || undefined, model: d.model || undefined, prompt: r.texto });
+  nueva.save({ name_auto: 0, sort: s.row.sort, pinned: s.row.pinned || 0, rama: s.row.rama || null, continua_de: s.id, parent_id: s.row.parent_id, role: s.row.role || null });
+  await archive(s);
+  changed();
+  return nueva;
+}
+
+/** Mensajes de una sesión aunque esté archivada (para ver la conversación anterior a un relevo). */
+export async function mensajesDe(id: string): Promise<Item[]> {
+  const vivo = sessions.get(id);
+  if (vivo) return sessionItems(vivo);
+  const row = q.session(id);
+  if (!row) throw new Error('No existe esa sesión');
+  const s = new Session(row);
+  if (s.isAcp) return acpFor(s).items.filter((i) => !i.hidden);
+  await s.transcript.read().catch(() => []);
+  return s.transcript.visible;
+}

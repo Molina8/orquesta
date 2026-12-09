@@ -36,6 +36,7 @@ for (const sql of [
   'ALTER TABLE sessions ADD COLUMN agent TEXT',
   'ALTER TABLE sessions ADD COLUMN provider TEXT',
   'ALTER TABLE sessions ADD COLUMN acp_session TEXT',
+  'ALTER TABLE sessions ADD COLUMN continua_de TEXT',
 ]) { try { db.exec(sql); } catch { /* ya existe */ } }
 
 export type ProjectRow = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
@@ -44,7 +45,7 @@ export type SessionRow = {
   created_at: number; transcript_path: string | null; status: string; model: string | null; mode: string | null;
   statusline: string | null; last_activity: number | null; seen_at: number | null; stopped_at: number | null; effort: string | null; archived: number; sort: number;
   name_auto?: number; pinned?: number; role?: string | null; result?: string | null; rama?: string | null; ocultos?: string | null; contexto?: string | null;
-  agent?: string | null; provider?: string | null; acp_session?: string | null;
+  agent?: string | null; provider?: string | null; acp_session?: string | null; continua_de?: string | null;
 };
 
 export const q = {

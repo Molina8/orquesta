@@ -17,7 +17,7 @@ export type Session = {
   pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; nameAuto?: boolean;
   rama?: { branch: string; base: string } | null;
   queue?: { id: string; text: string }[];
-  agent?: AgentId; provider?: string | null;
+  agent?: AgentId; provider?: string | null; continuaDe?: string | null;
   acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
 };
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';

@@ -14,6 +14,8 @@ export type AcpInfo = {
   canLoad: boolean; images: boolean;
   /** Porcentaje de contexto usado, si el agente lo cuenta. */
   context?: number;
+  /** Ventana de contexto y tokens usados, según el propio agente (usage_update). */
+  ventana?: number; usados?: number;
 };
 export type PermissionView = { tool: string; input: any; title: string; always: boolean };
 export type AcpDecision = { behavior?: string; always?: boolean };
@@ -274,7 +276,7 @@ export class AcpAgent {
         this.add({ id: 'p' + crypto.randomBytes(5).toString('hex'), ts: Date.now(), kind: 'event', event: 'local', text: `Plan:\n${text}`, meta: { plan: true } });
         return;
       }
-      case 'usage_update': if (u.size) { this.info.context = Math.round((u.used / u.size) * 1000) / 10; this.o.onInfo(this.info); } return;
+      case 'usage_update': if (u.size) { this.info.context = Math.round((u.used / u.size) * 1000) / 10; this.info.ventana = u.size; this.info.usados = u.used; this.o.onInfo(this.info); } return;
       case 'current_mode_update': this.info.mode = u.currentModeId || u.modeId; this.o.onInfo(this.info); return;
       case 'config_option_update': case 'config_options_update': if (u.configOptions) this.readOptions({ configOptions: u.configOptions }); return;
       default: return;

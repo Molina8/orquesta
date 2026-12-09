@@ -4,6 +4,7 @@ import { Icon, ProjIcon, glyphOf } from '../icons';
 import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
+import { CambiarAgenteHost } from './CambiarAgente';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
@@ -51,6 +52,7 @@ export function App() {
     <Viewer />
     <ProjectDialog />
     <Dialogs />
+    <CambiarAgenteHost />
     {!mobile && <Palette />}
   </>;
 }
