@@ -999,15 +999,15 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .modo .pt { position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; }
 .side.bots .side-list { padding-top: 6px; }
 .bt-rol { font-size: 10.5px; color: var(--t2); border: 1px solid var(--border-2); border-radius: 5px; padding: 0 5px; line-height: 16px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
-.bt-nueva { width: 26px; height: 26px; margin: 0; border-radius: 50%; border: 1.5px dashed var(--border-2); display: grid; place-items: center; color: var(--t3); }
+.bt-nueva { width: 32px; height: 32px; margin: 0; border-radius: 50%; border: 1.5px dashed var(--border-2); display: grid; place-items: center; color: var(--t3); }
 /* Lista de batutas en modo bot: fijadas, sueltas y grupos; se arrastran para ordenarlas. */
 .bt-lista { padding-top: 8px; }
-.bt-row { grid-template-columns: 30px minmax(0, 1fr) auto auto; padding-top: 6px; padding-bottom: 6px; }
-.bt-mini { width: 30px; height: 30px; display: grid; place-items: center; }
+.bt-row { grid-template-columns: 42px minmax(0, 1fr) auto auto; column-gap: 12px; padding-top: 7px; padding-bottom: 7px; }
+.bt-mini { width: 42px; height: 42px; display: grid; place-items: center; }
 .bt-row .rt .pin { margin-right: 4px; vertical-align: -1px; color: var(--t3); }
 .bt-mas { display: none; color: var(--t3); padding: 2px; border-radius: 5px; } .bt-mas:hover { color: var(--text); background: var(--s2); }
 .bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; }
-.bt-fijadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 2px; padding: 2px 0 4px; }
+.bt-fijadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 2px; padding: 2px 0 4px; }
 .bt-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 10px; min-width: 0; position: relative; }
 .bt-tile:hover { background: var(--s1); } .bt-tile.sel { background: var(--s2); }
 .bt-tile .bn { font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1018,7 +1018,7 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-grupo { display: flex; align-items: center; gap: 5px; width: 100%; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--t2); text-align: left; }
 .bt-grupo .t3 { font-weight: 400; margin-left: 2px; }
 .bt-grupo .chev-p { transition: transform .15s; } .bt-grupo .chev-p.open { transform: rotate(90deg); }
-.bt-nueva-fila { grid-template-columns: 30px minmax(0, 1fr); margin-top: 4px; }
+.bt-nueva-fila { grid-template-columns: 42px minmax(0, 1fr); margin-top: 4px; }
 .side-link .pt { position: static; width: 7px; height: 7px; margin-left: 4px; }
 .side-link .t3 { margin-left: 4px; font-size: 12px; }
 .bt-rutina { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
