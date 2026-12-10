@@ -20,6 +20,8 @@ import { Transcript } from './transcript.ts';
 import { handleMcp } from './mcp.ts';
 import * as B from './boveda.ts';
 import * as R from './rutinas.ts';
+import * as BT from './batutas.ts';
+import * as BTT from './batutas-trabajo.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
 import { panic, releaseBrake, serverReport, startMonitor, limits } from './monitor.ts';
 import { CFG, saveCfg } from './config.ts';
@@ -340,6 +342,21 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   }
   if (p === '/api/push/test' && method === 'POST') { await push({ title: 'Orquesta', body: 'Las notificaciones funcionan en este dispositivo.', url: '/', tag: 'prueba' }); return json(res, 200, { ok: true }); }
   // Recetas, tareas programadas y parte de la mañana.
+  // ---------- batutas (bots) ----------
+  if (p === '/api/batutas' && method === 'GET') return json(res, 200, { batutas: BTT.vista(), formas: BT.FORMAS, colores: BT.COLORES });
+  if (p === '/api/batutas' && method === 'POST') { const b = BT.guardarBatuta(await body(req)); pushBatutas(); return json(res, 200, b); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarBatuta(m[1]); pushBatutas(); S.changed(); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/encargar$/)) && method === 'POST') {
+    const b = await body(req); const s = await BTT.encargar(m[1], String(b.encargo || ''), { nombre: b.nombre ? String(b.nombre) : undefined });
+    pushProjects(); return json(res, 200, s.view());
+  }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas$/)) && method === 'POST') { const b = await body(req); const n = BT.apuntar(m[1], String(b.texto || '')); pushBatutas(); return json(res, 200, n); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas\/([\w-]+)$/)) && method === 'DELETE') { BT.olvidar(m[1], m[2]); pushBatutas(); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/skills$/)) && method === 'POST') { BT.guardarSkill(m[1], await body(req)); pushBatutas(); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/skills\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarSkill(m[1], m[2]); pushBatutas(); return json(res, 200, { ok: true }); }
+  if (p === '/api/batutas/tareas' && method === 'POST') { const t = BT.guardarTarea(await body(req)); pushBatutas(); return json(res, 200, t); }
+  if ((m = p.match(/^\/api\/batutas\/tareas\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarTarea(m[1]); pushBatutas(); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/batutas\/tareas\/([\w-]+)\/lanzar$/)) && method === 'POST') { const s = await BTT.lanzarTarea(m[1]); pushBatutas(); pushProjects(); return json(res, 200, s.view()); }
   if (p === '/api/recipes' && method === 'GET') return json(res, 200, { recipes: R.recipes(), schedules: R.schedules(), parteHora: CFG.parteHora || null });
   if (p === '/api/recipes' && method === 'POST') return json(res, 200, R.saveRecipe(await body(req)));
   if ((m = p.match(/^\/api\/recipes\/([\w-]+)$/)) && method === 'DELETE') { R.deleteRecipe(m[1]); return json(res, 200, { ok: true }); }
@@ -386,6 +403,8 @@ function state() {
   return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate() };
 }
 const pushProjects = () => all({ t: 'projects', list: listProjects() });
+const pushBatutas = () => all({ t: 'batutas' });
+S.bus.on('batutas', pushBatutas);
 
 S.bus.on('sessions', (list) => all({ t: 'sessions', list }));
 S.bus.on('items', (id: string, items) => { for (const c of clients) if (c.subs?.has(id)) send(c, { t: 'items', id, items }); });

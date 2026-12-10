@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as S from './sessions.ts';
 import { q } from './db.ts';
 import * as B from './boveda.ts';
+import * as BT from './batutas.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_DEPTH = 2; // directora → hija → nieta como mucho
@@ -59,6 +60,19 @@ export const TOOLS = [
   {
     name: 'avisar', description: 'Manda un aviso breve al móvil del usuario (úsalo solo para algo que de verdad deba saber ya).',
     inputSchema: { type: 'object', required: ['mensaje'], properties: { mensaje: { type: 'string' } } },
+  },
+];
+
+/** Herramientas que solo ven las sesiones de una batuta: su cuaderno. */
+export const TOOLS_BATUTA = [
+  {
+    name: 'cuaderno_apuntar',
+    description: 'Apunta en tu cuaderno de batuta algo que te servirá en próximos trabajos (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario). Una frase. Nunca datos personales ni secretos.',
+    inputSchema: { type: 'object', required: ['nota'], properties: { nota: { type: 'string', description: `La nota, en español (máximo ${BT.MAX_NOTA} caracteres).` } } },
+  },
+  {
+    name: 'cuaderno_olvidar', description: 'Borra de tu cuaderno una nota que ya no vale (su id va entre paréntesis en tus instrucciones).',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
 ];
 
@@ -144,6 +158,14 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       return a.cerrar ? 'Cerrada.' : 'Interrumpida.';
     }
     case 'avisar': S.bus.emit('push', me, String(a.mensaje || '').slice(0, 200)); return 'Aviso enviado.';
+    case 'cuaderno_apuntar': case 'cuaderno_olvidar': {
+      const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
+      if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene cuaderno.');
+      if (name === 'cuaderno_olvidar') return BT.olvidar(b.id, String(a.id || '')) ? 'Nota borrada.' : 'No encuentro esa nota.';
+      const n = BT.apuntar(b.id, String(a.nota || ''));
+      S.bus.emit('batutas');
+      return `Apuntado (${n.id}).`;
+    }
   }
   throw new Error(`Herramienta desconocida: ${name}`);
 }
@@ -171,7 +193,7 @@ export async function handleMcp(me: S.Session, req: IncomingMessage, res: Server
       });
     }
     case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: TOOLS });
+    case 'tools/list': return ok({ tools: me.row.batuta_id ? [...TOOLS, ...TOOLS_BATUTA] : TOOLS });
     case 'tools/call': {
       try {
         const text = await call(me, msg.params?.name, msg.params?.arguments || {}, (f) => res.on('close', () => { if (!res.writableEnded) f(); }));

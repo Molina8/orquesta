@@ -10,6 +10,7 @@ import { COLOR_MARCA, Marca } from '../marcas';
 import { cambiarAgente } from './CambiarAgente';
 import { openProjectDialog } from './ProjectDialog';
 import { useDraftKeys } from '../drafts';
+import { BatutasLateral } from './Batutas';
 
 export function sessionSubtitle(s: Session, ind: Indicator) {
   if (s.pending.length) return pendingHeadline(s.pending[0]);
@@ -23,9 +24,11 @@ export function sessionSubtitle(s: Session, ind: Indicator) {
 
 export function useGrouped() {
   const projects = useStore((s) => s.projects);
-  const sessions = useStore((s) => s.sessions);
+  const todas = useStore((s) => s.sessions);
   const prefs = usePrefs();
   const items = useStore((s) => s.items);
+  // Los trabajos de las batutas viven en el modo bot.
+  const sessions = useMemo(() => todas.filter((s) => !s.batutaId), [todas]);
   return useMemo(() => {
     // Prioridad: lo que te necesita, lo que falló, lo terminado sin ver, lo que trabaja, la cola y el resto.
     const RANK: Record<string, number> = { needs: 0, fail: 1, done: 2, working: 3, starting: 3, queued: 4 };
@@ -98,8 +101,10 @@ export function Sidebar({ sel }: { sel?: string }) {
   };
   const inProject = (pid: string) => sessions.filter((x) => x.projectId === pid);
 
+  const bots = prefs.modo === 'bot';
   return (
-    <aside className="side">
+    <aside className={'side' + (bots ? ' bots' : '')}>
+      {bots ? <BatutasLateral sel={sel} /> : <>
       <div className="side-tabs">
         <div className="seg" role="tablist">
           <button className={prefs.sideTab === 'proyectos' ? 'on' : ''} onClick={() => setPrefs({ sideTab: 'proyectos' })}>Proyectos</button>
@@ -122,7 +127,7 @@ export function Sidebar({ sel }: { sel?: string }) {
             );
           })
           : <ByStatus sessions={sessions} items={items} row={(x) => row(x, false, undefined, projects.find((p) => p.id === x.projectId))} />}
-      </div>
+      </div></>}
       <BrakeNote />
       <UpdateNote />
       <div className="side-links">

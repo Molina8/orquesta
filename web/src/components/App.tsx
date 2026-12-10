@@ -25,6 +25,7 @@ import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
+import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, ModoSwitch, useNombreBatuta } from './Batutas';
 
 const mq = matchMedia('(max-width: 820px)');
 const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
@@ -48,6 +49,9 @@ export function App() {
   const waiting = useStore((st) => st.sessions.filter((x) => x.pending.length || x.status === 'needs_you').length);
   useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (current ? `${current.name} · Orquesta` : 'Orquesta'); setBadge(waiting); }, [current?.name, waiting]);
 
+  // El modo sigue a lo que abres: un trabajo o la ficha de una batuta, modo bot; una sesión normal, modo código.
+  const modoDe = route.view === 'batuta' || current?.batutaId ? 'bot' : current ? 'codigo' : null;
+  useEffect(() => { if (modoDe && (prefs.modo || 'codigo') !== modoDe) setPrefs({ modo: modoDe }); }, [modoDe]);
   // Enlaces antiguos a #/servidor: ahora es Ajustes › Monitor.
   useEffect(() => { if (route.view === 'server') { abrirAjustes('monitor'); history.replaceState(null, '', '#/'); dispatchEvent(new HashChangeEvent('hashchange')); } }, [route.view]);
   if (!ready) return <div className="splash"><span className="st starting" /></div>;
@@ -83,7 +87,8 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
           : <SessionView s={current} onPath={onPath} />)}
         {route.view === 'session' && !current && <Gone />}
         {route.view === 'new' && <NewSession projectId={route.projectId} />}
-        {route.view === 'home' && <Welcome />}
+        {route.view === 'home' && (prefs.modo === 'bot' ? <BatutasInicio /> : <Welcome />)}
+        {route.view === 'batuta' && <BatutaFicha id={route.id} />}
         {route.view === 'history' && <Historial id={route.id} />}
         {route.view === 'map' && <Partitura />}
         {route.view === 'recipes' && <Recetas />}
@@ -100,6 +105,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
   const machine = useStore((s) => s.machine);
   const connected = useStore((s) => s.connected);
   const project = useStore((s) => s.projects.find((p) => p.id === current?.projectId));
+  const batuta = useNombreBatuta(current?.batutaId);
   const menu = useMenu(), sess = useMenu(), splitMenu = useMenu();
   const others = useStore((s) => s.sessions).filter((x) => x.id !== current?.id);
   const [files, setFiles] = useState<number | null>(null);
@@ -113,13 +119,15 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
       <div className="tb-left">
         <button className="tb-btn" onClick={() => setPrefs({ sidebar: !prefs.sidebar })} aria-label="Barra lateral"><Icon n="sidebar" /></button>
         <button className="tb-btn box machine" onClick={menu.open} title="Cambiar de servidor"><span className={'dot-online' + (connected ? '' : ' off')} />{machine}<Icon n="updown" size={12} /></button>
+        <ModoSwitch />
         <button className="tb-btn" onClick={showPalette} title={`Buscar y órdenes (${MOD}K)`}><Icon n="search" /></button>
       </div>
       <div className="tb-title">
         {current && <>
-          <SessionIcon s={current} size="sm" />
+          {current.batutaId ? <BatutaDeSesion s={current} /> : <SessionIcon s={current} size="sm" />}
           <button className="name" onClick={sess.open} style={{ fontWeight: 500 }}>{current.name}</button>
-          {project && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {project.name}</span>}
+          {batuta && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {batuta}</span>}
+          {project && !current.batutaId && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {project.name}</span>}
           <span className="quien" title="Agente y cuenta con los que trabaja esta sesión">{cuentaSesion(current).nombre}<i>·</i>{cuentaSesion(current).cuenta}</span>
         </>}
       </div>
@@ -168,10 +176,11 @@ function PaneHead({ s }: { s: Session }) {
 }
 
 function SessionView({ s, onPath }: { s: Session; onPath: (p: string) => void }) {
+  const batuta = useNombreBatuta(s.batutaId);
   return <>
     <Chat s={s} onPath={onPath} />
     {s.status === 'ended' && <div className="ended-bar"><Icon n="stop" size={14} />{agentName(s)} está cerrado en esta sesión. Si escribes, se reanuda.<button className="btn" onClick={() => act(s.id, 'resume')}>Reanudar</button></div>}
-    <Composer s={s} autoFocus />
+    <Composer s={s} autoFocus placeholder={batuta ? `Escribe a ${batuta}` : undefined} />
   </>;
 }
 
@@ -310,6 +319,8 @@ function MobileShell({ route, current }: ShellProps) {
     </div>
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
+  if (route.view === 'batuta') return <div className="win"><MobileHead title="Batuta" /><main className="main"><BatutaFicha id={route.id} /></main></div>;
+  if (getPrefs().modo === 'bot') return <div className="win"><div className="m-chathead m-bots-h"><button className="round" style={{ background: 'none' }} onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button><div className="ct"><b>Batutas</b></div><ModoSwitch /></div><main className="main m-bots"><BatutasLateral /></main></div>;
   if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
   if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;
   if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;
@@ -376,7 +387,7 @@ function MobileHome() {
     <div className="m-home">
       <div className="m-fija">
         <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
-          <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button></div></div>
+          <div style={{ display: 'flex', gap: 10 }}><ModoSwitch /><button className="round" onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button></div></div>
         <div className="m-sub"><button className="m-maq" onClick={menu.open} aria-label="Cambiar de servidor">{machine}<Icon n="updown" size={11} /></button> · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
       </div>
       <div className="m-scroll">

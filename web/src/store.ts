@@ -20,6 +20,8 @@ export type Session = {
   queue?: { id: string; text: string }[];
   agent?: AgentId; provider?: string | null; continuaDe?: string | null;
   acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
+  /** Batuta (bot) de la que es este trabajo. */
+  batutaId?: string | null;
 };
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
 export type AgentsView = {
@@ -112,8 +114,10 @@ function handle(m: any) {
       set({ ready: true, machine: m.machine, colors: m.colors, projects: m.projects, sessions: m.sessions, system: m.system, brake: m.brake || state.brake });
       if (m.update) setUpdate(m.update);
       if (prev.length) notifyChanges(prev, m.sessions);
+      dispatchEvent(new Event('orq-batutas'));
       break;
     }
+    case 'batutas': dispatchEvent(new Event('orq-batutas')); break;
     case 'projects': set({ projects: m.list }); break;
     case 'sessions': notifyChanges(state.sessions, m.list); set({ sessions: m.list }); break;
     case 'system': set({ system: m.system, ...(m.brake ? { brake: m.brake } : {}) }); break;
@@ -186,7 +190,7 @@ export async function upload(file: File | Blob, sessionId?: string, name?: strin
 }
 
 // ---------- navegación (hash) ----------
-export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'connectors' } | { view: 'recipes' };
+export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'connectors' } | { view: 'recipes' } | { view: 'batuta'; id: string };
 export function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b] = h.split('/');
@@ -197,6 +201,7 @@ export function parseRoute(): Route {
   if (a === 'mapa') return { view: 'map' };
   if (a === 'recetas') return { view: 'recipes' };
   if (a === 'conectores') return { view: 'connectors' };
+  if (a === 'b' && b) return { view: 'batuta', id: b };
   return { view: 'home' };
 }
 export const go = (path: string) => { if (location.hash !== '#/' + path) location.hash = '/' + path; };
@@ -207,7 +212,7 @@ export const useRoute = () => useSyncExternalStore((l) => { routeListeners.add(l
 const currentSessionId = () => (route.view === 'session' && document.visibilityState === 'visible' ? route.id : null);
 
 // ---------- preferencias ----------
-export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow };
+export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow; /** Modo código (proyectos y sesiones) o modo bot (batutas). */ modo?: 'codigo' | 'bot' };
 const PREFS_KEY = 'orq-prefs';
 let prefs: Prefs = { theme: 'dark', sideTab: 'proyectos', sort: 'manual', sidebar: true, panel: null, panelWide: false, split: [], folded: [], sendHow: 'ahora', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
 // Antes la vista dividida guardaba una sola sesión.
