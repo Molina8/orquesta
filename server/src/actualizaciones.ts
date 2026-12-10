@@ -66,14 +66,16 @@ export function startUpdateChecks(onNew: (u: Update) => void) {
 }
 
 // ---------- actualizar desde la app ----------
+const LOCKS = ['server/package-lock.json', 'web/package-lock.json'];
 const q = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
 /** Órdenes para actualizar la instalación de `dir`. Solo si está en main y sin cambios sin guardar (para no pisar nada). */
 export function planActualizacion(dir = ROOT): string {
   const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
   if (git('rev-parse', '--abbrev-ref', 'HEAD') !== 'main') throw new Error('La instalación no está en la rama main: actualízala a mano');
-  if (git('status', '--porcelain', '--untracked-files=no')) throw new Error('La instalación tiene cambios sin guardar: actualízala a mano para no perderlos');
+  // Los package-lock.json los reescribe npm al instalar: no cuentan como cambios tuyos y se reponen antes de traer la versión.
+  if (git('status', '--porcelain', '--untracked-files=no', '--', '.', ...LOCKS.map((f) => `:!${f}`))) throw new Error('La instalación tiene cambios sin guardar: actualízala a mano para no perderlos');
   const d = q(dir);
-  return `set -e; git -C ${d} pull --ff-only; cd ${d}/server && npm install; cd ${d}/web && npm install && npm run build; systemctl --user restart orquesta`;
+  return `set -e; git -C ${d} checkout -- ${LOCKS.join(' ')}; git -C ${d} pull --ff-only; cd ${d}/server && npm install; cd ${d}/web && npm install && npm run build; systemctl --user restart orquesta`;
 }
 
 let lanzada = 0;

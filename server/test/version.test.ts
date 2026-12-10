@@ -29,3 +29,12 @@ test('la versión siguiente sale de la etiqueta de la pull request', () => {
   assert.equal(siguienteVersion('1.11.3', ['patch', 'major']), '2.0.0', 'manda la más grande');
   assert.equal(siguienteVersion('1.11.3', ['sin versión', 'minor']), null, 'sin versión: no se publica');
 });
+
+test('los package-lock.json llevan la misma versión (si no, npm los cambia al actualizar y la instalación queda «con cambios»)', () => {
+  const v = json('server/package.json').version;
+  for (const f of ['server/package-lock.json', 'web/package-lock.json', 'desktop/package-lock.json']) {
+    const l = json(f);
+    assert.equal(l.version, v, f);
+    assert.equal(l.packages[''].version, v, f + ' (packages[""])');
+  }
+});
