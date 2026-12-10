@@ -965,7 +965,7 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .mu.falla .cuerpo { transform: scale(1.02, .9); }
 
 /* Al pasar el ratón por el muñeco o por lo que lo contiene (casilla, fila, cabecera, selector de aspecto), se anima. */
-:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu .ojo { animation: mu-parpadeo 2.6s infinite; }
+:is(.mu, .row, .bt-tile, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu .ojo { animation: mu-parpadeo 2.6s infinite; }
 :is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.reposo .cuerpo { animation: mu-respirar 1.9s ease-in-out infinite; }
 :is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.reposo .mirada { animation: mu-mirar 3.2s ease-in-out infinite; }
 :is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.trabaja .cuerpo { animation: mu-botar .52s cubic-bezier(.3,0,.4,1) infinite alternate; }
@@ -1007,6 +1007,13 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-row .rt .pin { margin-right: 4px; vertical-align: -1px; color: var(--t3); }
 .bt-mas { display: none; color: var(--t3); padding: 2px; border-radius: 5px; } .bt-mas:hover { color: var(--text); background: var(--s2); }
 .bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; }
+.bt-fijadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 2px; padding: 2px 0 4px; }
+.bt-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 10px; min-width: 0; position: relative; }
+.bt-tile:hover { background: var(--s1); } .bt-tile.sel { background: var(--s2); }
+.bt-tile .bn { font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-tile.dragging { opacity: .4; }
+.bt-tile.drop-left { box-shadow: inset 2px 0 0 var(--work); } .bt-tile.drop-right { box-shadow: inset -2px 0 0 var(--work); }
+.bt-tile .mu-w { pointer-events: none; }
 .bt-sep { height: 1px; background: var(--border); margin: 6px 8px; }
 .bt-grupo { display: flex; align-items: center; gap: 5px; width: 100%; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--t2); text-align: left; }
 .bt-grupo .t3 { font-weight: 400; margin-left: 2px; }

@@ -77,7 +77,7 @@ export function ModoSwitch() {
 // ---------- lista de la izquierda en modo bot ----------
 type Arrastre = { id: string; sobre?: string; despues?: boolean; grupo?: string } | null;
 
-function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu }: { b: Batuta; sel: boolean; arr: Arrastre; setArr: (a: Arrastre) => void; soltar: (destino: Batuta, despues: boolean) => void; onMenu: (b: Batuta, el: HTMLElement) => void }) {
+function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta; sel: boolean; arr: Arrastre; setArr: (a: Arrastre) => void; soltar: (destino: Batuta, despues: boolean) => void; onMenu: (b: Batuta, el: HTMLElement) => void; grande?: boolean }) {
   const e = useEstadoBatuta(b.id);
   const chat = useStore((st) => st.sessions.find((x) => x.id === b.chat_id));
   const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
@@ -86,14 +86,18 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu }: { b: Batuta; sel: b
   return <div draggable
     onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', b.id); setArr({ id: b.id }); }}
     onDragEnd={() => setArr(null)}
-    onDragOver={(ev) => { if (!arr || arr.id === b.id) return; ev.preventDefault(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); const despues = ev.clientY > r.top + r.height / 2; if (arr.sobre !== b.id || arr.despues !== despues) setArr({ id: arr.id, sobre: b.id, despues }); }}
+    onDragOver={(ev) => { if (!arr || arr.id === b.id) return; ev.preventDefault(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); const despues = grande ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2; if (arr.sobre !== b.id || arr.despues !== despues) setArr({ id: arr.id, sobre: b.id, despues }); }}
     onDrop={(ev) => { ev.preventDefault(); if (arr && arr.id !== b.id) soltar(b, !!arr.despues); setArr(null); }}>
+    {grande ? <button className={'bt-tile' + (sel ? ' sel' : '') + (arr?.sobre === b.id ? (arr.despues ? ' drop-right' : ' drop-left') : '') + (arr?.id === b.id ? ' dragging' : '')}
+      onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}${b.rol ? ' · ' + b.rol : ''}`}>
+      <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={50} /><span className="bn">{b.nombre}</span>
+    </button> :
     <button className={cls} onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
       <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={30} /></span>
-      <div style={{ minWidth: 0 }}><div className="rt">{b.fijada ? <Icon n="pin" size={11} className="pin" /> : null}{b.nombre}</div><div className="rs">{linea}</div></div>
+      <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className="rs">{linea}</div></div>
       <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
       <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
-    </button>
+    </button>}
   </div>;
 }
 /** Primera línea de lo último que dijo, para la lista (como en una app de mensajes). */
@@ -126,19 +130,19 @@ export function BatutasLateral({ sel }: { sel?: string }) {
   };
   const soltarEnGrupo = (g: string) => { if (arr) colocar(arr.id, { grupo: g, fijada: false }); setArr(null); };
   const abrirMenu = (b: Batuta, el: HTMLElement) => { setDeMenu(b); menu.open({ currentTarget: el } as any); };
-  const fila = (b: Batuta) => <FilaBatuta key={b.id} b={b} sel={selB === b.id} arr={arr} setArr={setArr} soltar={soltar} onMenu={abrirMenu} />;
+  const fila = (b: Batuta, grande = false) => <FilaBatuta key={b.id} b={b} sel={selB === b.id} arr={arr} setArr={setArr} soltar={soltar} onMenu={abrirMenu} grande={grande} />;
   const rutinasHoy = sessions.filter((s) => s.rutina && s.createdAt > new Date().setHours(0, 0, 0, 0));
   const rutinasMal = rutinasHoy.filter((s) => s.pending.length || s.status === 'needs_you').length;
   return <>
     <div className="side-list bt-lista">
-      {sec.fijadas.map(fila)}
+      {sec.fijadas.length > 0 && <div className="bt-fijadas">{sec.fijadas.map((b) => fila(b, true))}</div>}
       {sec.fijadas.length > 0 && (sec.sueltas.length > 0 || grupos.length > 0) && <div className="bt-sep" />}
-      {sec.sueltas.map(fila)}
+      {sec.sueltas.map((b) => fila(b))}
       {sec.grupos.map((g) => <section key={g.nombre} className="pg">
         <button className="bt-grupo" onClick={() => plegar(g.nombre)} onDragOver={(ev) => { if (arr) ev.preventDefault(); }} onDrop={(ev) => { ev.preventDefault(); soltarEnGrupo(g.nombre); }}>
           <Icon n="right" size={13} className={'chev-p' + (plegados.has('g:' + g.nombre) ? '' : ' open')} />{g.nombre}<span className="t3">{g.batutas.length}</span>
         </button>
-        {!plegados.has('g:' + g.nombre) && g.batutas.map(fila)}
+        {!plegados.has('g:' + g.nombre) && g.batutas.map((b) => fila(b))}
       </section>)}
       <button className={'row bt-row bt-nueva-fila' + (route.view === 'batuta' && route.id === 'nueva' ? ' sel' : '')} onClick={() => go('b/nueva')}>
         <span className="bt-mini"><span className="bt-nueva"><Icon n="plus" size={15} /></span></span><div className="rt t2">Nueva batuta</div>
