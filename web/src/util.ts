@@ -275,6 +275,15 @@ export function untilText(ts: number) {
   return dd === 1 ? '1 día' : `${dd} días`;
 }
 
+/** Cuenta atrás corta para la barra inferior: «35m», «2h 48m», «4d 6h». */
+export function cuentaAtras(ts: number) {
+  const m = Math.max(0, Math.floor((ts - Date.now()) / 60e3));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d) return h ? `${d}d ${h}h` : `${d}d`;
+  if (h) return mm ? `${h}h ${mm}m` : `${h}h`;
+  return `${mm}m`;
+}
+
 // ---------- agente y cuenta de cada sesión ----------
 const NOMBRE_AGENTE: Record<string, string> = { claude: 'Claude', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };
 const CUENTA_PROPIA: Record<string, string> = { claude: 'Tu suscripción', antigravity: 'Cuenta de Google', codex: 'Cuenta de ChatGPT', opencode: 'Modelos de OpenCode' };
@@ -314,4 +323,9 @@ export function usoPorCuenta(sessions: Session[]): UsoCuenta[] {
 export type Punto = 'trabaja' | 'pregunta' | 'listo' | 'falla' | 'cola';
 export function puntoEstado(ind: string): Punto | null {
   return ({ working: 'trabaja', starting: 'trabaja', needs: 'pregunta', done: 'listo', fail: 'falla', queued: 'cola' } as Record<string, Punto>)[ind] || null;
+}
+
+/** Texto con el que un elemento elegido en la vista previa entra en tu mensaje: dónde está, su selector y su HTML. */
+export function referenciaElemento(x: { port: number; path: string; selector: string; html: string }) {
+  return `Elemento de la vista previa (localhost:${x.port}${x.path}), selector \`${x.selector}\`:\n\`\`\`html\n${x.html}\n\`\`\``;
 }

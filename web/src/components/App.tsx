@@ -1,4 +1,5 @@
 // Ventana principal: barra de título, barra lateral, chat y panel; en el iPhone, inicio y chat a pantalla completa.
+import { StatusBar } from './StatusBar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
@@ -87,6 +88,7 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
         {route.view === 'connectors' && <Conectores />}
       </main>
       {showPanel && current && <Panel s={current} kind={panel!} filePath={filePath} onClose={close} />}
+      <StatusBar />
     </div>
   );
 }

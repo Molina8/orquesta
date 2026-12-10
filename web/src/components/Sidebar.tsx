@@ -128,7 +128,6 @@ export function Sidebar({ sel }: { sel?: string }) {
         <button className="side-link" onClick={() => go('mapa')}><Icon n="map" size={15} />Partitura</button>
         <button className="side-link" onClick={() => go('historial')}><Icon n="clock" size={15} />Historial</button>
       </div>
-      <Usage onClick={() => go('servidor')} />
 
       {add.anchor && <Popover anchor={add.anchor} onClose={add.close} align="right">
         <MenuItem icon="claude" label="Nueva sesión" onClick={() => { add.close(); go('nueva'); }} />
@@ -273,7 +272,7 @@ export function Usage({ onClick }: { onClick?: () => void }) {
 }
 
 /** Uso de cada cuenta: las ventanas de Claude y lo que se sabe del resto. */
-function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onServidor: () => void }) {
+export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onServidor: () => void }) {
   const cuentas = usoPorCuenta(sessions);
   const barra = (p: number | undefined, nombre: string, reset?: number) => (
     <div className="uso-win">
