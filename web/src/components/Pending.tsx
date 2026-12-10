@@ -10,6 +10,8 @@ const diffLines = (a = '', b = '') => [...a.split('\n').map((l) => '− ' + l), 
 
 export function permissionSummary(p: Pending): { title: string; detail?: string } {
   const i = p.input || {};
+  // Leído de la terminal (el aviso directo se cortó, p. ej. al actualizar Orquesta): solo hay el texto que se ve.
+  if (i.pantalla) return { title: i.titulo || 'Hacer algo que necesita tu permiso', detail: i.detalle || undefined };
   switch (p.tool) {
     case 'Bash': return { title: i.description || 'Ejecutar un comando', detail: i.command };
     case 'Edit': return { title: `Editar ${base(i.file_path)}`, detail: `${i.file_path}\n\n${diffLines(i.old_string, i.new_string)}` };
