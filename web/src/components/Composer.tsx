@@ -36,7 +36,7 @@ const queuedText = (t: string) => {
 };
 
 export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, setMode, placeholder, autoFocus }: {
-  s?: Session; onSend?: (text: string, atts: string[]) => Promise<void> | void;
+  s?: Session; onSend?: (text: string, atts: string[], urls: string[]) => Promise<void> | void;
   model?: string | null; effort?: string | null; mode?: string | null;
   setModel?: (m: string) => void; setEffort?: (e: string) => void; setMode?: (m: string) => void;
   placeholder?: string; autoFocus?: boolean;
@@ -149,7 +149,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
     setD({ k, text: '', atts: [] }); setDraft(k, { text: '', atts: [] });
     // Si no llega a enviarse, el mensaje vuelve al borrador para no perderlo.
     const restore = () => { if (keyRef.current === k) setD({ k, text: t, atts: kept }); else setDraft(k, { text: t, atts: kept }); };
-    if (onSend) { try { await onSend(t, paths); } catch (e) { restore(); throw e; } return; }
+    if (onSend) { try { await onSend(t, paths, urls); } catch (e) { restore(); throw e; } return; }
     if (!s) return;
     const busy = s.status === 'working' || s.status === 'needs_you';
     // Lo encolado lo enseña el servidor en la bandeja de la cola; lo demás aparece ya en el chat.
@@ -170,7 +170,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           </button>
         ))}
       </div>}
-      {s?.queue && s.queue.length > 0 && <div className="qtray">
+      {s?.queue && s.queue.length > 0 && s.status !== 'starting' && <div className="qtray">
         <div className="qh"><Icon n="clock" size={13} />{s.queue.length === 1 ? 'En cola: se enviará cuando termine' : `${s.queue.length} en cola: se enviarán por orden cuando Claude termine`}</div>
         {s.queue.map((x) => { const q = queuedText(x.text); return (
           <div key={x.id} className="qi">

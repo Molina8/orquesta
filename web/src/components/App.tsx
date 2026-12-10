@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, agentName, act, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
+import { AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost } from './CambiarAgente';
@@ -247,7 +247,7 @@ function NewSession({ projectId }: { projectId?: string }) {
   const suggestions = provider ? agents?.providers.find((x) => x.id === provider)?.models || [] : [];
   useEffect(() => { if (projectId) setPid(projectId); }, [projectId]);
   const p = projects.find((x) => x.id === pid);
-  const start = async (prompt: string, attachments: string[]) => {
+  const start = async (prompt: string, attachments: string[], urls: string[] = []) => {
     if (!p) { openProjectDialog(); return; }
     setBusy(true);
     try {
@@ -255,6 +255,8 @@ function NewSession({ projectId }: { projectId?: string }) {
         agent, provider: provider || undefined,
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
+      // El primer mensaje se ve en el chat desde ya, aunque el agente aún esté arrancando.
+      if (prompt.trim() || urls.length) addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
       go(`s/${s.id}`);
     } catch (e: any) { toast(e.message, 'err'); setBusy(false); }
   };
@@ -374,7 +376,8 @@ function MobileHome() {
   const prefs = usePrefs();
   const needs = sessions.filter((s) => s.pending.length);
   const working = sessions.filter((s) => s.status === 'working').length;
-  const row = (s: Session, kid = false) => {
+  const row = (s: Session, kid = false, conProyecto = false) => {
+    const proj = conProyecto ? projects.find((p) => p.id === s.projectId) : undefined;
     const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
     const actions: SwipeAction[] = [
       ...(s.status === 'working' ? [{ label: 'Parar', icon: 'stop', tone: 'warn' as const, run: () => act(s.id, 'stop') }] : []),
@@ -385,7 +388,7 @@ function MobileHome() {
       <SwipeRow key={s.id} actions={actions}>
         <button className={'m-row' + (kid ? ' kid' : '')} onClick={() => go(`s/${s.id}`)}>
           <SessionGlyph s={s} ind={ind} />
-          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{esDirectora(s, sessions) && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
+          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{esDirectora(s, sessions) && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{proj && <span className="rp"><ProjIcon icon={proj.icon} color={proj.color} size={14} />{proj.name} · </span>}{sessionSubtitle(s, ind)}</div></div>
           <div className="when">{ago(s.lastActivity)}</div>
         </button>
       </SwipeRow>
@@ -411,7 +414,7 @@ function MobileHome() {
           </div>
           {prefs.sideTab !== 'estado' && <button className="sort" onClick={sortMenu.open}><Icon n="sort" size={14} />{SORT_LABEL[prefs.sort as keyof typeof SORT_LABEL] || 'Reciente'}</button>}
         </div>
-        {prefs.sideTab === 'estado' && <div className="m-estado"><ByStatus sessions={sessions} items={items} row={(x) => row(x)} /></div>}
+        {prefs.sideTab === 'estado' && <div className="m-estado"><ByStatus sessions={sessions} items={items} row={(x) => row(x, false, true)} /></div>}
         {prefs.sideTab !== 'estado' && projects.map((p) => {
           const list = roots(p.id);
           const plegado = !!p.collapsed && list.length > 0;

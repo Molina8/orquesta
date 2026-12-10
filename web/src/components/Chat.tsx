@@ -52,7 +52,7 @@ export function Chat({ s, onPath }: Props) {
           {outbox.map((o) => (
             <div key={o.key} style={{ display: 'contents' }}>
               <div className="u queued">{o.images.length > 0 && <Thumbs urls={o.images} small />}{o.text}</div>
-              <div className="u-note">{o.how === 'parar' && o.queued ? 'Parándolo para enviárselo…' : o.queued ? 'Lo leerá al terminar el paso que está haciendo' : 'Enviando…'}</div>
+              <div className="u-note">{o.how === 'parar' && o.queued ? 'Parándolo para enviárselo…' : o.queued ? 'Lo leerá al terminar el paso que está haciendo' : s.status === 'starting' ? `Se lo paso en cuanto arranque ${agentName(s)}` : 'Enviando…'}</div>
             </div>
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}
