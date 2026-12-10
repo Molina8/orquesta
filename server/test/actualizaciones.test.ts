@@ -32,3 +32,17 @@ test('busca versión nueva cada hora: al publicar al fusionar una PR, el aviso n
   const { CADA } = await import('../src/actualizaciones.ts');
   assert.ok(CADA <= 3600e3, `cada ${CADA / 3600e3} h`);
 });
+
+test('planActualizacion: los package-lock.json que toca npm no bloquean la actualización, y se reponen antes del pull', async () => {
+  const { planActualizacion } = await import('../src/actualizaciones.ts');
+  const { execFileSync } = await import('node:child_process');
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(process.env.ORQ_DATA!, 'repo-'));
+  const git = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  for (const d of ['server', 'web']) { fs.mkdirSync(path.join(dir, d)); fs.writeFileSync(path.join(dir, d, 'package-lock.json'), '{"version":"1.0.0"}'); }
+  git('add', '.'); git('commit', '-qm', 'x');
+  for (const d of ['server', 'web']) fs.writeFileSync(path.join(dir, d, 'package-lock.json'), '{"version":"1.1.0"}');
+  const plan = planActualizacion(dir);
+  assert.ok(plan.indexOf('checkout -- server/package-lock.json web/package-lock.json') < plan.indexOf('pull --ff-only'), plan);
+});

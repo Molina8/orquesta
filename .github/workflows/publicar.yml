@@ -68,7 +68,9 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           { printf '## %s (#%s)\n\n' "$TITULO" "$PR"; printf '%s\n' "$CUERPO"; } > notas.md
-          gh release create "$TAG" --target main --title "Orquesta $TAG" --notes-file notas.md
+          # Aún no es la «última»: las apps instaladas leen latest.json de la última release, y hasta que
+          # terminen los instaladores no existe. Se marca como última al final (job «notas»).
+          gh release create "$TAG" --target main --title "Orquesta $TAG" --notes-file notas.md --latest=false
 
   escritorio:
     needs: version
@@ -81,6 +83,7 @@ jobs:
     secrets: inherit
 
   # La action de Tauri deja vacío el texto de la release al subir los instaladores: se vuelve a poner al final.
+  # Y, si la app compiló bien, la release pasa a ser la «última» (la que miran las apps instaladas).
   notas:
     needs: [version, escritorio]
     # Aunque falle la app (los instaladores), pero solo si la release se llegó a crear.
@@ -100,3 +103,10 @@ jobs:
         run: |
           { printf '## %s (#%s)\n\n' "$TITULO" "$PR"; printf '%s\n' "$CUERPO"; } > notas.md
           gh release edit "$TAG" --notes-file notas.md
+      - name: Marcar como la última (solo con los instaladores y latest.json ya subidos)
+        if: needs.escritorio.result == 'success'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: gh release edit "$TAG" --latest
