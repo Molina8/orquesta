@@ -16,3 +16,16 @@ test('todas las partes llevan la versión de Orquesta', () => {
   const cargo = fs.readFileSync(path.join(ROOT, 'desktop/src-tauri/Cargo.toml'), 'utf8').match(/^version = "([^"]+)"/m)?.[1];
   assert.equal(cargo, v, 'Cargo.toml');
 });
+
+// Al fusionar una PR en main se publica sola la versión siguiente, según su etiqueta (ver .github/workflows/publicar.yml).
+import { siguienteVersion } from '../../scripts/siguiente-version.mjs';
+
+test('la versión siguiente sale de la etiqueta de la pull request', () => {
+  assert.equal(siguienteVersion('1.11.0', ['major']), '2.0.0');
+  assert.equal(siguienteVersion('1.11.3', ['minor']), '1.12.0');
+  assert.equal(siguienteVersion('1.11.3', ['patch', 'bug']), '1.11.4');
+  assert.equal(siguienteVersion('1.11.3', []), '1.12.0', 'sin etiqueta: minor');
+  assert.equal(siguienteVersion('1.11.3', ['enhancement']), '1.12.0');
+  assert.equal(siguienteVersion('1.11.3', ['patch', 'major']), '2.0.0', 'manda la más grande');
+  assert.equal(siguienteVersion('1.11.3', ['sin versión', 'minor']), null, 'sin versión: no se publica');
+});

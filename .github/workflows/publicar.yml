@@ -1,0 +1,75 @@
+# Al fusionar una pull request en main se publica una versión nueva de Orquesta:
+#   1. Calcula la versión según la etiqueta de la PR: «major», «minor» o «patch» (sin etiqueta, minor; con «sin versión», nada).
+#   2. Pone esa versión en todas las partes (scripts/version.mjs), hace el commit «Versión X» en main y crea la release vX
+#      con el título y la descripción de la PR (es lo que se ve en Ajustes › Acerca de al avisar de la actualización).
+#   3. Compila la app de escritorio y adjunta a la release los instaladores y latest.json (la app instalada se actualiza sola).
+# El paso 3 se llama desde aquí porque una release creada por una action no dispara otras actions.
+name: Publicar versión
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+# Una publicación detrás de otra, nunca dos a la vez (las dos querrían la misma versión).
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Versión siguiente
+        id: v
+        env:
+          ETIQUETAS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          V="$(node scripts/siguiente-version.mjs "$ETIQUETAS")"
+          if [ -z "$V" ]; then echo "La PR lleva «sin versión»: no se publica."; exit 0; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "Versión nueva: $V"
+      - name: Commit «Versión X» en main
+        if: steps.v.outputs.tag
+        env:
+          V: ${{ steps.v.outputs.version }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          node scripts/version.mjs "$V"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Versión $V (#$PR)"
+          git push origin HEAD:main
+      - name: Release
+        if: steps.v.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+          TITULO: ${{ github.event.pull_request.title }}
+          CUERPO: ${{ github.event.pull_request.body }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          { printf '## %s (#%s)\n\n' "$TITULO" "$PR"; printf '%s\n' "$CUERPO"; } > notas.md
+          gh release create "$TAG" --target main --title "Orquesta $TAG" --notes-file notas.md
+
+  escritorio:
+    needs: version
+    if: needs.version.outputs.tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/escritorio.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit
