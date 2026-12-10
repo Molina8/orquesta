@@ -6,18 +6,18 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { prDeRama, branchInfo, removeBranch } from '../src/ramas.ts';
 
-const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+const gitEn = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
 
 /** Repositorio con main y una rama en su propia carpeta (worktree), con un commit que no está en main. */
 function repo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-rama-'));
-  git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'user.email', 'p@p'); git(root, 'config', 'user.name', 'p');
-  fs.writeFileSync(path.join(root, 'a.txt'), 'a'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'a');
+  gitEn(root, 'init', '-q', '-b', 'main');
+  gitEn(root, 'config', 'user.email', 'p@p'); gitEn(root, 'config', 'user.name', 'p');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a'); gitEn(root, 'add', '.'); gitEn(root, 'commit', '-qm', 'a');
   const dir = root + '-wt';
-  git(root, 'worktree', 'add', '-q', '-b', 'mejora', dir, 'main');
-  fs.writeFileSync(path.join(dir, 'b.txt'), 'b'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'b');
-  return { root, dir, head: git(dir, 'rev-parse', 'HEAD'), fin: () => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(dir, { recursive: true, force: true }); } };
+  gitEn(root, 'worktree', 'add', '-q', '-b', 'mejora', dir, 'main');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'b'); gitEn(dir, 'add', '.'); gitEn(dir, 'commit', '-qm', 'b');
+  return { root, dir, head: gitEn(dir, 'rev-parse', 'HEAD'), fin: () => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 test('prDeRama: pregunta a gh por la PR de la rama; sin gh o sin PR, no hay', async () => {
@@ -42,10 +42,10 @@ test('branchInfo: una PR fusionada en GitHub (aunque sea con squash) deja la ram
     // Con algo sin commit, o con un commit que no llegó a la PR, no se cierra sin preguntar.
     fs.writeFileSync(path.join(r.dir, 'c.txt'), 'c');
     assert.equal((await branchInfo(r.root, r.dir, 'mejora', 'main', fusionada)).cerrable, false);
-    git(r.dir, 'add', '.'); git(r.dir, 'commit', '-qm', 'c');
+    gitEn(r.dir, 'add', '.'); gitEn(r.dir, 'commit', '-qm', 'c');
     assert.equal((await branchInfo(r.root, r.dir, 'mejora', 'main', fusionada)).cerrable, false);
     // Abierta: todavía no.
-    const abierta = async () => JSON.stringify({ number: 3, state: 'OPEN', url: 'u', headRefOid: git(r.dir, 'rev-parse', 'HEAD') });
+    const abierta = async () => JSON.stringify({ number: 3, state: 'OPEN', url: 'u', headRefOid: gitEn(r.dir, 'rev-parse', 'HEAD') });
     assert.equal((await branchInfo(r.root, r.dir, 'mejora', 'main', abierta)).cerrable, false);
   } finally { r.fin(); }
 });
@@ -57,6 +57,33 @@ test('removeBranch: con la PR fusionada borra la carpeta y la rama sin pedir for
     await assert.rejects(removeBranch(r.root, r.dir, 'mejora', 'main', false, async () => { throw new Error('sin PR'); }), /commit que no está/);
     await removeBranch(r.root, r.dir, 'mejora', 'main', false, fusionada);
     assert.equal(fs.existsSync(r.dir), false);
-    assert.equal(git(r.root, 'branch', '--list', 'mejora'), '');
+    assert.equal(gitEn(r.root, 'branch', '--list', 'mejora'), '');
   } finally { r.fin(); }
+});
+
+const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { stdio: 'pipe' }).toString().trim();
+
+test('ramas: «si se puede» en una carpeta sin git sigue sin rama y sin error', async () => {
+  const { ramaSiSePuede } = await import('../src/ramas.ts');
+  assert.equal(await ramaSiSePuede(tmp('sin-git-'), 'Contestar correo', 'abcd1234-0000'), null);
+});
+
+test('ramas: «si se puede» en un repositorio sin commits sigue sin rama', async () => {
+  const { ramaSiSePuede } = await import('../src/ramas.ts');
+  const d = tmp('vacio-'); git(d, 'init', '-q', '-b', 'main');
+  assert.equal(await ramaSiSePuede(d, 'Algo', 'abcd1234-0000'), null);
+});
+
+test('ramas: «si se puede» en un repositorio con commits crea la rama propia desde la rama actual', async () => {
+  const { ramaSiSePuede } = await import('../src/ramas.ts');
+  const d = tmp('repo-'); git(d, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(d, 'a.txt'), 'hola');
+  git(d, 'add', '.'); git(d, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'inicio');
+  const r = await ramaSiSePuede(d, 'Arreglar menú', 'abcd1234-0000');
+  assert.ok(r);
+  assert.equal(r.base, 'main');
+  assert.match(r.branch, /^orquesta\/arreglar-menu-abcd$/);
+  assert.ok(fs.existsSync(path.join(r.cwd, 'a.txt')));
+  git(d, 'worktree', 'remove', '--force', r.dir);
 });

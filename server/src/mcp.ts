@@ -23,7 +23,7 @@ export const TOOLS = [
         proveedor: { type: 'string', enum: ['openrouter', 'xai', 'openai'], description: 'Clave de API con la que trabaja (opcional). OpenCode necesita una: xai para Grok.' },
         razonamiento: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
         modo: { type: 'string', enum: ['default', 'acceptEdits', 'plan', 'auto'], description: 'Permisos. Por defecto, los tuyos.' },
-        rama_propia: { type: 'boolean', description: 'Trabaja en su propia rama de git (copia aparte de la carpeta). Úsalo cuando varias hijas vayan a editar el mismo proyecto a la vez, para que no se pisen. Luego tendrás que llevar cada rama a la principal.' },
+        rama_propia: { type: 'boolean', description: 'Trabaja en su propia rama de git (copia aparte de la carpeta). Úsalo cuando varias hijas vayan a editar el mismo proyecto a la vez, para que no se pisen. Cada hija abrirá su pull request; tú las revisas y el usuario valida antes de fusionar.' },
       },
     },
   },

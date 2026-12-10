@@ -1,6 +1,6 @@
 // Ramas propias: cada sesión puede trabajar en un git worktree aparte (~/.orquesta/ramas/…),
 // para que varias sesiones sobre el mismo proyecto no se pisen. Se crean con `git worktree add`;
-// llevarlas a la rama principal lo hace Claude (con un mensaje) y borrarlas, Orquesta.
+// cada una acaba en una pull request que se fusiona cuando el usuario la valida; borrarlas lo hace Orquesta.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
@@ -30,6 +30,15 @@ export async function createBranch(projectPath: string, name: string, id: string
   // Si la sesión trabajaba en una subcarpeta del repositorio, sigue en la misma subcarpeta dentro de la rama.
   const rel = path.relative(root, projectPath);
   return { root, base, branch, cwd: rel && !rel.startsWith('..') ? path.join(dir, rel) : dir, dir };
+}
+
+/** Rama propia si la carpeta es un repositorio git con algún commit; si no, null (la sesión trabaja en la carpeta, sin error). */
+export async function ramaSiSePuede(projectPath: string, name: string, id: string) {
+  try {
+    const root = await git(projectPath, 'rev-parse', '--show-toplevel');
+    await git(root, 'rev-parse', '--verify', 'HEAD');
+  } catch { return null; }
+  return createBranch(projectPath, name, id);
 }
 
 /** Pull request de una rama en GitHub, según `gh`. */
