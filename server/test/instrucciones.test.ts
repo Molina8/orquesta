@@ -33,3 +33,20 @@ test('instrucciones: el reparto que viene en el repositorio pide encargo grande 
   assert.match(r, /crear_sesion/);
   assert.match(r, /hazlo tú/i);
 });
+
+test('instrucciones: una sesión con rama propia trabaja con pull request y no fusiona sin la validación del usuario', async () => {
+  const { componerInstrucciones } = await import('../src/instrucciones.ts');
+  const rama = { branch: 'orquesta/arreglo-ab12', base: 'main', root: '/p', dir: '/r/p-ab12' };
+  const t = componerInstrucciones({ role: null, padre: null, rama }, textos);
+  assert.match(t, /pull request/i);
+  assert.match(t, /gh pr create/);
+  assert.match(t, /no (la )?fusiones/i);
+  assert.match(t, /valid/i);
+});
+
+test('instrucciones: las convenciones del repositorio dicen que nada llega a la rama principal sin validación', async () => {
+  const { leerTextos } = await import('../src/instrucciones.ts');
+  const c = leerTextos().convenciones;
+  assert.match(c, /pull request/i);
+  assert.match(c, /valid/i);
+});

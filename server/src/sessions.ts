@@ -1,5 +1,5 @@
 // Sesiones: Claude Code interactivo real dentro de tmux, observado con hooks HTTP y el transcript.
-import { createBranch } from './ramas.ts';
+import { createBranch, ramaSiSePuede } from './ramas.ts';
 import type { Contexto } from './contexto.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,7 +174,7 @@ function systemPrompt(s: Session) {
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -189,7 +189,8 @@ export async function createSession(o: CreateOpts) {
   const given = (o.name || '').trim();
   const name = given || titleFrom(o.prompt) || 'Sesión nueva';
   let rama: Rama | null = null;
-  if (o.branch) { const r = await createBranch(cwd, name, id); rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
+  const r = o.branch === 'auto' ? await ramaSiSePuede(cwd, name, id) : o.branch ? await createBranch(cwd, name, id) : null;
+  if (r) { rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
   const row: SessionRow = {
     id, project_id: project.id, parent_id: o.parentId || null, name, cwd, token: crypto.randomBytes(24).toString('hex'),
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
