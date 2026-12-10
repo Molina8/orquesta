@@ -128,8 +128,8 @@ export function Sidebar({ sel }: { sel?: string }) {
       <div className="side-links">
         <button className="side-link" onClick={() => go('mapa')}><Icon n="map" size={15} />Partitura</button>
         <button className="side-link" onClick={() => go('historial')}><Icon n="clock" size={15} />Historial</button>
-        <button className="side-link ico" onClick={() => go('recetas')} title="Tareas programadas" aria-label="Tareas programadas"><Icon n="timer" size={15} /></button>
-        <button className="side-link ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
+        <button className="side-link solo-ico" onClick={() => go('recetas')} title="Tareas programadas" aria-label="Tareas programadas"><Icon n="timer" size={15} /></button>
+        <button className="side-link solo-ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
       </div>
 
       {add.anchor && <Popover anchor={add.anchor} onClose={add.close} align="right">
