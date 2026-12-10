@@ -253,6 +253,7 @@ function acpFor(s: Session): AcpAgent {
     itemsFile: path.join(dir, 'chat.json'),
     wrap: hasSystemdRun ? (cmd, args) => ['systemd-run', ['--user', '--scope', '--quiet', `--unit=orq-${s.id.slice(0, 8)}-${Date.now()}`, '-p', `MemoryHigh=${CFG.memoriaSesion || 3}G`, '-p', 'CPUWeight=80', '--', cmd, ...args]] : undefined,
     mcpServers: [{ name: 'orquesta', url: `${BASE}/mcp/${s.row.token}` }],
+    instrucciones: () => systemPrompt(s),
     onItems: (items) => { s.save({ last_activity: Date.now() }); bus.emit('items', s.id, items); },
     onBusy: (busy) => setStatus(s, busy ? 'working' : 'idle'),
     onInfo: (info) => { s.acpInfo = info; if (!s.row.provider) apuntarModelos(s.agent, info.models); if (info.ventana && !s.row.provider) apuntarVentana(s.agent, info.model, info.ventana); if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },

@@ -26,6 +26,8 @@ export type AcpOpts = {
   /** Envoltorio opcional del proceso (p. ej. systemd-run para limitar memoria). */
   wrap?: (cmd: string, args: string[]) => [string, string[]];
   mcpServers?: { name: string; url: string }[];
+  /** Instrucciones de Orquesta (convenciones, reparto…): ACP no tiene prompt de sistema, así que van ocultas en el primer mensaje de cada conversación nueva. */
+  instrucciones?: () => string;
   onItems: (items: Item[]) => void;
   onBusy: (busy: boolean) => void;
   onPermission: (view: PermissionView, resolve: (d: AcpDecision) => void) => () => void;
@@ -47,6 +49,7 @@ export class AcpAgent {
   private tools = new Map<string, Item>();
   private closers = new Set<() => void>();
   private replaying = false;
+  private instrPendientes = false; // conversación nueva: el primer mensaje lleva las instrucciones
   sessionId: string | null = null;
   info: AcpInfo = { models: [], modes: [], canLoad: false, images: false };
   items: Item[] = [];
@@ -98,6 +101,7 @@ export class AcpAgent {
     if (!this.sessionId) {
       r = await this.call('session/new', { cwd: this.o.cwd, mcpServers: mcp });
       this.sessionId = r.sessionId;
+      this.instrPendientes = true;
       if (resumeId) this.event('local', 'Este agente no puede retomar la conversación anterior: empieza una nueva con el mismo proyecto.');
     }
     this.readOptions(r || {});
@@ -127,6 +131,9 @@ export class AcpAgent {
     if (!this.sessionId) throw new Error('El agente aún no está listo');
     this.add({ id: 'u' + crypto.randomBytes(5).toString('hex'), ts: Date.now(), kind: 'user', text, images: images.map((f) => `/api/file?p=${encodeURIComponent(f)}`) });
     const blocks: any[] = [{ type: 'text', text }];
+    const instr = this.instrPendientes ? this.o.instrucciones?.() : '';
+    this.instrPendientes = false;
+    const conInstr = (b: any[]) => (instr ? [{ type: 'text', text: `<instrucciones-de-orquesta>\n${instr}\n</instrucciones-de-orquesta>` }, ...b] : b);
     if (this.info.images) for (const f of images) {
       try {
         const ext = f.split('.').pop()?.toLowerCase();
@@ -137,7 +144,7 @@ export class AcpAgent {
     this.setBusy(true);
     this.current = null; this.thinking = null;
     try {
-      const r = await this.call('session/prompt', { sessionId: this.sessionId, prompt: blocks });
+      const r = await this.call('session/prompt', { sessionId: this.sessionId, prompt: conInstr(blocks) });
       if (r?.stopReason === 'cancelled') this.event('interrupted');
       else if (r?.stopReason === 'refusal') this.event('error', 'El modelo se ha negado a continuar.');
       else if (r?.stopReason === 'max_tokens' || r?.stopReason === 'max_turn_requests') this.event('error', 'Se ha quedado sin margen en este turno.');

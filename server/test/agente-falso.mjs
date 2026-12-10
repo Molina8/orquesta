@@ -30,6 +30,11 @@ async function handle(m) {
     case 'session/prompt': {
       const text = p.prompt.map((b) => b.text || '').join(' ');
       const sid = p.sessionId;
+      if (text.includes('eco')) {
+        // Repite lo que le ha llegado (todos los bloques), para ver qué manda Orquesta de verdad.
+        update(sid, { sessionUpdate: 'agent_message_chunk', messageId: 'e' + seq++, content: { type: 'text', text: 'RECIBIDO: ' + text } });
+        return send({ id: m.id, result: { stopReason: 'end_turn' } });
+      }
       if (text.includes('lento')) {
         await new Promise((ok) => { cancelled = ok; });
         return send({ id: m.id, result: { stopReason: 'cancelled' } });

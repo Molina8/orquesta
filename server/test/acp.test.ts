@@ -149,3 +149,27 @@ test('probarSesion: dice si el agente tiene la sesión iniciada, sin dejarlo abi
   const vivos = execFileSync('ps', ['-eo', 'args']).toString().split('\n').filter((l) => l.includes('agente-falso.mjs') && !l.includes('--test'));
   assert.equal(vivos.length, 0, 'la sonda cierra el agente');
 });
+
+test('instrucciones de Orquesta: van ocultas en el primer mensaje de una conversación nueva, y solo en ese', async () => {
+  const t = arrancar();
+  (t.a as any).o.instrucciones = () => 'INSTRUCCIONES-ORQ';
+  await t.a.start();
+  await t.a.prompt('eco hola');
+  await t.a.prompt('eco otra');
+  const users = t.a.items.filter((i) => i.kind === 'user').map((i) => i.text);
+  assert.deepEqual(users, ['eco hola', 'eco otra'], 'en el chat solo se ve lo que escribió el usuario');
+  const resp = t.a.items.filter((i) => i.kind === 'assistant').map((i) => i.text || '');
+  assert.ok(resp[0].includes('INSTRUCCIONES-ORQ') && resp[0].includes('eco hola'));
+  assert.ok(!resp[1].includes('INSTRUCCIONES-ORQ'));
+  t.a.stop();
+});
+
+test('instrucciones de Orquesta: al retomar una conversación no se repiten', async () => {
+  const t = arrancar();
+  (t.a as any).o.instrucciones = () => 'INSTRUCCIONES-ORQ';
+  await t.a.start('ses-1');
+  await t.a.prompt('eco retomada');
+  const resp = t.a.items.filter((i) => i.kind === 'assistant').map((i) => i.text || '');
+  assert.ok(!resp.at(-1)!.includes('INSTRUCCIONES-ORQ'));
+  t.a.stop();
+});
