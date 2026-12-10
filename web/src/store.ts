@@ -4,6 +4,7 @@ import { cambiarServidor, ruta, servidorActual, wsUrl } from './servidor';
 const sinAcceso = () => { if (servidorActual()) { alert('Ese servidor ya no acepta la conexión: vuelve a añadirlo.'); cambiarServidor(''); } else location.href = '/login.html'; };
 import { useSyncExternalStore } from 'react';
 import { setSessionNames } from './util';
+import { asentar, type Pendiente } from './outbox';
 import { nativeNotify } from './native';
 
 export type Project = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
@@ -38,7 +39,7 @@ export type Item = {
 export type System = { cpu: number; ram: number; ramUsed: number; ramTotal: number; load: number; cores: number; swapUsed?: number; swapTotal?: number; temp?: number | null };
 export type Toast = { id: number; text: string; kind?: 'err' | 'needs' | 'ok'; sessionId?: string };
 export type SendHow = 'ahora' | 'cola' | 'parar';
-export type Outbox = { key: string; sessionId: string; text: string; images: string[]; at: number; queued: boolean; how?: SendHow };
+export type Outbox = Pendiente;
 
 export type Update = { current: string; repo: string; checkedAt: number; latest?: string; newer?: boolean; name?: string; url?: string; notes?: string; publishedAt?: string; error?: string };
 export type ModelInfo = { alias: string; id: string | null; label: string; defaultEffort: string | null };
@@ -116,14 +117,14 @@ function handle(m: any) {
     case 'projects': set({ projects: m.list }); break;
     case 'sessions': notifyChanges(state.sessions, m.list); set({ sessions: m.list }); break;
     case 'system': set({ system: m.system, ...(m.brake ? { brake: m.brake } : {}) }); break;
-    case 'snapshot': set({ items: { ...state.items, [m.id]: m.items } }); settleOutbox(m.id, m.items); break;
+    case 'snapshot': set({ items: { ...state.items, [m.id]: m.items } }); settleOutbox(m.id); break;
     case 'items': {
       const cur = state.items[m.id] || [];
       const idx = new Map(cur.map((it, i) => [it.id, i]));
       const next = cur.slice();
       for (const it of m.items as Item[]) { const i = idx.get(it.id); if (i === undefined) { idx.set(it.id, next.length); next.push(it); } else next[i] = it; }
       set({ items: { ...state.items, [m.id]: next } });
-      settleOutbox(m.id, m.items);
+      settleOutbox(m.id);
       break;
     }
     case 'notice': if (m.text && !/waiting for your input|needs your permission|needs your attention/i.test(m.text)) toast(m.text, undefined, m.id); break;
@@ -142,15 +143,17 @@ function notifyChanges(prev: Session[], next: Session[]) {
 }
 
 // ---------- mensajes enviados que aún no aparecen en el transcript ----------
-export function addOutbox(o: Outbox) { set({ outbox: [...state.outbox, o] }); }
-function settleOutbox(id: string, items: Item[]) {
-  if (!state.outbox.some((o) => o.sessionId === id)) return;
-  const users = items.filter((i) => i.kind === 'user');
-  if (!users.length) return;
-  const out = state.outbox.filter((o) => o.sessionId !== id || !users.some((u) => u.ts >= o.at - 5000 && (norm(u.text) === norm(o.text) || (!o.text && (u.images?.length || 0) > 0))));
-  if (out.length !== state.outbox.length) set({ outbox: out });
+// La regla está en outbox.ts: cada mensaje tuyo nuevo en el chat retira al provisional más antiguo.
+const usados = new Set<string>();
+export function addOutbox(o: Omit<Outbox, 'base'>) {
+  const items = state.items[o.sessionId];
+  set({ outbox: [...state.outbox, { ...o, base: items ? items.filter((i) => i.kind === 'user').length : null }] });
 }
-const norm = (t?: string) => (t || '').replace(/\s+/g, ' ').trim();
+export function dropOutbox(key: string) { set({ outbox: state.outbox.filter((o) => o.key !== key) }); }
+function settleOutbox(id: string) {
+  const out = asentar(state.outbox, id, state.items[id] || [], usados);
+  if (out !== state.outbox) set({ outbox: out });
+}
 setInterval(() => { const now = Date.now(); const out = state.outbox.filter((o) => now - o.at < 120000); if (out.length !== state.outbox.length) set({ outbox: out }); }, 10000);
 
 // ---------- avisos ----------

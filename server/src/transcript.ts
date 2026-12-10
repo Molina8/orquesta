@@ -30,6 +30,8 @@ const resultImages = (c: any): string[] =>
   Array.isArray(c) ? c.filter((x) => x.type === 'image' && x.source?.data).map((x) => cacheImage(x.source.data, x.source.media_type)) : [];
 
 const IMG_PATH = /\[Imagen adjunta: ([^\]]+)\]/g;
+/** Claude Code guarda lo pegado como <pasted_content id="…">…</pasted_content id="…">: en el chat se ve solo el texto. */
+const PASTED = /<pasted_content(?: id="[^"]*")?>\n?([\s\S]*?)\n?<\/pasted_content(?: id="[^"]*")?>/g;
 
 function countPatch(patch: any[]): { add: number; del: number } {
   let add = 0, del = 0;
@@ -132,7 +134,8 @@ export class Transcript {
           if (text) this.push({ id: rec.uuid + ':out', ts, kind: 'event', event: 'local', text: text.slice(0, 4000) }, changed);
           return;
         }
-        if (t.startsWith('<') || t.startsWith('Caveat:')) return; // avisos internos del sistema
+        if (t.includes('<pasted_content')) t = t.replace(PASTED, '$1'); // lo tuyo, pegado: nunca es un aviso interno
+        else if (t.startsWith('<') || t.startsWith('Caveat:')) return; // avisos internos del sistema
         const clean = t.replace(IMG_PATH, (_m, p) => { images.push(fileUrl(p.trim())); return ''; }).trim();
         if (clean) texts.push(clean);
       };

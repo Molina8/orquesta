@@ -4,7 +4,7 @@ import { getDraft, onDraft, setDraft, type DraftAtt } from '../drafts';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { cambiarAgente } from './CambiarAgente';
-import { AGENT_LABEL, act, addOutbox, api, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
+import { AGENT_LABEL, act, addOutbox, api, dropOutbox, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
 import { EFFORTS, MODES, effortLabel, familyOf, modeInfo, modelHint } from '../util';
 import { Thumbs } from './Media';
 import { useDictation } from '../voice';
@@ -153,8 +153,9 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
     if (!s) return;
     const busy = s.status === 'working' || s.status === 'needs_you';
     // Lo encolado lo enseña el servidor en la bandeja de la cola; lo demás aparece ya en el chat.
-    if (!(busy && how === 'cola')) addOutbox({ key: String(Date.now()), sessionId: s.id, text: t, images: urls, at: Date.now(), queued: busy, how });
-    act(s.id, 'send', { text: t, attachments: paths, how: busy ? how : 'ahora' }).catch(restore);
+    const ob = String(Date.now());
+    if (!(busy && how === 'cola')) addOutbox({ key: ob, sessionId: s.id, text: t, images: urls, at: Date.now(), queued: busy, how });
+    act(s.id, 'send', { text: t, attachments: paths, how: busy ? how : 'ahora' }).catch(() => { dropOutbox(ob); restore(); });
   }
 
   return (
