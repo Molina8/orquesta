@@ -7,7 +7,7 @@ import {
   Gamepad2, GitBranch, GitCommitHorizontal, Globe, GraduationCap, HardDrive, Hash, Headphones, Heart, Hexagon, House, Image,
   Keyboard, Layers, LayoutGrid, Leaf, Lightbulb, Link, List, ListFilter, Lock, LogIn, LogOut, Mail, Maximize2,
   MessageCircleQuestion, MessageSquare, Mic, Moon, Music, Network, Newspaper, Orbit, Package, Palette, PanelLeft, Pause, Pencil,
-  Pin, Pizza, Plug, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
+  MousePointerClick, Pin, Pizza, Plug, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
   Smartphone, Sparkles, Square, SquareTerminal, Store, Sun, Timer, Trash2, TriangleAlert, Undo2, Wand, Wrench, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,7 +25,7 @@ const I: Record<string, LucideIcon> = {
   stop: Square, trash: Trash2, archive: Archive, sun: Sun, moon: Moon, logout: LogOut, login: LogIn, download: Download, link: Link,
   zap: Zap, list: List, compact: FoldVertical, alert: TriangleAlert, pin: Pin, cpu: Cpu, disk: HardDrive, pause: Pause,
   chart: ChartLine, split: Columns2, map: Network, sparkle: Sparkles, calendar: Calendar, book: BookOpen, keyboard: Keyboard,
-  swap: ArrowLeftRight, hash: Hash, command: Command, power: Power, bell: Bell, settings: Settings,
+  swap: ArrowLeftRight, pointer: MousePointerClick, hash: Hash, command: Command, power: Power, bell: Bell, settings: Settings,
 };
 
 export function Icon({ n, size, style, className }: { n: string; size?: number; style?: CSSProperties; className?: string }) {

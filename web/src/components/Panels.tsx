@@ -8,7 +8,8 @@ import { wsUrl } from '../servidor';
 import { Icon } from '../icons';
 import { act, api, go, setPrefs, toast, usePrefs, type Session } from '../store';
 import { ask } from './ui';
-import { IMG_RE, MEDIA_RE, bytes, fileUrl } from '../util';
+import { IMG_RE, MEDIA_RE, bytes, fileUrl, referenciaElemento } from '../util';
+import { getDraft, setDraft } from '../drafts';
 import { openViewer } from './Media';
 import { Markdown } from './Markdown';
 
@@ -19,7 +20,7 @@ export function Panel({ s, kind, filePath, onClose }: { s: Session; kind: PanelK
   const head = (title: string, sub: string, tools?: React.ReactNode) => (
     <div className="ph-head">
       <Icon n={kind === 'terminal' ? 'terminal' : kind === 'cambios' ? 'branch' : kind === 'web' ? 'globe' : 'folder'} className="t2" />
-      <div style={{ minWidth: 0 }}><div className="pt">{title}</div><div className="ps">{sub}</div></div>
+      <div style={{ minWidth: 0 }}><div className="ph-t">{title}</div><div className="ph-s">{sub}</div></div>
       <div className="tools">{tools}
         <button className="tb-btn" onClick={() => setPrefs({ panelWide: !prefs.panelWide })} title={prefs.panelWide ? 'Estrechar' : 'Ensanchar'}><Icon n="expand" /></button>
         <button className="tb-btn" onClick={onClose} aria-label="Cerrar panel"><Icon n="x" /></button>
@@ -240,16 +241,41 @@ function WebPanel({ s, head }: { s: Session; head: Head }) {
   // Entrando directo a la máquina (sin Tailscale) se usa el puerto interno.
   const base = data ? `${location.protocol}//${location.hostname}:${location.port === String(data.mainLocal) ? data.localPort : data.publicPort}` : '';
   const src = port && base ? `${base}/__orquesta/puerto/${port}` : '';
+  // Seleccionar un elemento de la página: el visor (otro origen) nos manda su selector y su HTML.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [picking, setPicking] = useState(false);
+  const origin = src ? new URL(src).origin : '';
+  const pedir = (on: boolean) => frame.current?.contentWindow?.postMessage({ orq: 'pick', on }, origin);
+  useEffect(() => {
+    if (!origin) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow || !e.data?.orq) return;
+      const d = e.data;
+      if (d.orq === 'pick-off') setPicking(false);
+      if (d.orq === 'picked' && port && typeof d.selector === 'string' && typeof d.html === 'string') {
+        setPicking(false);
+        const ref = referenciaElemento({ port, path: String(d.path || '/'), selector: d.selector, html: d.html });
+        const g = getDraft(s.id);
+        setDraft(s.id, { text: g.text.trim() ? g.text.trimEnd() + '\n\n' + ref + '\n' : ref + '\n', atts: g.atts }, false);
+        toast('Elemento añadido a tu mensaje', 'ok');
+      }
+    };
+    addEventListener('message', onMsg);
+    return () => removeEventListener('message', onMsg);
+  }, [origin, port, s.id]);
+  useEffect(() => setPicking(false), [port, gen]);
   const mine = (data?.ports || []).filter((p) => p.sessions.includes(s.id));
   const others = (data?.ports || []).filter((p) => !p.sessions.includes(s.id));
   const home = (c: string) => c.replace(/^\/home\/[^/]+/, '~');
   if (port && src) return <>
-    {head(`localhost:${port}`, 'Vista previa en vivo', <>
+    {head(`localhost:${port}`, picking ? 'Haz clic en un elemento · Esc para salir' : 'Vista previa en vivo', <>
+      <button className={'tb-btn' + (picking ? ' on' : '')} onClick={() => { pedir(!picking); setPicking(!picking); }}
+        title={picking ? 'Dejar de seleccionar' : 'Seleccionar un elemento para referenciarlo en tu mensaje'}><Icon n="pointer" /></button>
       <button className="tb-btn" onClick={() => setGen((g) => g + 1)} title="Recargar"><Icon n="refresh" /></button>
       <a className="tb-btn" href={src} target="_blank" rel="noreferrer" title="Abrir en una pestaña"><Icon n="link" /></a>
       <button className="tb-btn" onClick={() => choose(null)} title="Elegir otro"><Icon n="left" /></button>
     </>)}
-    <iframe key={gen} className="web-frame" src={src} title={`Vista previa ${port}`} />
+    <iframe key={gen} ref={frame} className="web-frame" src={src} title={`Vista previa ${port}`} onLoad={() => { if (picking) pedir(true); }} />
   </>;
   const row = (p: Port) => <button key={p.port} className="port-row" onClick={() => choose(p.port)}>
     <b>:{p.port}</b><span>{p.proc}</span><span className="t2">{home(p.cwd)}</span></button>;

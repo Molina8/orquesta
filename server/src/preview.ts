@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { PORT, isAuthed } from './config.ts';
+import { SELECTOR_JS } from './selector.ts';
 
 export const PREVIEW_PORT = Number(process.env.ORQ_PREVIEW_PORT || PORT + 1);
 const sh = promisify(execFile);
@@ -41,7 +42,15 @@ export async function listPorts() {
   return [...seen.values()].sort((a, b) => a.port - b.port);
 }
 
-export function startPreview() {
+const SELECTOR_TAG = '<script src="/__orquesta/selector.js"></script>';
+/** Añade el selector de elementos a una página: justo tras <head>, o al principio si no tiene. */
+export function inyectarSelector(html: string) {
+  if (html.includes(SELECTOR_TAG)) return html;
+  const m = html.match(/<head(\s[^>]*)?>/i);
+  return m ? html.slice(0, m.index! + m[0].length) + SELECTOR_TAG + html.slice(m.index! + m[0].length) : SELECTOR_TAG + html;
+}
+
+export function crearPreview() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://x');
     if (!isAuthed(req)) { res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page('Vista previa', 'Abre la vista previa desde Orquesta (inicia sesión allí primero).')); }
@@ -54,12 +63,27 @@ export function startPreview() {
       res.writeHead(302, { Location: url.searchParams.get('ruta') || '/', 'Set-Cookie': `orqp=${n}; Path=/; HttpOnly; SameSite=Lax${secure}`, 'Cache-Control': 'no-store' });
       return res.end();
     }
+    if (url.pathname === '/__orquesta/selector.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(SELECTOR_JS);
+    }
     const port = Number(cookies(req).orqp);
     if (!okPort(port)) { res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page('Vista previa', 'Elige qué servidor ver desde el panel de la sesión.')); }
     const headers = { ...req.headers, host: `localhost:${port}`, cookie: stripOwn(req.headers.cookie) };
     if (!headers.cookie) delete (headers as Record<string, unknown>).cookie;
+    delete (headers as Record<string, unknown>)['accept-encoding']; // sin comprimir: es local, y así se puede inyectar el selector
     const up = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers }, (r) => {
-      res.writeHead(r.statusCode || 502, r.headers); r.pipe(res);
+      const esHtml = /text\/html/i.test(String(r.headers['content-type'] || '')) && !r.headers['content-encoding'] && req.method !== 'HEAD';
+      if (!esHtml) { res.writeHead(r.statusCode || 502, r.headers); return r.pipe(res); }
+      const trozos: Buffer[] = [];
+      r.on('data', (c) => trozos.push(c));
+      r.on('end', () => {
+        const body = Buffer.from(inyectarSelector(Buffer.concat(trozos).toString('utf8')));
+        const h = { ...r.headers, 'content-length': String(body.length) };
+        delete h['transfer-encoding'];
+        res.writeHead(r.statusCode || 502, h); res.end(body);
+      });
+      r.on('error', () => res.destroy());
     });
     up.on('error', () => {
       if (res.headersSent) return res.destroy();
@@ -82,5 +106,9 @@ export function startPreview() {
     up.on('error', () => socket.destroy()); socket.on('error', () => up.destroy());
   });
 
-  server.listen(PREVIEW_PORT, '127.0.0.1', () => console.log(`Vista previa en 127.0.0.1:${PREVIEW_PORT}`));
+  return server;
+}
+
+export function startPreview() {
+  crearPreview().listen(PREVIEW_PORT, '127.0.0.1', () => console.log(`Vista previa en 127.0.0.1:${PREVIEW_PORT}`));
 }
