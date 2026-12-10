@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA } from './config.ts';
 import { db } from './db.ts';
+import { entorno } from './boveda.ts';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS batutas (
@@ -93,6 +94,11 @@ export function opcionesDeTrabajo(b: Batuta, o: { encargo: string; nombre?: stri
     agent: b.agent || undefined, provider: b.provider || undefined, model: model || undefined, effort: effort || undefined,
     mode: (b.agent || 'claude') === 'claude' ? b.mode : undefined, batutaId: b.id,
   };
+}
+
+/** Secretos de la bóveda que reciben sus trabajos: los generales y los de sus proyectos; si se repiten, manda el principal. */
+export function entornoDeBatuta(b: Batuta): Record<string, string> {
+  return Object.assign({}, ...[...b.proyectos].reverse().map((p) => entorno(p)));
 }
 
 /** Lo que una sesión de la batuta sabe de sí misma: quién es, en qué proyectos trabaja y lo que lleva apuntado. */

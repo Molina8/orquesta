@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { ADJ_DIR, BASE, CFG, CLAUDE, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
-import { batuta as batutaDe, carpetaBatuta, instruccionesDeBatuta } from './batutas.ts';
+import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
@@ -162,8 +162,8 @@ function hookSettings(s: Session) {
     },
     statusLine: { type: 'command', command: `${STATUSLINE} ${BASE}/statusline/${s.row.token}` },
     permissions: { allow: ['mcp__orquesta'] },
-    // Proveedor de API en vez de tu suscripción: va aquí (archivo privado) y no en la línea de órdenes.
-    ...(s.row.provider ? { env: claudeProviderEnv(s.row.provider as ProviderId, s.row.model) } : {}),
+    // Proveedor de API y, en las batutas, los secretos de la bóveda: aquí (archivo privado) y no en la línea de órdenes.
+    ...(s.row.provider || s.row.batuta_id ? { env: { ...secretosDe(s), ...(s.row.provider ? claudeProviderEnv(s.row.provider as ProviderId, s.row.model) : {}) } } : {}),
   };
 }
 
@@ -173,6 +173,12 @@ function systemPrompt(s: Session) {
   const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
   const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path }))) : null;
   return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta });
+}
+
+/** Secretos de la bóveda para los trabajos de una batuta (las sesiones normales los piden con el formulario). */
+function secretosDe(s: Session): Record<string, string> {
+  const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
+  return b ? entornoDeBatuta(b) : {};
 }
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
@@ -273,7 +279,7 @@ function acpFor(s: Session): AcpAgent {
 
 async function launchAcp(s: Session, resume: boolean) {
   const a = acpFor(s);
-  a.setEnv(acpEnv(s.agent, (s.row.provider as ProviderId) || null, s.row.model));
+  a.setEnv({ ...secretosDe(s), ...acpEnv(s.agent, (s.row.provider as ProviderId) || null, s.row.model) });
   s.alive = true;
   s.save({ status: 'starting', last_activity: Date.now() });
   changed();

@@ -157,3 +157,21 @@ test('batutas: si cambia código, lo hace en su propia rama y carpeta, con pull 
   assert.match(t, /no la fusiones/i);
   assert.match(t, /cuaderno_apuntar/);
 });
+
+test('batutas: sus trabajos reciben los secretos generales y los de sus proyectos; manda el principal', async () => {
+  const B = await import('../src/batutas.ts');
+  const V = await import('../src/boveda.ts');
+  const ids = [
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'global', proyecto: null }).id,
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'del-secundario', proyecto: 'sec' }).id,
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'del-principal', proyecto: 'pri' }).id,
+    V.guardar({ nombre: 'CRM_KEY', valor: 'crm', proyecto: 'sec' }).id,
+    V.guardar({ nombre: 'AJENO', valor: 'x', proyecto: 'otro' }).id,
+  ];
+  const b = B.guardarBatuta({ nombre: 'Llaves', proyectos: ['pri', 'sec'] });
+  const env = B.entornoDeBatuta(b);
+  assert.equal(env.N8N_TOKEN, 'del-principal');
+  assert.equal(env.CRM_KEY, 'crm');
+  assert.equal(env.AJENO, undefined);
+  for (const id of ids) V.borrar(id);
+});
