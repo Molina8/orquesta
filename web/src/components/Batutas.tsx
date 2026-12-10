@@ -90,10 +90,10 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
     onDrop={(ev) => { ev.preventDefault(); if (arr && arr.id !== b.id) soltar(b, !!arr.despues); setArr(null); }}>
     {grande ? <button className={'bt-tile' + (sel ? ' sel' : '') + (arr?.sobre === b.id ? (arr.despues ? ' drop-right' : ' drop-left') : '') + (arr?.id === b.id ? ' dragging' : '')}
       onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}${b.rol ? ' · ' + b.rol : ''}`}>
-      <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={50} /><span className="bn">{b.nombre}</span>
+      <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={60} /><span className="bn">{b.nombre}</span>
     </button> :
     <button className={cls} onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
-      <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={30} /></span>
+      <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={42} /></span>
       <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className="rs">{linea}</div></div>
       <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
       <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
@@ -438,7 +438,7 @@ export function BatutaDeSesion({ s }: { s: Session }) {
   const b = useBatutas()?.find((x) => x.id === s.batutaId);
   const items = useStore((st) => st.items[s.id]);
   if (!b) return null;
-  return <Muneco forma={b.forma} color={b.color} estado={estadoBatuta([s], items ? { [s.id]: items } : {}).estado} s={22} />;
+  return <Muneco forma={b.forma} color={b.color} estado={estadoBatuta([s], items ? { [s.id]: items } : {}).estado} s={26} />;
 }
 /** …y su nombre en lugar del proyecto. */
 export const useNombreBatuta = (id?: string | null) => useBatutas()?.find((x) => x.id === id)?.nombre;

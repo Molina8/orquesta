@@ -1,4 +1,4 @@
-// Muñecos de las batutas (bots): formas musicales propias en SVG, con relieve suave. Quietos, cada estado se reconoce
+// Muñecos de las batutas (bots): formas musicales propias en SVG, con relieve suave (degradado, brillo y contorno, sin filtros: bordes limpios a cualquier tamaño). Quietos, cada estado se reconoce
 // por su pose; al pasar el ratón se animan (las animaciones están en styles.css, bajo «Batutas»).
 export type Forma = 'timbal' | 'corchea' | 'piano' | 'campana' | 'triangulo';
 export type Color = 'ambar' | 'lila' | 'menta' | 'azul' | 'coral';
@@ -27,9 +27,9 @@ export const FORMAS: Record<Forma, DefForma> = {
     extra: '<g opacity=".28" fill="#000"><rect x="31" y="74" width="7" height="8" rx="2"/><rect x="46.5" y="74" width="7" height="8" rx="2"/><rect x="62" y="74" width="7" height="8" rx="2"/></g>',
   },
   campana: {
-    cuerpo: '<path d="M50 13 C31 13 25 33 25 51 C25 65 18 71 14 80 L86 80 C82 71 75 65 75 51 C75 33 69 13 50 13 Z"/>',
+    cuerpo: '<path d="M50 13 C31 13 25 33 25 51 C25 63 20 69 15.5 75 C12 79.5 14 84 19.5 84 L80.5 84 C86 84 88 79.5 84.5 75 C80 69 75 63 75 51 C75 33 69 13 50 13 Z"/>',
     ojos: [[41, 49], [59, 49]],
-    detras: (osc: string) => `<circle cx="50" cy="86" r="6.5" fill="${osc}"/>`,
+    detras: (osc: string) => `<circle cx="50" cy="87" r="6.5" fill="${osc}"/>`,
   },
   triangulo: {
     cuerpo: '<path d="M50 14 C56 14 60 18 63 24 L86 70 C90 80 84 88 74 88 L26 88 C16 88 10 80 14 70 L37 24 C40 18 44 14 50 14 Z"/>',
@@ -59,12 +59,13 @@ export function munecoSvg({ forma = 'timbal', color = 'ambar', estado = 'reposo'
   const svg = `<svg viewBox="0 0 100 100" aria-hidden="true">
     <defs>
       <radialGradient id="${id}g" cx="34%" cy="28%" r="80%"><stop offset="0" stop-color="${cl}"/><stop offset=".55" stop-color="${cb}"/><stop offset="1" stop-color="${co}"/></radialGradient>
-      <filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="${n}"/><feDisplacementMap in="SourceGraphic" scale="2.4" xChannelSelector="R" yChannelSelector="G"/></filter>
+      <radialGradient id="${id}h" cx="32%" cy="22%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     </defs>
     <ellipse class="sombra" cx="50" cy="95" rx="27" ry="3.4" fill="#000" opacity=".22"/>
     <g class="cuerpo">
       ${f.detras ? f.detras(co) : ''}
-      <g fill="url(#${id}g)" filter="url(#${id}f)">${f.cuerpo}</g>
+      <g fill="url(#${id}g)" stroke="${co}" stroke-opacity=".55" stroke-width="1.6" stroke-linejoin="round">${f.cuerpo}</g>
+      <g fill="url(#${id}h)">${f.cuerpo}</g>
       ${f.extra || ''}${mejillas}
       <g class="mirada"><g transform="translate(${x1} ${y1})"><g class="ojo">${ojo}</g></g><g transform="translate(${x2} ${y2})"><g class="ojo">${ojo}</g></g></g>
       ${boca}

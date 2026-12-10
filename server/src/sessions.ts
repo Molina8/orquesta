@@ -12,7 +12,7 @@ import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
-import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
+import { capture, dialogoDePermiso, isBusy, keys, teclasPara, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
@@ -25,7 +25,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
-type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void };
+type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void; /** Diálogo leído de la terminal (el gancho se cortó). */ pantalla?: boolean };
 export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
 
 export const bus = new EventEmitter();
@@ -46,6 +46,8 @@ export class Session {
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
   busySince = 0;
+  /** Vueltas seguidas que se ve un diálogo de permiso en la terminal sin tarjeta en Orquesta. */
+  dialogoVisto = 0;
   /** Agente ACP (Antigravity, Codex, OpenCode…), si la sesión no es de Claude Code. */
   acp: AcpAgent | null = null;
   acpInfo: AcpInfo | null = null;
@@ -596,6 +598,38 @@ function addPending(s: Session, kind: string, payload: any, res: ServerResponse)
   bus.emit('attention', s, view);
 }
 
+/**
+ * Permiso que Claude Code muestra en su terminal sin que Orquesta tenga la tarjeta: pasa cuando se corta el gancho
+ * HTTP que lo trae (Orquesta se reinicia al actualizarse). Se rehace la tarjeta leyendo la pantalla y la respuesta
+ * se da pulsando la opción en la terminal. Se exige verlo dos vueltas seguidas para no adelantarse al gancho.
+ */
+function recuperarDialogo(s: Session, screen: string) {
+  const d = dialogoDePermiso(screen);
+  const mia = [...s.pending.entries()].find(([, p]) => p.pantalla);
+  if (!d) {
+    s.dialogoVisto = 0;
+    // Se respondió en la propia terminal: la tarjeta sobra.
+    if (mia) { s.pending.delete(mia[0]); setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); }
+    return;
+  }
+  if (mia || [...s.pending.values()].some((p) => p.res)) return;
+  if (++s.dialogoVisto < 2) return;
+  const reqId = crypto.randomUUID().slice(0, 8);
+  const view = { reqId, kind: 'permission', tool: d.tool, input: { pantalla: true, titulo: d.titulo, detalle: d.detalle }, suggestions: d.siempre >= 0 ? [{ pantalla: true }] : [], at: Date.now() };
+  s.pending.set(reqId, { view, payload: {}, pantalla: true, fn: (r) => elegirEnPantalla(s, r).catch((e) => console.error('permiso en pantalla', s.id.slice(0, 8), e.message)) });
+  setStatus(s, 'needs_you'); changed();
+  bus.emit('attention', s, view);
+}
+
+async function elegirEnPantalla(s: Session, r: { behavior?: string; always?: boolean; message?: string }) {
+  const d = dialogoDePermiso(await capture(s.row.tmux_name));
+  if (!d) return; // ya no está: se contestó en la terminal
+  const hasta = r.behavior !== 'allow' ? d.no : r.always && d.siempre >= 0 ? d.siempre : 0;
+  for (const k of teclasPara(d.cursor, hasta)) { await keys(s.row.tmux_name, k); await sleep(80); }
+  // Al denegar, Claude Code espera un mensaje nuevo: el motivo, si lo hay, se le manda como tal.
+  if (r.behavior !== 'allow' && r.message) { await sleep(600); await paste(s.row.tmux_name, r.message); }
+}
+
 const json = (res: ServerResponse, code: number, obj: unknown) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
 export function handleHook(s: Session, event: string, payload: any, res: ServerResponse) {
@@ -747,6 +781,7 @@ export function start() {
       const mode = modeFromScreen(screen);
       if (mode && mode !== s.row.mode) { s.save({ mode }); changed(); }
       if (s.status === 'starting') continue;
+      recuperarDialogo(s, screen);
       const busy = isBusy(screen);
       // Interrumpir (Esc) no dispara Stop: si la TUI ya no dice "esc to interrupt", está libre.
       if (s.status === 'working' && !busy && !s.pending.size && Date.now() - (s.row.last_activity || 0) > 3000) setStatus(s, 'idle');

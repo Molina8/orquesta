@@ -39,3 +39,40 @@ export function modeFromScreen(screen: string): string | null {
   return null;
 }
 export const isBusy = (screen: string) => /esc to interrupt/i.test(screen);
+
+export type Dialogo = { tool: string; titulo: string; detalle: string; opciones: string[]; cursor: number; siempre: number; no: number };
+
+/**
+ * Diálogo de permiso de Claude Code en la terminal ("Do you want to proceed?" + opciones numeradas).
+ * Normalmente llega a Orquesta por el gancho PermissionRequest; si esa conexión se corta (Orquesta se reinicia
+ * al actualizarse), Claude Code lo muestra en su terminal y solo se puede recuperar leyendo la pantalla.
+ */
+export function dialogoDePermiso(screen: string): Dialogo | null {
+  const lines = screen.split('\n').map((l) => l.replace(/\s*│\s*$/, '').replace(/^\s*│\s?/, ' ').trimEnd());
+  const qi = lines.findLastIndex((l) => /^\s*(Do you want|Would you like)\b.*\?\s*$/.test(l));
+  if (qi < 0) return null;
+  const opciones: string[] = []; let cursor = 0;
+  for (let i = qi + 1; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(❯\s*)?(\d+)\.\s+(.+)$/);
+    if (!m) { if (opciones.length) break; continue; }
+    if (Number(m[2]) !== opciones.length + 1) break;
+    if (m[1]) cursor = opciones.length;
+    opciones.push(m[3].trim());
+  }
+  const no = opciones.findIndex((o) => /^No\b/.test(o));
+  if (opciones.length < 2 || !/^Yes\b/.test(opciones[0]) || no < 0) return null;
+  // Cabecera: la línea justo bajo el último separador continuo (─) antes de la pregunta: "Bash command", "Edit file"…
+  const si = lines.slice(0, qi).findLastIndex((l) => /^\s*─{8,}/.test(l));
+  const cuerpo = lines.slice(si + 1, qi).filter((l) => !/^\s*╌{4,}/.test(l));
+  while (cuerpo.length && !cuerpo[0].trim()) cuerpo.shift();
+  const cabecera = (cuerpo.shift() || '').trim();
+  const pregunta = lines[qi].trim();
+  const tool = cabecera.split(/\s+/)[0] || 'Permiso';
+  const esBash = /^Bash\b/.test(cabecera);
+  const titulo = esBash && cuerpo[0]?.trim() ? cuerpo.shift()!.trim() : pregunta;
+  const detalle = cuerpo.map((l) => l.replace(/^ {1,2}/, '')).join('\n').trim();
+  return { tool, titulo, detalle, opciones, cursor, siempre: opciones.findIndex((o) => /^Yes, and don.t ask again/i.test(o)), no };
+}
+
+/** Teclas para mover el cursor del menú de `desde` a `hasta` y elegir esa opción. */
+export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(hasta - desde)).fill(hasta > desde ? 'Down' : 'Up'), 'Enter'];
