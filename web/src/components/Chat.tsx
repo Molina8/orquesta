@@ -1,7 +1,8 @@
 // El chat: tus mensajes, el texto de Claude y filas de actividad plegadas con el "qué".
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
-import { act, agentName, api, go, useStore, type Item, type Session } from '../store';
+import { act, agentName, api, cargarAnteriores, go, useStore, type Item, type Session } from '../store';
+import { BatutaVacia } from './Batutas';
 import { kTok } from './CambiarAgente';
 import { STATUS_TEXT, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
 import { Markdown } from './Markdown';
@@ -18,9 +19,23 @@ export function Chat({ s, onPath }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [away, setAway] = useState(false);
+  // Historial por tramos: al acercarte arriba se cargan los mensajes anteriores sin que salte la vista.
+  const antes = useStore((st) => st.antes[s.id] || 0);
+  const [subiendo, setSubiendo] = useState(false);
+  const desdeAbajo = useRef<number | null>(null);
+  const anteriores = () => {
+    const el = ref.current; if (!el || subiendo || !antes) return;
+    desdeAbajo.current = el.scrollHeight - el.scrollTop;
+    setSubiendo(true);
+    cargarAnteriores(s.id).catch(() => {}).finally(() => setSubiendo(false));
+  };
 
   // Pegado abajo mientras no subas tú.
-  useLayoutEffect(() => { const el = ref.current; if (el && stick.current) el.scrollTop = el.scrollHeight; });
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    if (desdeAbajo.current !== null && !subiendo) { el.scrollTop = el.scrollHeight - desdeAbajo.current; desdeAbajo.current = null; return; }
+    if (stick.current) el.scrollTop = el.scrollHeight;
+  });
   useEffect(() => { stick.current = true; setAway(false); requestAnimationFrame(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }); }, [s.id]);
   useEffect(() => {
     const el = ref.current; if (!el) return;
@@ -31,6 +46,7 @@ export function Chat({ s, onPath }: Props) {
   const onScroll = () => {
     const el = ref.current!; const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
     stick.current = atBottom; setAway(!atBottom);
+    if (el.scrollTop < 300) anteriores();
   };
   const toBottom = () => { const el = ref.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); stick.current = true; setAway(false); };
 
@@ -43,7 +59,9 @@ export function Chat({ s, onPath }: Props) {
       <div className="chat" ref={ref} onScroll={onScroll}>
         <div className="col">
           {items === undefined && <div className="chat-empty"><span className="st starting" /></div>}
-          {items !== undefined && !blocks.length && !outbox.length && !s.pending.length && (
+          {antes > 0 && <button className="ev mas-antiguos" onClick={anteriores} disabled={subiendo}><Icon n="up" size={14} />{subiendo ? 'Cargando mensajes anteriores…' : `Ver mensajes anteriores (${antes})`}</button>}
+          {items !== undefined && !blocks.length && !outbox.length && !s.pending.length && s.batutaId && <BatutaVacia s={s} />}
+          {items !== undefined && !blocks.length && !outbox.length && !s.pending.length && !s.batutaId && (
             <div className="chat-empty"><SessionIcon s={s} size="big" /><h2>{s.status === 'starting' ? `Arrancando ${agentName(s)}…` : `${agentName(s)} está listo`}</h2>
               <div style={{ fontSize: 13 }}>{s.cwd.replace(/^\/home\/[^/]+/, '~')}</div></div>
           )}

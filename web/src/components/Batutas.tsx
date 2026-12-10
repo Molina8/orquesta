@@ -1,16 +1,17 @@
-// Batutas (bots): el interruptor entre modo código y modo bot, la barra lateral con los muñecos y la ficha de cada batuta
-// (sus trabajos, su cuaderno y sus ajustes). Cada trabajo es una sesión normal: se abre y se habla con ella como siempre.
+// Batutas (bots): el interruptor entre modo código y modo bot, la lista de batutas a la izquierda (fijadas, grupos,
+// orden a mano), su chat (una conversación que dura siempre), sus rutinas y su ficha (Rutinas, Cuaderno y Ajustes).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { EFFORTS, ago, indicator } from '../util';
-import { estadoBatuta, ordenTrabajos } from '../batutas-util';
+import { estadoBatuta, ordenEntre, ordenTrabajos, seccionesLista } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
 import { sessionSubtitle } from './Sidebar';
-import { ask } from './ui';
+import { MenuItem, Popover, ask, useMenu } from './ui';
+import { abrirAjustes } from '../ajustes-estado';
 
 export type Nota = { id: string; texto: string; at: number };
 export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null };
@@ -19,6 +20,7 @@ export type Batuta = {
   id: string; nombre: string; rol: string; forma: string; color: string; instrucciones: string; proyectos: string[];
   agent: string | null; provider: string | null; model: string | null; effort: string | null;
   model_programado: string | null; effort_programado: string | null; mode: string;
+  chat_id: string | null; grupo: string | null; fijada: number; sort: number;
   notas: Nota[]; tareas: Tarea[]; skills: Skill[];
 };
 
@@ -32,6 +34,10 @@ export function useBatutas() {
   return useSyncExternalStore((l) => { oyentes.add(l); return () => oyentes.delete(l); }, () => lista);
 }
 
+/** Abre el chat de la batuta (lo crea la primera vez). */
+export const abrirChat = (id: string) => api<{ id: string }>(`/api/batutas/${id}/chat`, { body: {} }).then((r) => go(`s/${r.id}`)).catch((e) => toast(e.message, 'err'));
+const colocar = (id: string, o: { sort?: number; grupo?: string | null; fijada?: boolean }) => api(`/api/batutas/${id}/colocar`, { body: o }).catch((e) => toast(e.message, 'err'));
+
 export function Muneco({ forma, color, estado = 'reposo', s = 48, aviso = 0 }: { forma: string; color: string; estado?: Estado; s?: number; aviso?: number }) {
   const html = useMemo(() => munecoSvg({ forma, color, estado, s, aviso }), [forma, color, estado, s, aviso]);
   return <span className="mu-w" dangerouslySetInnerHTML={{ __html: html }} />;
@@ -43,7 +49,7 @@ export function useEstadoBatuta(id: string) {
   return useMemo(() => estadoBatuta(ordenTrabajos(sessions, id), items), [sessions, items, id]);
 }
 
-const ESTADO_TEXTO: Record<Estado, string> = { reposo: 'En reposo', trabaja: 'Trabajando', necesita: 'Te necesita', listo: 'Tiene trabajo listo para revisar', falla: 'Su último trabajo falló' };
+const ESTADO_TEXTO: Record<Estado, string> = { reposo: 'En reposo', trabaja: 'Trabajando', necesita: 'Te necesita', listo: 'Tiene algo listo para revisar', falla: 'Su última rutina falló' };
 
 // ---------- interruptor de modo: código (</>) o bots (robot) ----------
 const RUTA = (m: string) => `orq-ruta-${m}`;
@@ -68,44 +74,141 @@ export function ModoSwitch() {
   </div>;
 }
 
-// ---------- barra lateral en modo bot ----------
-function Celda({ b, sel }: { b: Batuta; sel: boolean }) {
-  const e = useEstadoBatuta(b.id);
-  return <button className={'bt-cel' + (sel ? ' sel' : '')} onClick={() => go(`b/${b.id}`)} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
-    <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={48} />
-    <span className="bn">{b.nombre}</span>{b.rol && <span className="bt-rol">{b.rol}</span>}
-  </button>;
-}
+// ---------- lista de la izquierda en modo bot ----------
+type Arrastre = { id: string; sobre?: string; despues?: boolean; grupo?: string } | null;
 
-function FilaTrabajo({ s, b, sel }: { s: Session; b: Batuta; sel: boolean }) {
-  const items = useStore((st) => st.items[s.id]);
-  const ind = s.status === 'ended' ? '' : indicator(s, items);
-  const e = estadoBatuta([s], items ? { [s.id]: items } : {}).estado;
-  return <div><button className={'row' + (sel ? ' sel' : '')} onClick={() => go(`s/${s.id}`)}>
-    <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e} s={24} /></span>
-    <div style={{ minWidth: 0 }}><div className="rt">{s.name}</div><div className="rs">{b.nombre} · {sessionSubtitle(s, ind)}</div></div>
-    <span className="rtime">{ago(s.lastActivity)}</span>
-  </button></div>;
+function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu }: { b: Batuta; sel: boolean; arr: Arrastre; setArr: (a: Arrastre) => void; soltar: (destino: Batuta, despues: boolean) => void; onMenu: (b: Batuta, el: HTMLElement) => void }) {
+  const e = useEstadoBatuta(b.id);
+  const chat = useStore((st) => st.sessions.find((x) => x.id === b.chat_id));
+  const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
+  const linea = chat ? (chat.pending.length || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
+  const cls = ['row', 'bt-row', sel ? 'sel' : '', arr?.sobre === b.id ? (arr.despues ? 'drop-after' : 'drop-before') : '', arr?.id === b.id ? 'dragging' : ''].join(' ');
+  return <div draggable
+    onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', b.id); setArr({ id: b.id }); }}
+    onDragEnd={() => setArr(null)}
+    onDragOver={(ev) => { if (!arr || arr.id === b.id) return; ev.preventDefault(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); const despues = ev.clientY > r.top + r.height / 2; if (arr.sobre !== b.id || arr.despues !== despues) setArr({ id: arr.id, sobre: b.id, despues }); }}
+    onDrop={(ev) => { ev.preventDefault(); if (arr && arr.id !== b.id) soltar(b, !!arr.despues); setArr(null); }}>
+    <button className={cls} onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
+      <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={30} /></span>
+      <div style={{ minWidth: 0 }}><div className="rt">{b.fijada ? <Icon n="pin" size={11} className="pin" /> : null}{b.nombre}</div><div className="rs">{linea}</div></div>
+      <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
+      <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
+    </button>
+  </div>;
 }
+/** Primera línea de lo último que dijo, para la lista (como en una app de mensajes). */
+const ultimaFrase = (items?: { kind: string; text?: string }[]) => {
+  const t = [...(items || [])].reverse().find((i) => (i.kind === 'assistant' || i.kind === 'user') && i.text)?.text || '';
+  return t.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+};
 
 export function BatutasLateral({ sel }: { sel?: string }) {
   const bs = useBatutas();
   const route = useRoute();
   const sessions = useStore((s) => s.sessions);
-  const selB = route.view === 'batuta' ? route.id : sessions.find((s) => s.id === sel)?.batutaId;
-  const porId = new Map((bs || []).map((b) => [b.id, b]));
-  const trabajos = sessions.filter((s) => s.batutaId && porId.has(s.batutaId)).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 30);
-  return <div className="side-list">
-    <div className="bt-grid">
-      {(bs || []).map((b) => <Celda key={b.id} b={b} sel={selB === b.id} />)}
-      <button className={'bt-cel' + (selB === 'nueva' ? ' sel' : '')} onClick={() => go('b/nueva')}><span className="bt-nueva"><Icon n="plus" size={18} /></span><span className="bn t2" style={{ fontWeight: 500 }}>Nueva</span></button>
+  const prefs = usePrefs();
+  const [arr, setArr] = useState<Arrastre>(null);
+  const menu = useMenu();
+  const [deMenu, setDeMenu] = useState<Batuta | null>(null);
+  const actual = sessions.find((s) => s.id === sel);
+  const selB = route.view === 'batuta' ? route.id : actual && !actual.rutina ? actual.batutaId : undefined;
+  const sec = seccionesLista(bs || []);
+  const plegados = new Set(prefs.folded);
+  const plegar = (g: string) => setPrefs({ folded: plegados.has('g:' + g) ? prefs.folded.filter((x) => x !== 'g:' + g) : [...prefs.folded, 'g:' + g] });
+  const grupos = sec.grupos.map((g) => g.nombre);
+  // Soltar encima de otra: se coloca a su lado y pasa a su sección (fijadas, sin grupo o su grupo).
+  const soltar = (destino: Batuta, despues: boolean) => {
+    if (!arr) return;
+    const seccion = (destino.fijada ? sec.fijadas : destino.grupo ? sec.grupos.find((g) => g.nombre === destino.grupo)!.batutas : sec.sueltas).filter((x) => x.id !== arr.id);
+    const i = seccion.findIndex((x) => x.id === destino.id);
+    const [a, b] = despues ? [seccion[i], seccion[i + 1]] : [seccion[i - 1], seccion[i]];
+    colocar(arr.id, { sort: ordenEntre(a?.sort, b?.sort), grupo: destino.fijada ? undefined : destino.grupo || '', fijada: !!destino.fijada });
+  };
+  const soltarEnGrupo = (g: string) => { if (arr) colocar(arr.id, { grupo: g, fijada: false }); setArr(null); };
+  const abrirMenu = (b: Batuta, el: HTMLElement) => { setDeMenu(b); menu.open({ currentTarget: el } as any); };
+  const fila = (b: Batuta) => <FilaBatuta key={b.id} b={b} sel={selB === b.id} arr={arr} setArr={setArr} soltar={soltar} onMenu={abrirMenu} />;
+  const rutinasHoy = sessions.filter((s) => s.rutina && s.createdAt > new Date().setHours(0, 0, 0, 0));
+  const rutinasMal = rutinasHoy.filter((s) => s.pending.length || s.status === 'needs_you').length;
+  return <>
+    <div className="side-list bt-lista">
+      {sec.fijadas.map(fila)}
+      {sec.fijadas.length > 0 && (sec.sueltas.length > 0 || grupos.length > 0) && <div className="bt-sep" />}
+      {sec.sueltas.map(fila)}
+      {sec.grupos.map((g) => <section key={g.nombre} className="pg">
+        <button className="bt-grupo" onClick={() => plegar(g.nombre)} onDragOver={(ev) => { if (arr) ev.preventDefault(); }} onDrop={(ev) => { ev.preventDefault(); soltarEnGrupo(g.nombre); }}>
+          <Icon n="right" size={13} className={'chev-p' + (plegados.has('g:' + g.nombre) ? '' : ' open')} />{g.nombre}<span className="t3">{g.batutas.length}</span>
+        </button>
+        {!plegados.has('g:' + g.nombre) && g.batutas.map(fila)}
+      </section>)}
+      <button className={'row bt-row bt-nueva-fila' + (route.view === 'batuta' && route.id === 'nueva' ? ' sel' : '')} onClick={() => go('b/nueva')}>
+        <span className="bt-mini"><span className="bt-nueva"><Icon n="plus" size={15} /></span></span><div className="rt t2">Nueva batuta</div>
+      </button>
+      {bs && !bs.length && <div className="empty-side">Una batuta es un asistente fijo: le hablas en su chat, trabaja en sus proyectos con su modelo, recuerda lo importante en su cuaderno y hace sus rutinas a su hora.</div>}
     </div>
-    {bs && !bs.length && <div className="empty-side">Una batuta es un asistente fijo: tiene nombre, sus proyectos, su modelo y su cuaderno, y trabaja cuando se lo encargas o a su hora.</div>}
-    {trabajos.length > 0 && <><div className="bt-sec">Trabajos recientes</div>{trabajos.map((s) => <FilaTrabajo key={s.id} s={s} b={porId.get(s.batutaId!)!} sel={s.id === sel} />)}</>}
+    <div className="side-links">
+      <button className={'side-link' + (route.view === 'rutinas' ? ' on' : '')} onClick={() => go('rutinas')}><Icon n="timer" size={15} />Rutinas{rutinasHoy.length > 0 && <span className="t3">{rutinasHoy.length} hoy</span>}{rutinasMal > 0 && <i className="pt pregunta" />}</button>
+      <button className="side-link solo-ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
+    </div>
+    {menu.anchor && deMenu && <Popover anchor={menu.anchor} onClose={menu.close}>
+      <MenuItem icon="pin" label={deMenu.fijada ? 'Soltar' : 'Fijar arriba'} onClick={() => { menu.close(); colocar(deMenu.id, { fijada: !deMenu.fijada }); }} />
+      {grupos.filter((g) => g !== deMenu.grupo).map((g) => <MenuItem key={g} icon="folder" label={`Mover a ${g}`} onClick={() => { menu.close(); colocar(deMenu.id, { grupo: g, fijada: false }); }} />)}
+      <MenuItem icon="plus" label="Nuevo grupo…" onClick={() => { menu.close(); ask({ title: 'Nuevo grupo', input: '', placeholder: 'Nombre del grupo (p. ej. Clientes)', ok: 'Crear' }).then((g) => { if (g && g.trim()) colocar(deMenu.id, { grupo: g.trim(), fijada: false }); }); }} />
+      {deMenu.grupo && <MenuItem icon="x" label={`Sacar de ${deMenu.grupo}`} onClick={() => { menu.close(); colocar(deMenu.id, { grupo: '' }); }} />}
+      <div className="sep" />
+      <MenuItem icon="timer" label="Rutinas, cuaderno y ajustes" onClick={() => { menu.close(); go(`b/${deMenu.id}`); }} />
+    </Popover>}
+  </>;
+}
+
+/** Bienvenida del chat de una batuta, antes del primer mensaje. */
+export function BatutaVacia({ s }: { s: Session }) {
+  const b = useBatutas()?.find((x) => x.id === s.batutaId);
+  if (!b) return null;
+  if (s.rutina) return <div className="chat-empty"><Muneco forma={b.forma} color={b.color} s={72} /><h2>Rutina de {b.nombre}</h2></div>;
+  return <div className="chat-empty"><Muneco forma={b.forma} color={b.color} s={96} />
+    <h2>Habla con {b.nombre}</h2>
+    <div style={{ fontSize: 13, maxWidth: 420 }}>{b.rol ? `${b.rol}. ` : ''}Este chat dura siempre: lo que le cuentes y lo que apunte en su cuaderno lo tiene en cuenta la próxima vez.</div>
+    <button className="btn" style={{ marginTop: 12 }} onClick={() => go(`b/${b.id}`)}><Icon n="settings" size={14} />Rutinas, cuaderno y ajustes</button>
   </div>;
 }
 
-// ---------- ficha de una batuta ----------
+// ---------- rutinas: lo que hicieron las batutas a su hora ----------
+const dia = (t: number) => { const d = new Date(t), hoy = new Date(); const ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+  return d.toDateString() === hoy.toDateString() ? 'Hoy' : d.toDateString() === ayer.toDateString() ? 'Ayer' : d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); };
+const hora = (t: number) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+function ListaRutinas({ batutaId }: { batutaId?: string }) {
+  const bs = useBatutas();
+  const sessions = useStore((s) => s.sessions);
+  const items = useStore((s) => s.items);
+  const porId = new Map((bs || []).map((b) => [b.id, b]));
+  const rs = sessions.filter((s) => s.rutina && s.batutaId && porId.has(s.batutaId) && (!batutaId || s.batutaId === batutaId)).sort((a, b) => b.createdAt - a.createdAt);
+  if (!rs.length) return <div className="t2 bt-vacio">Todavía no hay rutinas. Se añaden en la ficha de cada batuta, en Ajustes → Tareas programadas.</div>;
+  const dias: { d: string; l: Session[] }[] = [];
+  for (const s of rs) { const d = dia(s.createdAt); const g = dias.find((x) => x.d === d); if (g) g.l.push(s); else dias.push({ d, l: [s] }); }
+  return <>{dias.map((g) => <div key={g.d}>
+    <h2 className="sub-h bt-h2">{g.d}</h2>
+    <div className="cn-list">{g.l.map((s) => {
+      const b = porId.get(s.batutaId!)!;
+      const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
+      return <button key={s.id} className="cn-row bt-fila bt-rutina" onClick={() => go(`s/${s.id}`)}>
+        <Muneco forma={b.forma} color={b.color} estado={estadoBatuta([s], items[s.id] ? { [s.id]: items[s.id] } : {}).estado} s={26} />
+        <span className="bt-rutina-t"><b>{s.name.replace(/ · [^·]+$/, '')}</b>{!batutaId && <span className="t2"> · {b.nombre}</span>}<small>{sessionSubtitle(s, ind)}</small></span>
+        <span className="cn-tag">{hora(s.createdAt)}</span>
+      </button>;
+    })}</div>
+  </div>)}</>;
+}
+
+export function RutinasPagina() {
+  return <div className="page"><div className="page-in">
+    <div className="page-h"><h1>Rutinas</h1></div>
+    <div className="t2" style={{ fontSize: 13, marginBottom: 6 }}>Lo que han hecho tus batutas a su hora. Abre una para ver qué hizo paso a paso y por qué falló, si falló.</div>
+    <ListaRutinas />
+  </div></div>;
+}
+
+// ---------- ficha de una batuta: rutinas, cuaderno y ajustes ----------
 export function BatutaFicha({ id }: { id: string }) {
   const bs = useBatutas();
   if (bs === null) return <div className="page" />;
@@ -115,20 +218,23 @@ export function BatutaFicha({ id }: { id: string }) {
   return <Ficha key={b.id} b={b} />;
 }
 
-/** Inicio del modo bot: la primera batuta o, si no hay, la de crear una. */
+/** Inicio del modo bot: si no hay batutas, crear la primera; si hay, elegir una de la lista. */
 export function BatutasInicio() {
   const bs = useBatutas();
   if (bs === null) return <div className="page" />;
-  return bs.length ? <Ficha key={bs[0].id} b={bs[0]} /> : <Ficha key="nueva" />;
+  if (!bs.length) return <Ficha key="nueva" />;
+  return <div className="splash"><div className="box" style={{ textAlign: 'center' }}>
+    <div className="bt-coro">{bs.slice(0, 5).map((b) => <Muneco key={b.id} forma={b.forma} color={b.color} s={44} />)}</div>
+    <h2>Tus batutas</h2><div className="t2" style={{ fontSize: 13 }}>Elige una en la lista para hablar con ella.</div>
+  </div></div>;
 }
 
-type Pestana = 'trabajos' | 'cuaderno' | 'ajustes';
+type Pestana = 'rutinas' | 'cuaderno' | 'ajustes';
 function Ficha({ b }: { b?: Batuta }) {
-  const [tab, setTab] = useState<Pestana>(b ? 'trabajos' : 'ajustes');
+  const [tab, setTab] = useState<Pestana>(b ? 'rutinas' : 'ajustes');
   const e = useEstadoBatuta(b?.id || '');
   const projects = useStore((s) => s.projects);
-  const sessions = useStore((s) => s.sessions);
-  const trabajos = b ? ordenTrabajos(sessions, b.id) : [];
+  const nRutinas = useStore((s) => s.sessions.filter((x) => x.rutina && x.batutaId === b?.id).length);
   const [draft, setDraft] = useState<Partial<Batuta>>(() => b || { nombre: '', rol: '', forma: 'timbal', color: 'ambar', instrucciones: '', proyectos: projects[0] ? [projects[0].id] : [], mode: 'acceptEdits' });
   const proyectosDe = (b?.proyectos || []).map((pid) => projects.find((p) => p.id === pid)?.name).filter(Boolean);
   return <div className="page"><div className="page-in">
@@ -136,54 +242,26 @@ function Ficha({ b }: { b?: Batuta }) {
       <Muneco forma={draft.forma || 'timbal'} color={draft.color || 'ambar'} estado={b ? e.estado : 'reposo'} aviso={e.aviso} s={92} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <h1>{b ? b.nombre : draft.nombre || 'Nueva batuta'}{(b?.rol || (!b && draft.rol)) && <span className="bt-rol">{b ? b.rol : draft.rol}</span>}</h1>
-        <div className="t2" style={{ fontSize: 13.5, marginTop: 6 }}>{b ? `${ESTADO_TEXTO[e.estado]}${proyectosDe.length ? ` · ${proyectosDe.join(', ')}` : ''}` : 'Dale un nombre, sus proyectos y cómo trabaja. Luego le encargas cosas o le pones tareas a su hora.'}</div>
+        <div className="t2" style={{ fontSize: 13.5, marginTop: 6 }}>{b ? `${ESTADO_TEXTO[e.estado]}${proyectosDe.length ? ` · ${proyectosDe.join(', ')}` : ''}` : 'Dale un nombre, sus proyectos y cómo trabaja. Luego hablas con ella en su chat y le pones rutinas a su hora.'}</div>
       </div>
+      {b && <button className="btn go" onClick={() => abrirChat(b.id)}><Icon n="message" size={14} />Abrir chat</button>}
     </div>
-    {b && <Encargo b={b} />}
-    {b && <div className="cn-tabs" style={{ marginTop: 18 }}>
-      <button className={tab === 'trabajos' ? 'on' : ''} onClick={() => setTab('trabajos')}><span>Trabajos</span>{trabajos.length > 0 && <small>{trabajos.length}</small>}</button>
+    {b && <div className="cn-tabs">
+      <button className={tab === 'rutinas' ? 'on' : ''} onClick={() => setTab('rutinas')}><span>Rutinas</span>{nRutinas > 0 && <small>{nRutinas}</small>}</button>
       <button className={tab === 'cuaderno' ? 'on' : ''} onClick={() => setTab('cuaderno')}><span>Cuaderno</span>{b.notas.length > 0 && <small>{b.notas.length}</small>}</button>
       <button className={tab === 'ajustes' ? 'on' : ''} onClick={() => setTab('ajustes')}><span>Ajustes</span></button>
     </div>}
-    {b && tab === 'trabajos' && <Trabajos b={b} trabajos={trabajos} />}
+    {b && tab === 'rutinas' && <ListaRutinas batutaId={b.id} />}
     {b && tab === 'cuaderno' && <Cuaderno b={b} />}
     {(!b || tab === 'ajustes') && <Ajustes b={b} draft={draft} setDraft={setDraft} />}
   </div></div>;
-}
-
-function Encargo({ b }: { b: Batuta }) {
-  const [t, setT] = useState('');
-  const [busy, setBusy] = useState(false);
-  const enviar = async () => {
-    if (!t.trim() || busy) return;
-    setBusy(true);
-    try { const s = await api<Session>(`/api/batutas/${b.id}/encargar`, { body: { encargo: t } }); setT(''); go(`s/${s.id}`); }
-    catch (err: any) { toast(err.message, 'err'); }
-    setBusy(false);
-  };
-  return <div className="bt-encargo">
-    <textarea className="input" rows={2} value={t} onChange={(ev) => setT(ev.target.value)} placeholder={`¿Qué le encargas a ${b.nombre}?`}
-      onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); enviar(); } }} />
-    <button className="btn go" disabled={!t.trim() || busy} onClick={enviar}><Icon n="play" size={14} />Encargar</button>
-  </div>;
-}
-
-function Trabajos({ b, trabajos }: { b: Batuta; trabajos: Session[] }) {
-  const items = useStore((s) => s.items);
-  if (!trabajos.length) return <div className="t2 bt-vacio">Aún no ha hecho ningún trabajo. Encárgale algo arriba o ponle una tarea programada en Ajustes.</div>;
-  return <div className="cn-list" style={{ marginTop: 14 }}>{trabajos.map((s) => {
-    const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
-    return <button key={s.id} className="cn-row bt-fila" onClick={() => go(`s/${s.id}`)}>
-      <b>{s.name}</b><span className="cn-tag">{ago(s.lastActivity)}</span><small>{b.nombre} · {sessionSubtitle(s, ind)}</small>
-    </button>;
-  })}</div>;
 }
 
 function Cuaderno({ b }: { b: Batuta }) {
   const [t, setT] = useState('');
   const apuntar = () => { if (!t.trim()) return; api(`/api/batutas/${b.id}/notas`, { body: { texto: t } }).then(() => setT('')).catch((e) => toast(e.message, 'err')); };
   return <>
-    <div className="t2" style={{ fontSize: 13, margin: '16px 0 10px' }}>Lo que {b.nombre} apunta para acordarse entre trabajos. Lo lee al empezar cada uno. Puedes añadir o borrar notas.</div>
+    <div className="t2" style={{ fontSize: 13, margin: '16px 0 10px' }}>Lo que {b.nombre} apunta para acordarse de una conversación a otra y entre sus rutinas. Puedes añadir o borrar notas.</div>
     {b.notas.length > 0 && <div className="cn-list">{[...b.notas].reverse().map((n) => <div key={n.id} className="cn-row bt-nota">
       <span>{n.texto}</span><span className="cn-tag">{ago(n.at)}</span>
       <button className="tb-btn" title="Borrar la nota" aria-label="Borrar la nota" onClick={() => api(`/api/batutas/${b.id}/notas/${n.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'))}><Icon n="x" size={14} /></button>
@@ -225,7 +303,7 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
       const datos = Object.fromEntries(CAMPOS.map((k) => [k, draft[k] ?? null]));
       const g = await api<Batuta>('/api/batutas', { body: { ...datos, id: b?.id } });
       await cargarBatutas();
-      if (!b) go(`b/${g.id}`); else toast('Guardado', 'ok');
+      if (!b) abrirChat(g.id); else toast('Guardado', 'ok');
     } catch (e: any) { toast(e.message, 'err'); }
   };
   const borrar = async () => {

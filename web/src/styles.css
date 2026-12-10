@@ -965,19 +965,19 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .mu.falla .cuerpo { transform: scale(1.02, .9); }
 
 /* Al pasar el ratón por el muñeco o por lo que lo contiene (casilla, fila, cabecera, selector de aspecto), se anima. */
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu .ojo { animation: mu-parpadeo 2.6s infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.reposo .cuerpo { animation: mu-respirar 1.9s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.reposo .mirada { animation: mu-mirar 3.2s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.trabaja .cuerpo { animation: mu-botar .52s cubic-bezier(.3,0,.4,1) infinite alternate; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.trabaja .sombra { animation: mu-sombra .52s cubic-bezier(.3,0,.4,1) infinite alternate; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.trabaja .nota-in { animation: mu-nota 1.6s ease-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.trabaja .n1 .nota-in { animation-delay: .8s; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.necesita .cuerpo { animation: mu-saltar 1.6s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.necesita .sombra { animation: mu-sombra-salto 1.6s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.listo .cuerpo { animation: mu-balanceo 1.8s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.listo .ojo { animation: none; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.falla .cuerpo { animation: mu-desinflado 1.4s ease-in-out infinite; }
-:is(.mu, .bt-cel, .row, .bt-cab, .bt-forma):hover .mu.falla .ojo { animation: none; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu .ojo { animation: mu-parpadeo 2.6s infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.reposo .cuerpo { animation: mu-respirar 1.9s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.reposo .mirada { animation: mu-mirar 3.2s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.trabaja .cuerpo { animation: mu-botar .52s cubic-bezier(.3,0,.4,1) infinite alternate; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.trabaja .sombra { animation: mu-sombra .52s cubic-bezier(.3,0,.4,1) infinite alternate; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.trabaja .nota-in { animation: mu-nota 1.6s ease-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.trabaja .n1 .nota-in { animation-delay: .8s; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.necesita .cuerpo { animation: mu-saltar 1.6s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.necesita .sombra { animation: mu-sombra-salto 1.6s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.listo .cuerpo { animation: mu-balanceo 1.8s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.listo .ojo { animation: none; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.falla .cuerpo { animation: mu-desinflado 1.4s ease-in-out infinite; }
+:is(.mu, .row, .bt-cab, .bt-forma, .chat-empty, .bt-rutina):hover .mu.falla .ojo { animation: none; }
 
 @keyframes mu-parpadeo { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.12); } }
 @keyframes mu-mirar { 0%, 18% { transform: translateX(0); } 26%, 42% { transform: translateX(-2.6px); } 52%, 68% { transform: translateX(2.6px); } 78%, 100% { transform: translateX(0); } }
@@ -997,19 +997,30 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .modo button:hover { color: var(--text); }
 .modo button.on { background: var(--s3); color: var(--text); }
 .modo .pt { position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; }
-/* Barra lateral en modo bot: rejilla de muñecos y trabajos recientes. */
 .side.bots .side-list { padding-top: 6px; }
-.bt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 4px 10px; }
-.bt-cel { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 4px 9px; border-radius: 11px; min-width: 0; }
-.bt-cel:hover { background: var(--s1); }
-.bt-cel.sel { background: var(--s2); }
-.bt-cel .bn { font-size: 12.5px; font-weight: 600; margin-top: 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bt-rol { font-size: 10.5px; color: var(--t2); border: 1px solid var(--border-2); border-radius: 5px; padding: 0 5px; line-height: 16px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
-.bt-nueva { width: 46px; height: 46px; margin: 5px; border-radius: 50%; border: 1.5px dashed var(--border-2); display: grid; place-items: center; color: var(--t3); }
-.bt-sec { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 4px; font-size: 12px; font-weight: 600; color: var(--t2); }
-.bt-mini { width: 24px; height: 24px; display: grid; place-items: center; align-self: start; }
+.bt-nueva { width: 26px; height: 26px; margin: 0; border-radius: 50%; border: 1.5px dashed var(--border-2); display: grid; place-items: center; color: var(--t3); }
+/* Lista de batutas en modo bot: fijadas, sueltas y grupos; se arrastran para ordenarlas. */
+.bt-lista { padding-top: 8px; }
+.bt-row { grid-template-columns: 30px minmax(0, 1fr) auto auto; padding-top: 6px; padding-bottom: 6px; }
+.bt-mini { width: 30px; height: 30px; display: grid; place-items: center; }
+.bt-row .rt .pin { margin-right: 4px; vertical-align: -1px; color: var(--t3); }
+.bt-mas { display: none; color: var(--t3); padding: 2px; border-radius: 5px; } .bt-mas:hover { color: var(--text); background: var(--s2); }
+.bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; }
+.bt-sep { height: 1px; background: var(--border); margin: 6px 8px; }
+.bt-grupo { display: flex; align-items: center; gap: 5px; width: 100%; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--t2); text-align: left; }
+.bt-grupo .t3 { font-weight: 400; margin-left: 2px; }
+.bt-grupo .chev-p { transition: transform .15s; } .bt-grupo .chev-p.open { transform: rotate(90deg); }
+.bt-nueva-fila { grid-template-columns: 30px minmax(0, 1fr); margin-top: 4px; }
+.side-link .pt { position: static; width: 7px; height: 7px; margin-left: 4px; }
+.side-link .t3 { margin-left: 4px; font-size: 12px; }
+.bt-rutina { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.bt-rutina-t { flex: 1; min-width: 0; } .bt-rutina-t small { display: block; color: var(--t2); font-size: 12.5px; margin-top: 1px; }
+.bt-coro { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; }
+.mas-antiguos { margin: 4px auto 14px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border); }
+.mas-antiguos:hover { background: var(--s1); color: var(--text); }
 /* Ficha. */
-.bt-cab { display: flex; gap: 20px; align-items: center; margin-bottom: 18px; }
+.bt-cab { display: flex; gap: 20px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
 .bt-cab h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
 .bt-cab .bt-rol { font-size: 12px; line-height: 20px; padding: 0 8px; }
 .bt-encargo { display: flex; gap: 8px; align-items: flex-end; }

@@ -68,7 +68,7 @@ export class Session {
     return {
       id: r.id, projectId: r.project_id, parentId: r.parent_id, name: r.name, cwd: r.cwd, status: r.status, alive: this.alive,
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
-      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null,
+      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
@@ -181,9 +181,17 @@ function secretosDe(s: Session): Record<string, string> {
   return b ? entornoDeBatuta(b) : {};
 }
 
+/** Historial por tramos: lo último (si es largo) o el tramo justo antes de un mensaje. Así un chat de meses no atasca la app. */
+export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n = 300, umbral = 400) {
+  if (!antesDe) return items.length > umbral ? { items: items.slice(-n), antes: items.length - n } : { items, antes: 0 };
+  const i = items.findIndex((x) => x.id === antesDe);
+  const fin = i < 0 ? 0 : i, ini = Math.max(0, fin - n);
+  return { items: items.slice(ini, fin), antes: ini };
+}
+
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -205,7 +213,7 @@ export async function createSession(o: CreateOpts) {
     model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
     agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null, origin_client: o.origin ? o.originClient ?? null : null,
-    batuta_id: o.batutaId || null,
+    batuta_id: o.batutaId || null, batuta_rutina: o.batutaId ? o.rutina || null : null,
   };
   if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
   q.insertSession(row);

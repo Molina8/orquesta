@@ -189,6 +189,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   // Sesiones.
   if (p === '/api/sessions' && method === 'POST') { const s = await S.createSession(await body(req)); pushProjects(); return json(res, 200, s.view()); }
   // Mensajes de cualquier sesión, también archivada (la conversación anterior a un cambio de agente).
+  // Mensajes anteriores de una sesión larga, por tramos (al subir en el chat).
+  if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/items$/)) && method === 'GET') {
+    const s = S.sessions.get(m[1]); if (!s) return json(res, 404, { error: 'Esa sesión ya no está' });
+    return json(res, 200, S.tramo(S.sessionItems(s), url.searchParams.get('antes') || '', 300));
+  }
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/mensajes$/)) && method === 'GET') return json(res, 200, { items: await S.mensajesDe(m[1]) });
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/(\w+)$/))) {
     const s = S.sessions.get(m[1]); if (!s) return json(res, 404, { error: 'Esa sesión ya no existe' });
@@ -344,12 +349,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   // Recetas, tareas programadas y parte de la mañana.
   // ---------- batutas (bots) ----------
   if (p === '/api/batutas' && method === 'GET') return json(res, 200, { batutas: BTT.vista(), formas: BT.FORMAS, colores: BT.COLORES });
-  if (p === '/api/batutas' && method === 'POST') { const b = BT.guardarBatuta(await body(req)); pushBatutas(); return json(res, 200, b); }
-  if ((m = p.match(/^\/api\/batutas\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarBatuta(m[1]); pushBatutas(); S.changed(); return json(res, 200, { ok: true }); }
-  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/encargar$/)) && method === 'POST') {
-    const b = await body(req); const s = await BTT.encargar(m[1], String(b.encargo || ''), { nombre: b.nombre ? String(b.nombre) : undefined });
-    pushProjects(); return json(res, 200, s.view());
+  if (p === '/api/batutas' && method === 'POST') {
+    const d = await body(req); const antes = d.id ? BT.batuta(String(d.id)) : undefined;
+    const b = BT.guardarBatuta(d);
+    // Su chat recoge el modelo y los permisos nuevos (al volver a arrancar, también las instrucciones). Si cambia de agente, empieza un chat nuevo.
+    const chat = b.chat_id ? S.sessions.get(b.chat_id) : undefined;
+    if (chat && antes && (antes.agent || null) !== (b.agent || null)) { await S.archive(chat); BT.marcarChat(b.id, null); pushProjects(); }
+    else if (chat) { const o = BT.opcionesDeChat(b); chat.save({ model: o.model || null, effort: o.effort || null, mode: o.mode || null }); S.changed(); }
+    pushBatutas(); return json(res, 200, b);
   }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarBatuta(m[1]); pushBatutas(); S.changed(); return json(res, 200, { ok: true }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/chat$/)) && method === 'POST') { const id = await BTT.chatDe(m[1]); pushProjects(); pushBatutas(); return json(res, 200, { id }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/colocar$/)) && method === 'POST') { BT.colocar(m[1], await body(req)); pushBatutas(); return json(res, 200, { ok: true }); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas$/)) && method === 'POST') { const b = await body(req); const n = BT.apuntar(m[1], String(b.texto || '')); pushBatutas(); return json(res, 200, n); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas\/([\w-]+)$/)) && method === 'DELETE') { BT.olvidar(m[1], m[2]); pushBatutas(); return json(res, 200, { ok: true }); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/skills$/)) && method === 'POST') { BT.guardarSkill(m[1], await body(req)); pushBatutas(); return json(res, 200, { ok: true }); }
@@ -468,7 +479,7 @@ wss.on('connection', (ws: Client) => {
     let msg: any; try { msg = JSON.parse(String(raw)); } catch { return; }
     if (msg.t === 'sub' && Array.isArray(msg.ids)) {
       const next = new Set<string>(msg.ids);
-      for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) send(ws, { t: 'snapshot', id, items: S.sessionItems(s) }); }
+      for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) send(ws, { t: 'snapshot', id, ...S.tramo(S.sessionItems(s)) }); }
       ws.subs = next;
     }
     if (msg.t === 'ping') send(ws, { t: 'pong' });

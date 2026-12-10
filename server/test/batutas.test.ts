@@ -138,6 +138,7 @@ test('batutas: el programador lanza la tarea que toca con el modelo de las progr
   assert.equal(mias.length, 1);
   assert.equal(mias[0].model, 'haiku');
   assert.equal(mias[0].prompt, 'Comprueba');
+  assert.equal(mias[0].rutina, t.id);
   const hecha = B.tareas(b.id).find((x) => x.id === t.id)!;
   assert.equal(hecha.last_session, 'ses-1');
   // La de las 03:00 iba con más de 2 horas de retraso: se marca sin lanzarla.
@@ -174,4 +175,44 @@ test('batutas: sus trabajos reciben los secretos generales y los de sus proyecto
   assert.equal(env.CRM_KEY, 'crm');
   assert.equal(env.AJENO, undefined);
   for (const id of ids) V.borrar(id);
+});
+
+test('batutas: se colocan en la lista (orden, grupo y fijada) sin tocar el resto', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Colocar', instrucciones: 'no cambiar' });
+  B.colocar(b.id, { sort: 5, grupo: '  Clientes  ', fijada: true });
+  let g = B.batuta(b.id)!;
+  assert.equal(g.sort, 5); assert.equal(g.grupo, 'Clientes'); assert.equal(g.fijada, 1); assert.equal(g.instrucciones, 'no cambiar');
+  B.colocar(b.id, { grupo: '', fijada: false });
+  g = B.batuta(b.id)!;
+  assert.equal(g.grupo, null); assert.equal(g.fijada, 0); assert.equal(g.sort, 5);
+  // Guardar los ajustes no la saca de su sitio.
+  B.guardarBatuta({ ...g, nombre: 'Colocada' });
+  assert.equal(B.batuta(b.id)!.sort, 5);
+});
+
+test('batutas: el chat se abre una vez y se reutiliza; si ya no existe, se abre otro', async () => {
+  const B = await import('../src/batutas.ts');
+  const { chatDe } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Charla', model: 'opus', model_programado: 'haiku' });
+  const creadas: any[] = [];
+  const vivas = new Set<string>();
+  const deps = { crear: async (o: any) => { const id = `chat-${creadas.length}`; creadas.push(o); vivas.add(id); return { id }; }, existe: (id: string) => vivas.has(id) };
+  const a = await chatDe(b.id, deps);
+  assert.equal(a, 'chat-0');
+  assert.equal(creadas[0].model, 'opus');
+  assert.equal(creadas[0].name, 'Charla');
+  assert.equal(creadas[0].prompt, undefined);
+  assert.equal(creadas[0].rutina, undefined);
+  assert.equal(B.batuta(b.id)!.chat_id, 'chat-0');
+  assert.equal(await chatDe(b.id, deps), 'chat-0');
+  vivas.clear();
+  assert.equal(await chatDe(b.id, deps), 'chat-1');
+});
+
+test('batutas: las rutinas se marcan con su tarea', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  const o = B.opcionesDeTrabajo(b, { encargo: 'x', nombre: 'Ensayo', programada: true, rutina: 't123' });
+  assert.equal(o.rutina, 't123');
 });

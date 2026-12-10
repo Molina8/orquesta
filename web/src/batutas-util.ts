@@ -18,3 +18,20 @@ export function estadoBatuta(trabajos: Session[], items: Record<string, Item[]>)
   if (ind.includes('done')) return { estado: 'listo', aviso: 0 };
   return { estado: 'reposo', aviso: 0 };
 }
+
+type EnLista = { nombre: string; sort: number; grupo: string | null; fijada: number };
+/** La lista de la izquierda: fijadas arriba, luego las que no tienen grupo y después cada grupo por nombre. */
+export function seccionesLista<T extends EnLista>(bs: T[]) {
+  const orden = (a: T, b: T) => a.sort - b.sort || a.nombre.localeCompare(b.nombre);
+  const resto = bs.filter((b) => !b.fijada);
+  const nombres = [...new Set(resto.map((b) => b.grupo).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b));
+  return {
+    fijadas: bs.filter((b) => b.fijada).sort(orden),
+    sueltas: resto.filter((b) => !b.grupo).sort(orden),
+    grupos: nombres.map((nombre) => ({ nombre, batutas: resto.filter((b) => b.grupo === nombre).sort(orden) })),
+  };
+}
+
+/** Orden para colocar algo entre dos vecinos (arrastrar y soltar). */
+export const ordenEntre = (antes?: number, despues?: number) =>
+  antes !== undefined && despues !== undefined ? (antes + despues) / 2 : antes !== undefined ? antes + 1 : despues !== undefined ? despues - 1 : Date.now();

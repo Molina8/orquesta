@@ -2,7 +2,8 @@
 // Cada sesión lo recibe con --mcp-config y su propio token en la URL, así sabemos quién llama.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as S from './sessions.ts';
-import { q } from './db.ts';
+import { db, q } from './db.ts';
+import { falloDe } from './externo.ts';
 import * as B from './boveda.ts';
 import * as BT from './batutas.ts';
 
@@ -70,6 +71,11 @@ export const TOOLS_BATUTA = [
     description: 'Apunta en tu cuaderno de batuta algo que te servirá en próximos trabajos (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario). Una frase. Nunca datos personales ni secretos.',
     inputSchema: { type: 'object', required: ['nota'], properties: { nota: { type: 'string', description: `La nota, en español (máximo ${BT.MAX_NOTA} caracteres).` } } },
   },
+  { name: 'cuaderno_leer', description: 'Tu cuaderno de batuta, al día (incluye lo que apuntaron tus rutinas después de que empezara esta conversación).', inputSchema: { type: 'object', properties: {} } },
+  {
+    name: 'rutinas_recientes', description: 'Cómo fueron tus últimas rutinas (tareas programadas): cuándo, cómo acabaron y su resumen. Úsalo cuando el usuario pregunte qué hiciste a tu hora.',
+    inputSchema: { type: 'object', properties: { cuantas: { type: 'number', description: 'Cuántas (por defecto 8, máximo 20).' } } },
+  },
   {
     name: 'cuaderno_olvidar', description: 'Borra de tu cuaderno una nota que ya no vale (su id va entre paréntesis en tus instrucciones).',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
@@ -100,6 +106,16 @@ export function pedirSecreto(me: S.Session, a: any, alCerrar?: (f: () => void) =
       } catch (e) { ko(e); }
     });
     alCerrar?.(() => { retirar(); ko(new Error('Petición cancelada')); });
+  });
+}
+
+/** Últimas rutinas de una batuta (también las archivadas), con cómo acabaron y su último mensaje. */
+function rutinasDe(batutaId: string, n: number) {
+  const filas = db.prepare('SELECT id, name, created_at FROM sessions WHERE batuta_id = ? AND batuta_rutina IS NOT NULL ORDER BY created_at DESC LIMIT ?').all(batutaId, n) as { id: string; name: string; created_at: number }[];
+  return filas.map((f) => {
+    const s = S.sessions.get(f.id);
+    const items = s ? S.sessionItems(s) : [];
+    return { nombre: f.name, cuando: new Date(f.created_at).toLocaleString('es-ES'), estado: s ? ESTADO[s.status] || s.status : 'archivada', fallo: falloDe(items) || undefined, resumen: s ? ultimoMensaje(s).slice(-800) : undefined };
   });
 }
 
@@ -158,9 +174,11 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       return a.cerrar ? 'Cerrada.' : 'Interrumpida.';
     }
     case 'avisar': S.bus.emit('push', me, String(a.mensaje || '').slice(0, 200)); return 'Aviso enviado.';
-    case 'cuaderno_apuntar': case 'cuaderno_olvidar': {
+    case 'cuaderno_apuntar': case 'cuaderno_olvidar': case 'cuaderno_leer': case 'rutinas_recientes': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
       if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene cuaderno.');
+      if (name === 'cuaderno_leer') { const ns = BT.notas(b.id); return ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : 'El cuaderno está vacío.'; }
+      if (name === 'rutinas_recientes') return JSON.stringify(rutinasDe(b.id, Math.min(20, Number(a.cuantas) || 8)));
       if (name === 'cuaderno_olvidar') return BT.olvidar(b.id, String(a.id || '')) ? 'Nota borrada.' : 'No encuentro esa nota.';
       const n = BT.apuntar(b.id, String(a.nota || ''));
       S.bus.emit('batutas');

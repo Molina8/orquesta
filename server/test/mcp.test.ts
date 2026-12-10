@@ -58,3 +58,30 @@ test('sesiones: la vista dice de qué batuta es el trabajo', async () => {
   assert.equal(new S.Session(filaSesion('vista-b', { batuta_id: 'abc12345' })).view().batutaId, 'abc12345');
   assert.equal(new S.Session(filaSesion('vista-n')).view().batutaId, null);
 });
+
+test('MCP interno: la batuta lee su cuaderno y sus rutinas recientes', async () => {
+  const S = await import('../src/sessions.ts');
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ nombre: 'Lectora', proyectos: ['p1'] });
+  B.apuntar(b.id, 'Nota para leer');
+  const yo = new S.Session(filaSesion('mcp-lectora', { batuta_id: b.id }));
+  const nombres = (await rpc(yo, 'tools/list')).tools.map((t: any) => t.name);
+  assert.ok(nombres.includes('cuaderno_leer') && nombres.includes('rutinas_recientes'));
+  const r = await rpc(yo, 'tools/call', { name: 'cuaderno_leer', arguments: {} });
+  assert.match(r.content[0].text, /Nota para leer/);
+  const ru = await rpc(yo, 'tools/call', { name: 'rutinas_recientes', arguments: {} });
+  assert.ok(!ru.isError);
+});
+
+test('sesiones: el historial se manda por tramos, lo último primero', async () => {
+  const { tramo } = await import('../src/sessions.ts');
+  const items = Array.from({ length: 1000 }, (_, i) => ({ id: `i${i}` })) as any[];
+  const a = tramo(items);
+  assert.equal(a.items.length, 300); assert.equal(a.items[0].id, 'i700'); assert.equal(a.antes, 700);
+  const b = tramo(items, 'i700');
+  assert.equal(b.items.at(-1).id, 'i699'); assert.equal(b.items.length, 300); assert.equal(b.antes, 400);
+  const c = tramo(items, 'i100');
+  assert.equal(c.items.length, 100); assert.equal(c.antes, 0);
+  const corto = tramo(items.slice(0, 350));
+  assert.equal(corto.items.length, 350); assert.equal(corto.antes, 0);
+});

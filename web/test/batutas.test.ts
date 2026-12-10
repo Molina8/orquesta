@@ -45,3 +45,20 @@ test('munecoSvg: cada estado tiene su pose y el globo solo sale si te necesita',
   const a = munecoSvg({ forma: 'timbal', color: 'ambar', estado: 'reposo' }), b = munecoSvg({ forma: 'timbal', color: 'ambar', estado: 'reposo' });
   assert.notEqual(a.match(/id="(mu\w+)g"/)![1], b.match(/id="(mu\w+)g"/)![1]);
 });
+
+import { seccionesLista, ordenEntre } from '../src/batutas-util.ts';
+
+test('seccionesLista: fijadas arriba, luego sin grupo y los grupos por nombre; cada una en su orden', () => {
+  const b = (nombre: string, sort: number, o: { grupo?: string | null; fijada?: number } = {}) => ({ id: nombre, nombre, sort, grupo: o.grupo ?? null, fijada: o.fijada ?? 0 });
+  const s = seccionesLista([b('c', 3), b('a', 1), b('f', 9, { fijada: 1, grupo: 'Clientes' }), b('x', 2, { grupo: 'Servidores' }), b('y', 1, { grupo: 'Clientes' }), b('z', 0, { fijada: 1 })]);
+  assert.deepEqual(s.fijadas.map((x) => x.id), ['z', 'f']);
+  assert.deepEqual(s.sueltas.map((x) => x.id), ['a', 'c']);
+  assert.deepEqual(s.grupos.map((g) => [g.nombre, g.batutas.map((x) => x.id)]), [['Clientes', ['y']], ['Servidores', ['x']]]);
+});
+
+test('ordenEntre: un número entre los vecinos, o más allá si es el primero o el último', () => {
+  assert.equal(ordenEntre(10, 20), 15);
+  assert.equal(ordenEntre(undefined, 20), 19);
+  assert.equal(ordenEntre(10, undefined), 11);
+  assert.ok(ordenEntre(undefined, undefined) > 0);
+});

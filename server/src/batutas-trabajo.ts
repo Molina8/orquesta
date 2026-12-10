@@ -1,23 +1,29 @@
-// Trabajos de las batutas: encargos tuyos, sus tareas programadas y la vista que usa la web.
+// Trabajo de las batutas: su chat, sus rutinas (tareas programadas) y la vista que usa la web.
 import * as S from './sessions.ts';
 import * as B from './batutas.ts';
 
 type Lanzar = (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<{ id: string }>;
 const crear: Lanzar = (o) => S.createSession(o);
 
-/** Encarga algo a la batuta: abre un trabajo nuevo (una sesión) con su papel, su cuaderno y sus skills. */
-export async function encargar(id: string, encargo: string, o: { nombre?: string; programada?: boolean } = {}) {
+/** El chat de la batuta: el que tiene si sigue existiendo; si no, abre uno nuevo. Devuelve el id de la sesión. */
+export async function chatDe(id: string, deps: { crear?: (o: any) => Promise<{ id: string }>; existe?: (id: string) => boolean } = {}) {
+  const crearla = deps.crear || ((o) => S.createSession(o));
+  const existe = deps.existe || ((sid) => S.sessions.has(sid));
   const b = B.batuta(id);
   if (!b) throw new Error('Esa batuta ya no existe');
-  if (!encargo.trim()) throw new Error('Escribe qué quieres que haga');
-  return S.createSession(B.opcionesDeTrabajo(b, { encargo: encargo.trim(), ...o }));
+  if (b.chat_id && existe(b.chat_id)) return b.chat_id;
+  const s = await crearla(B.opcionesDeChat(b));
+  B.marcarChat(b.id, s.id);
+  return s.id;
 }
 
 /** Lanza ya una tarea programada, sin esperar a su hora. */
 export async function lanzarTarea(id: string) {
   const t = B.tareas().find((x) => x.id === id);
   if (!t) throw new Error('Esa tarea ya no existe');
-  const s = await encargar(t.batuta_id, t.encargo, { nombre: t.nombre, programada: true });
+  const b = B.batuta(t.batuta_id);
+  if (!b) throw new Error('Esa batuta ya no existe');
+  const s = await S.createSession(B.opcionesDeTrabajo(b, { encargo: t.encargo, nombre: t.nombre, programada: true, rutina: t.id }));
   B.marcarTarea(t.id, { last_session: s.id });
   return s;
 }
@@ -32,7 +38,7 @@ export async function tickBatutas(now = new Date(), lanzar: Lanzar = crear) {
     const b = B.batuta(t.batuta_id);
     if (!b) continue;
     try {
-      const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: t.encargo, nombre: t.nombre, programada: true }));
+      const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: t.encargo, nombre: t.nombre, programada: true, rutina: t.id }));
       B.marcarTarea(t.id, { last_session: s.id });
       console.log('batuta', b.nombre, '→', t.nombre);
     } catch (e: any) { console.error('batuta', b.nombre, t.nombre, e.message); }

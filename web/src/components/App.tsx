@@ -25,7 +25,7 @@ import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
-import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, ModoSwitch, useNombreBatuta } from './Batutas';
+import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
 
 const mq = matchMedia('(max-width: 820px)');
 const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
@@ -50,7 +50,7 @@ export function App() {
   useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (current ? `${current.name} · Orquesta` : 'Orquesta'); setBadge(waiting); }, [current?.name, waiting]);
 
   // El modo sigue a lo que abres: un trabajo o la ficha de una batuta, modo bot; una sesión normal, modo código.
-  const modoDe = route.view === 'batuta' || current?.batutaId ? 'bot' : current ? 'codigo' : null;
+  const modoDe = route.view === 'batuta' || route.view === 'rutinas' || current?.batutaId ? 'bot' : current ? 'codigo' : null;
   useEffect(() => { if (modoDe && (prefs.modo || 'codigo') !== modoDe) setPrefs({ modo: modoDe }); }, [modoDe]);
   // Enlaces antiguos a #/servidor: ahora es Ajustes › Monitor.
   useEffect(() => { if (route.view === 'server') { abrirAjustes('monitor'); history.replaceState(null, '', '#/'); dispatchEvent(new HashChangeEvent('hashchange')); } }, [route.view]);
@@ -89,6 +89,7 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
         {route.view === 'new' && <NewSession projectId={route.projectId} />}
         {route.view === 'home' && (prefs.modo === 'bot' ? <BatutasInicio /> : <Welcome />)}
         {route.view === 'batuta' && <BatutaFicha id={route.id} />}
+        {route.view === 'rutinas' && <RutinasPagina />}
         {route.view === 'history' && <Historial id={route.id} />}
         {route.view === 'map' && <Partitura />}
         {route.view === 'recipes' && <Recetas />}
@@ -126,7 +127,8 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
         {current && <>
           {current.batutaId ? <BatutaDeSesion s={current} /> : <SessionIcon s={current} size="sm" />}
           <button className="name" onClick={sess.open} style={{ fontWeight: 500 }}>{current.name}</button>
-          {batuta && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {batuta}</span>}
+          {batuta && current.rutina && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· rutina de {batuta}</span>}
+          {current.batutaId && <button className="tb-btn" onClick={() => go(`b/${current.batutaId}`)} title="Rutinas, cuaderno y ajustes de la batuta" aria-label="Ficha de la batuta"><Icon n="settings" size={15} /></button>}
           {project && !current.batutaId && <span className="t3" style={{ fontWeight: 400, whiteSpace: 'nowrap' }}>· {project.name}</span>}
           <span className="quien" title="Agente y cuenta con los que trabaja esta sesión">{cuentaSesion(current).nombre}<i>·</i>{cuentaSesion(current).cuenta}</span>
         </>}
@@ -320,6 +322,7 @@ function MobileShell({ route, current }: ShellProps) {
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
   if (route.view === 'batuta') return <div className="win"><MobileHead title="Batuta" /><main className="main"><BatutaFicha id={route.id} /></main></div>;
+  if (route.view === 'rutinas') return <div className="win"><MobileHead title="Rutinas" /><main className="main"><RutinasPagina /></main></div>;
   if (getPrefs().modo === 'bot') return <div className="win"><div className="m-chathead m-bots-h"><button className="round" style={{ background: 'none' }} onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button><div className="ct"><b>Batutas</b></div><ModoSwitch /></div><main className="main m-bots"><BatutasLateral /></main></div>;
   if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
   if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;

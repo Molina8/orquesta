@@ -21,6 +21,9 @@ db.exec(`
   );
 `);
 
+// Su chat (una sesión que dura siempre) y su sitio en la lista.
+for (const c of ['chat_id TEXT', 'grupo TEXT', 'fijada INTEGER NOT NULL DEFAULT 0']) { try { db.exec(`ALTER TABLE batutas ADD COLUMN ${c}`); } catch { /* ya existe */ } }
+
 export const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 export const COLORES = ['ambar', 'lila', 'menta', 'azul', 'coral'];
 /** Permisos: preguntar antes, puede escribir (por defecto) o trabaja sola. */
@@ -36,6 +39,8 @@ export type Batuta = {
   id: string; nombre: string; rol: string; forma: string; color: string; instrucciones: string; proyectos: string[];
   agent: string | null; provider: string | null; model: string | null; effort: string | null;
   model_programado: string | null; effort_programado: string | null; mode: string; sort: number; created_at: number;
+  /** Sesión de su chat; grupo y fijada: su sitio en la lista. */
+  chat_id: string | null; grupo: string | null; fijada: number;
 };
 export type Nota = { id: string; batuta_id: string; texto: string; at: number };
 export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number };
@@ -67,13 +72,22 @@ export function guardarBatuta(b: Partial<Batuta>): Batuta {
     model_programado: opc(b.model_programado), effort_programado: opc(b.effort_programado),
     mode: MODOS.includes(b.mode || '') ? b.mode! : 'acceptEdits',
     sort: prev?.sort ?? b.sort ?? Date.now(), created_at: prev?.created_at || Date.now(),
+    chat_id: prev?.chat_id ?? null, grupo: prev?.grupo ?? null, fijada: prev?.fijada ?? 0,
   };
   db.prepare(`INSERT OR REPLACE INTO batutas (id, nombre, rol, forma, color, instrucciones, proyectos, agent, provider, model, effort,
-    model_programado, effort_programado, mode, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    model_programado, effort_programado, mode, sort, created_at, chat_id, grupo, fijada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(fila.id, fila.nombre, fila.rol, fila.forma, fila.color, fila.instrucciones, JSON.stringify(fila.proyectos), fila.agent, fila.provider,
-      fila.model, fila.effort, fila.model_programado, fila.effort_programado, fila.mode, fila.sort, fila.created_at);
+      fila.model, fila.effort, fila.model_programado, fila.effort_programado, fila.mode, fila.sort, fila.created_at, fila.chat_id, fila.grupo, fila.fijada);
   return fila;
 }
+
+/** Su sitio en la lista: orden, grupo (vacío = sin grupo) y fijada arriba. */
+export function colocar(id: string, o: { sort?: number; grupo?: string | null; fijada?: boolean }) {
+  if (o.sort !== undefined && Number.isFinite(Number(o.sort))) db.prepare('UPDATE batutas SET sort = ? WHERE id = ?').run(Number(o.sort), id);
+  if (o.grupo !== undefined) db.prepare('UPDATE batutas SET grupo = ? WHERE id = ?').run(texto(o.grupo, 30) || null, id);
+  if (o.fijada !== undefined) db.prepare('UPDATE batutas SET fijada = ? WHERE id = ?').run(o.fijada ? 1 : 0, id);
+}
+export const marcarChat = (id: string, chatId: string | null) => db.prepare('UPDATE batutas SET chat_id = ? WHERE id = ?').run(chatId, id);
 
 export function borrarBatuta(id: string) {
   db.prepare('DELETE FROM batuta_notas WHERE batuta_id = ?').run(id);
@@ -85,16 +99,19 @@ export function borrarBatuta(id: string) {
 }
 
 /** Con qué se abre un trabajo de la batuta: su proyecto principal, agente y cuenta, el modelo que toca y sus permisos. */
-export function opcionesDeTrabajo(b: Batuta, o: { encargo: string; nombre?: string; programada?: boolean }) {
+export function opcionesDeTrabajo(b: Batuta, o: { encargo?: string; nombre?: string; programada?: boolean; rutina?: string }) {
   const fecha = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
   const model = (o.programada && b.model_programado) || b.model;
   const effort = o.programada && b.model_programado ? b.effort_programado : b.effort;
   return {
     projectId: b.proyectos[0], prompt: o.encargo, name: o.nombre ? (o.programada ? `${o.nombre} · ${fecha}` : o.nombre) : undefined,
     agent: b.agent || undefined, provider: b.provider || undefined, model: model || undefined, effort: effort || undefined,
-    mode: (b.agent || 'claude') === 'claude' ? b.mode : undefined, batutaId: b.id,
+    mode: (b.agent || 'claude') === 'claude' ? b.mode : undefined, batutaId: b.id, rutina: o.rutina,
   };
 }
+
+/** Su chat: una conversación que dura siempre, con su nombre y su modelo por defecto. */
+export const opcionesDeChat = (b: Batuta) => ({ ...opcionesDeTrabajo(b, { nombre: b.nombre }), prompt: undefined, rutina: undefined });
 
 /** Secretos de la bóveda que reciben sus trabajos: los generales y los de sus proyectos; si se repiten, manda el principal. */
 export function entornoDeBatuta(b: Batuta): Record<string, string> {
@@ -107,7 +124,7 @@ export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path
   const sk = skills(b.id);
   return [
     `# Eres la batuta «${b.nombre}»${b.rol ? ` (${b.rol})` : ''}`,
-    'Eres un asistente fijo del usuario, no una sesión suelta: cada trabajo que te encarga (o que toca a su hora) abre una conversación nueva, y lo que aprendas entre trabajos lo guardas en tu cuaderno.',
+    'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
     b.instrucciones ? `## Tus instrucciones\n\n${b.instrucciones}` : '',
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
