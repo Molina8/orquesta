@@ -31,27 +31,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-      - name: Versión siguiente
+      # Si mientras tanto se fusiona otra PR, main cambia y el push se rechaza: se vuelve a coger main, se recalcula
+      # la versión sobre lo último y se reintenta (hasta 5 veces). Así dos fusiones seguidas dan dos versiones seguidas.
+      - name: Versión siguiente y commit «Versión X» en main
         id: v
         env:
           ETIQUETAS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: |
-          V="$(node scripts/siguiente-version.mjs "$ETIQUETAS")"
-          if [ -z "$V" ]; then echo "La PR lleva «sin versión»: no se publica."; exit 0; fi
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "tag=v$V" >> "$GITHUB_OUTPUT"
-          echo "Versión nueva: $V"
-      - name: Commit «Versión X» en main
-        if: steps.v.outputs.tag
-        env:
-          V: ${{ steps.v.outputs.version }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          node scripts/version.mjs "$V"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Versión $V (#$PR)"
-          git push origin HEAD:main
+          for intento in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            V="$(node scripts/siguiente-version.mjs "$ETIQUETAS")"
+            if [ -z "$V" ]; then echo "La PR lleva «sin versión»: no se publica."; exit 0; fi
+            node scripts/version.mjs "$V"
+            git commit -qam "Versión $V (#$PR)"
+            if git push -q origin HEAD:main; then
+              echo "version=$V" >> "$GITHUB_OUTPUT"
+              echo "tag=v$V" >> "$GITHUB_OUTPUT"
+              echo "Versión nueva: $V"
+              exit 0
+            fi
+            echo "main ha cambiado mientras tanto; reintento ($intento)…"
+            sleep $((intento * 5))
+          done
+          echo "No se pudo subir el commit de versión tras 5 intentos." >&2
+          exit 1
       - name: Release
         if: steps.v.outputs.tag
         env:
@@ -77,7 +83,8 @@ jobs:
   # La action de Tauri deja vacío el texto de la release al subir los instaladores: se vuelve a poner al final.
   notas:
     needs: [version, escritorio]
-    if: always() && needs.version.outputs.tag
+    # Aunque falle la app (los instaladores), pero solo si la release se llegó a crear.
+    if: always() && needs.version.result == 'success' && needs.version.outputs.tag
     runs-on: ubuntu-latest
     permissions:
       contents: write

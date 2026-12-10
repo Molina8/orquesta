@@ -27,3 +27,8 @@ test('planActualizacion: solo con el repositorio limpio y en main, y con los pas
   git('checkout', '-q', '.'); git('checkout', '-qb', 'otra');
   assert.throws(() => planActualizacion(dir), /rama main/);
 });
+
+test('busca versión nueva cada hora: al publicar al fusionar una PR, el aviso no tarda medio día', async () => {
+  const { CADA } = await import('../src/actualizaciones.ts');
+  assert.ok(CADA <= 3600e3, `cada ${CADA / 3600e3} h`);
+});
