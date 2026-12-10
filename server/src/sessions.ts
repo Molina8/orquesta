@@ -15,6 +15,7 @@ import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, type AcpInfo } from './acp.ts';
+import { aplicarModoExterno } from './externo.ts';
 import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 
@@ -173,7 +174,7 @@ function systemPrompt(s: Session) {
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo' };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -194,7 +195,7 @@ export async function createSession(o: CreateOpts) {
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
     model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
-    agent: agent === 'claude' ? null : agent, provider,
+    agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null,
   };
   if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
   q.insertSession(row);
@@ -276,6 +277,8 @@ async function launchAcp(s: Session, resume: boolean) {
     s.save({ acp_session: sid });
     // El modelo elegido al crearla (si el agente lo deja cambiar por ACP).
     if (s.row.model && a.info.models.some((m) => m.id === s.row.model) && a.info.model !== s.row.model) await a.setModel(s.row.model).catch(() => {});
+    // Encargos de la puerta externa: en modo plan (o solo lectura) antes de recibir la tarea; si no se puede, no arranca.
+    if (s.row.origin === 'externo') s.save({ mode: await aplicarModoExterno(a, s.row.mode, resume) });
     setStatus(s, 'idle');
   } catch (e: any) {
     a.stop();

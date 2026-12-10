@@ -64,7 +64,8 @@ const resolveChild = (me: S.Session, id: string) => {
   while (p) { if (p === me.id) return c; p = q.session(p)?.parent_id || null; }
   throw new Error('Esa sesión no es hija tuya');
 };
-const lastText = (s: S.Session) => [...s.transcript.items].reverse().find((i) => i.kind === 'assistant')?.text || '';
+/** Último mensaje de la hija, sea de Claude Code (transcript) o de un agente ACP (sus mensajes guardados). */
+export const ultimoMensaje = (s: S.Session) => [...S.sessionItems(s)].reverse().find((i) => i.kind === 'assistant')?.text || '';
 const brief = (c: S.Session) => ({
   id: c.id, nombre: c.row.name, estado: ESTADO[c.status] || c.status,
   pendiente: c.pending.size ? [...c.pending.values()].map((p) => `${p.view.kind}: ${p.view.tool}`).join(', ') : undefined,
@@ -90,12 +91,12 @@ async function call(me: S.Session, name: string, a: any): Promise<string> {
     }
     case 'estado': {
       const c = resolveChild(me, a.id);
-      const tools = c.transcript.items.filter((i) => i.kind === 'tool');
+      const tools = S.sessionItems(c).filter((i) => i.kind === 'tool');
       const lastTool = tools[tools.length - 1];
-      return JSON.stringify({ ...brief(c), ultimo_paso: lastTool ? `${lastTool.name}${lastTool.done ? '' : ' (en curso)'}` : undefined, ultimo_mensaje: lastText(c).slice(-1500) });
+      return JSON.stringify({ ...brief(c), ultimo_paso: lastTool ? `${lastTool.name}${lastTool.done ? '' : ' (en curso)'}` : undefined, ultimo_mensaje: ultimoMensaje(c).slice(-1500) });
     }
     case 'enviar': { const c = resolveChild(me, a.id); await S.send(c, String(a.mensaje || '')); return 'Enviado.'; }
-    case 'resultado': { const c = resolveChild(me, a.id); return lastText(c) || '(todavía no ha escrito nada)'; }
+    case 'resultado': { const c = resolveChild(me, a.id); return ultimoMensaje(c) || '(todavía no ha escrito nada)'; }
     case 'parar': {
       const c = resolveChild(me, a.id);
       if (a.cerrar) await S.kill(c); else await S.interrupt(c);

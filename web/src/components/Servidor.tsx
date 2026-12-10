@@ -6,6 +6,7 @@ import { api, go, setUpdate, toast, useStore, type Update } from '../store';
 import { ago, bytes, claudeUsage, dur, hhmm, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
 import { AgentesSection } from './Agentes';
+import { AgentePersonal } from './AgentePersonal';
 
 type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
 type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
@@ -90,6 +91,7 @@ export function Servidor() {
         </>}
 
         <AgentesSection />
+        <AgentePersonal />
         <Version />
 
         {r && <>

@@ -29,6 +29,10 @@ import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
 import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
+import { crearAgentePersonal } from './agente-personal.ts';
+import { db } from './db.ts';
+import { ultimoTexto } from './externo.ts';
+import { modelosVistos } from './traspaso.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
 const MIME: Record<string, string> = {
@@ -292,6 +296,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
   if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
   if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
+  if (p === '/api/externo' && method === 'GET') return json(res, 200, agentePersonal.vista());
+  if (p === '/api/externo' && method === 'PATCH') { const b = await body(req); return json(res, 200, agentePersonal.guardar(b)); }
+  if (p === '/api/externo/decidir' && method === 'POST') { const b = await body(req); return json(res, 200, agentePersonal.decidir(String(b.id || ''), !!b.aprobar)); }
+  if (p === '/api/externo/revocar' && method === 'POST') { const b = await body(req); return json(res, 200, agentePersonal.revocar(String(b.client_id || ''))); }
   if (p === '/api/servidores' && method === 'GET') return json(res, 200, { local: MACHINE, servidores: servidoresVista() });
   if (p === '/api/servidores' && method === 'POST') { const b = await body(req); await añadirServidor(b); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
   if ((m = p.match(/^\/api\/servidores\/([a-z0-9-]+)$/)) && method === 'DELETE') { quitarServidor(m[1]); return json(res, 200, { local: MACHINE, servidores: servidoresVista() }); }
@@ -475,4 +483,25 @@ S.start();
 R.startScheduler();
 startPreview();
 server.listen(PORT, '127.0.0.1', () => console.log(`Orquesta en ${BASE}`));
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { server.close(); process.exit(0); });
+
+// Agente personal (Meta Muse, Instinct…): puerta externa en 127.0.0.1:18112, apagada salvo que la actives en Servidor → Agente personal.
+// El túnel (ngrok o Cloudflare) llega desde esta máquina; la app, la terminal y la API siguen solo en Tailscale.
+const agentePersonal = crearAgentePersonal({
+  db, cfg: () => CFG.externo || {}, guardar: (p) => saveCfg({ externo: { ...(CFG.externo || {}), ...p } }),
+  avisar: (p) => { push({ title: 'Conexión pendiente', body: `${p.cliente} (${p.host}) quiere conectarse a tu Orquesta. Código ${p.codigo}.`, url: '/#/servidor', tag: 'externo-' + p.id }).catch(() => {}); all({ t: 'externo' }); },
+  proyectos: () => listProjects(),
+  deps: {
+    proyectos: () => listProjects(),
+    permitidos: () => CFG.externo?.proyectos || [],
+    sesiones: () => [...S.sessions.values()].map((s) => ({ id: s.id, nombre: s.row.name, estado: s.status, origin: s.row.origin, ultimoTexto: () => ultimoTexto(S.sessionItems(s)) })),
+    crear: async (o) => {
+      const s = await S.createSession(o);
+      S.bus.emit('push', s, 'Nuevo encargo de tu agente personal: revisa el plan cuando esté listo.');
+      return { id: s.id, nombre: s.row.name, estado: s.status };
+    },
+    enviar: async (id, texto) => { const s = S.sessions.get(id); if (s) await S.send(s, texto); },
+    modelos: (agente) => modelosVistos(agente).map((m) => m.id),
+  },
+});
+agentePersonal.sincronizar();
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { server.close(); agentePersonal.cerrar(); process.exit(0); });
