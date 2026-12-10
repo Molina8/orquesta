@@ -39,21 +39,24 @@ test('encargo externo: queda marcado como externo y con un nombre corto', async 
 
 // ---------- herramientas de la puerta ----------
 
-type Fake = { id: string; nombre: string; estado: string; origin: string | null; texto: string; recibidos: string[] };
+type Fake = { id: string; nombre: string; estado: string; origin: string | null; cliente?: string | null; proyecto?: string | null; texto: string; recibidos: string[]; pendientes?: any[]; fallo?: string | null };
 function deps(extra: Partial<Fake>[] = []) {
   const ses: Fake[] = [
-    { id: 'aaaa1111-ext', nombre: 'Modo oscuro', estado: 'working', origin: 'externo', texto: '', recibidos: [] },
-    { id: 'bbbb2222-mia', nombre: 'Sesión mía', estado: 'idle', origin: null, texto: 'secreto de otra sesión', recibidos: [] },
-    ...extra.map((e, i) => ({ id: `cccc${i}`, nombre: 'x', estado: 'idle', origin: 'externo', texto: '', recibidos: [], ...e })),
+    { id: 'aaaa1111-ext', nombre: 'Modo oscuro', estado: 'working', origin: 'externo', proyecto: 'p-sella', texto: '', recibidos: [] },
+    { id: 'bbbb2222-mia', nombre: 'Sesión mía', estado: 'idle', origin: null, proyecto: 'p-sella', texto: 'secreto de otra sesión', recibidos: [] },
+    ...extra.map((e, i) => ({ id: `cccc${i}`, nombre: 'x', estado: 'idle', origin: 'externo', proyecto: 'p-sella', texto: '', recibidos: [], ...e })),
   ];
   const creadas: any[] = [];
   return {
     ses, creadas,
     d: {
       proyectos: () => proyectos.map((p) => ({ ...p })),
-      permitidos: () => ['p-sella'],
-      sesiones: () => ses.map((s) => ({ id: s.id, nombre: s.nombre, estado: s.estado, origin: s.origin, ultimoTexto: () => s.texto })),
-      crear: async (o: any) => { creadas.push(o); const s = { id: 'nueva-1234', nombre: o.name, estado: 'starting', origin: o.origin, texto: '', recibidos: [] }; ses.push(s); return { id: s.id, nombre: s.nombre, estado: s.estado }; },
+      permitidos: (_c?: string) => ['p-sella'],
+      sesiones: () => ses.map((s) => ({
+        id: s.id, nombre: s.nombre, estado: s.estado, origin: s.origin, cliente: s.cliente ?? null, proyecto: s.proyecto ?? null,
+        ultimoTexto: () => s.texto, pendientes: () => s.pendientes || [], fallo: () => s.fallo ?? null,
+      })),
+      crear: async (o: any) => { creadas.push(o); const s: Fake = { id: 'nueva-1234', nombre: o.name, estado: 'starting', origin: o.origin, cliente: o.originClient ?? null, proyecto: o.projectId, texto: '', recibidos: [] }; ses.push(s); return { id: s.id, nombre: s.nombre, estado: s.estado }; },
       enviar: async (id: string, t: string) => { ses.find((s) => s.id === id)!.recibidos.push(t); },
     },
   };
@@ -227,4 +230,107 @@ test('puerta: si Orquesta conoce los modelos de ese agente, rechaza los que no t
   // Sin lista conocida, se deja pasar (el agente usará el suyo si no lo tiene).
   await llamarExterno('proponer_tarea', { proyecto: 'Sella', tarea: 'x', agente: 'opencode', modelo: 'xai/grok-4.7' }, conModelos);
   assert.equal(creadas.length, 2);
+});
+
+// ---------- cada asistente, solo sus encargos ----------
+
+test('aislamiento: «proponer_tarea» guarda qué asistente pidió el encargo', async () => {
+  const { llamarExterno } = await import('../src/externo.ts');
+  const { d, creadas } = deps();
+  await llamarExterno('proponer_tarea', { proyecto: 'Sella', tarea: 'x' }, d, 'muse');
+  assert.equal(creadas[0].originClient, 'muse');
+});
+
+test('aislamiento: un asistente no ve ni escribe en los encargos de otro, ni en los antiguos sin dueño', async () => {
+  const { llamarExterno } = await import('../src/externo.ts');
+  const { d, ses } = deps([
+    { id: 'muse0001-a', nombre: 'De Muse', cliente: 'muse', texto: 'hecho para muse' },
+    { id: 'inst0001-b', nombre: 'De Instinct', cliente: 'instinct', texto: 'secreto de instinct' },
+  ]);
+  const lista = JSON.parse(await llamarExterno('mis_encargos', {}, d, 'muse'));
+  assert.deepEqual(lista.map((x: any) => x.id), ['muse0001-a']); // ni el de Instinct ni el antiguo sin dueño (aaaa1111-ext)
+  for (const h of ['estado', 'resultado']) {
+    await assert.rejects(llamarExterno(h, { id: 'inst0001-b' }, d, 'muse'), /No existe/);
+    await assert.rejects(llamarExterno(h, { id: 'inst' }, d, 'muse'), /No existe/);
+    await assert.rejects(llamarExterno(h, { id: 'aaaa1111-ext' }, d, 'muse'), /No existe/);
+  }
+  await assert.rejects(llamarExterno('enviar', { id: 'inst0001-b', mensaje: 'hola' }, d, 'muse'), /No existe/);
+  assert.equal(ses.find((s) => s.id === 'inst0001-b')!.recibidos.length, 0);
+  assert.match(await llamarExterno('resultado', { id: 'muse0001' }, d, 'muse'), /hecho para muse/);
+  assert.doesNotMatch(await llamarExterno('mis_encargos', {}, d, 'instinct'), /De Muse/);
+});
+
+test('aislamiento: si al asistente le quitan el proyecto, deja de ver y tocar sus encargos de ahí', async () => {
+  const { llamarExterno } = await import('../src/externo.ts');
+  const { d } = deps([{ id: 'muse0002-banco', nombre: 'En Banco', cliente: 'muse', proyecto: 'p-banco' }]);
+  assert.equal(await llamarExterno('mis_encargos', {}, d, 'muse'), '[]');
+  await assert.rejects(llamarExterno('estado', { id: 'muse0002-banco' }, d, 'muse'), /No existe/);
+  await assert.rejects(llamarExterno('enviar', { id: 'muse0002-banco', mensaje: 'x' }, d, 'muse'), /No existe/);
+});
+
+test('base de datos: la sesión guarda qué asistente la pidió', async () => {
+  const { q } = await import('../src/db.ts');
+  const base = { project_id: null, parent_id: null, name: 'x', cwd: '/tmp', tmux_name: 't', created_at: 1, transcript_path: null, status: 'idle', model: null, mode: null, statusline: null, last_activity: 1, seen_at: 1, stopped_at: null, effort: null, archived: 0, sort: 0 };
+  q.insertSession({ ...base, id: 'cliente-ext', token: 'tok-cli', origin: 'externo', origin_client: 'muse' } as any);
+  assert.equal(q.session('cliente-ext')!.origin_client, 'muse');
+});
+
+// ---------- qué espera cada encargo y cómo acabó ----------
+
+test('qué espera: plan, permiso o pregunta, con su texto', async () => {
+  const { queEspera } = await import('../src/externo.ts');
+  const [plan] = queEspera([{ kind: 'plan', tool: 'ExitPlanMode', input: { plan: '1. Cambiar el tema\n2. Probar en /home/molina/x/tema.ts' } }]);
+  assert.equal(plan.tipo, 'plan');
+  assert.match(plan.texto, /Cambiar el tema/);
+  assert.doesNotMatch(plan.texto, /\/home\/molina/);
+  const [perm] = queEspera([{ kind: 'permission', tool: 'Bash', input: { command: 'rm -rf build', description: 'Borrar la carpeta de compilación' } }]);
+  assert.deepEqual(perm, { tipo: 'permiso', texto: 'Pide permiso para: Borrar la carpeta de compilación' });
+  assert.match(queEspera([{ kind: 'permission', tool: 'Edit', input: { file_path: '/home/u/sella/src/app.ts' } }])[0].texto, /editar app\.ts/);
+  const [preg] = queEspera([{ kind: 'question', tool: 'AskUserQuestion', input: { questions: [{ question: '¿Qué color?', options: [{ label: 'Azul' }, { label: 'Verde' }] }] } }]);
+  assert.deepEqual(preg, { tipo: 'pregunta', texto: '¿Qué color?', opciones: ['Azul', 'Verde'] });
+  // Un permiso de Bash sin descripción no saca el comando (puede llevar claves).
+  assert.doesNotMatch(queEspera([{ kind: 'permission', tool: 'Bash', input: { command: 'curl -H "Authorization: sk-1"' } }])[0].texto, /sk-1/);
+});
+
+test('cómo acabó: el error tras el último mensaje es un fallo; si después contestó, no', async () => {
+  const { falloDe } = await import('../src/externo.ts');
+  const it = (kind: string, text: string, event?: string) => ({ id: text, ts: 1, kind, text, event }) as any;
+  assert.equal(falloDe([it('assistant', 'Listo')]), null);
+  assert.equal(falloDe([it('assistant', 'Voy'), it('tool', 'Bash'), it('event', 'API Error: 529 Overloaded', 'error')]), 'API Error: 529 Overloaded');
+  assert.equal(falloDe([it('event', 'caído', 'error'), it('user', 'otra vez'), it('assistant', 'Hecho')]), null);
+  assert.match(falloDe([it('assistant', 'Voy'), it('event', '', 'interrupted')])!, /interrump/i);
+  assert.equal(falloDe([]), null);
+});
+
+test('estado: distingue terminado, fallado y qué espera exactamente', async () => {
+  const { llamarExterno } = await import('../src/externo.ts');
+  const { d } = deps([
+    { id: 'muse-ok01', cliente: 'muse', estado: 'idle', texto: 'Hecho: modo oscuro listo' },
+    { id: 'muse-ko01', cliente: 'muse', estado: 'idle', fallo: 'API Error: 529 Overloaded' },
+    { id: 'muse-pl01', cliente: 'muse', estado: 'needs_you', pendientes: [{ kind: 'plan', tool: 'ExitPlanMode', input: { plan: 'Paso 1' } }] },
+    { id: 'muse-pr01', cliente: 'muse', estado: 'needs_you', pendientes: [{ kind: 'question', input: { questions: [{ question: '¿Azul?', options: [{ label: 'Sí' }] }] } }] },
+    { id: 'muse-en01', cliente: 'muse', estado: 'ended', fallo: 'No se pudo abrir Codex' },
+  ]);
+  const e = async (id: string) => JSON.parse(await llamarExterno('estado', { id }, d, 'muse'));
+  const ok = await e('muse-ok01');
+  assert.equal(ok.situacion, 'terminado');
+  assert.equal(ok.estado, 'terminado');
+  assert.equal(ok.fallo, undefined);
+  const ko = await e('muse-ko01');
+  assert.equal(ko.situacion, 'fallado');
+  assert.match(ko.fallo, /529/);
+  const pl = await e('muse-pl01');
+  assert.equal(pl.situacion, 'esperando');
+  assert.equal(pl.espera[0].tipo, 'plan');
+  assert.match(pl.espera[0].texto, /Paso 1/);
+  assert.match(pl.estado, /plan/);
+  const pr = await e('muse-pr01');
+  assert.equal(pr.espera[0].tipo, 'pregunta');
+  assert.deepEqual(pr.espera[0].opciones, ['Sí']);
+  assert.match(pr.estado, /pregunta/);
+  assert.equal((await e('muse-en01')).situacion, 'fallado');
+  // mis_encargos lleva lo mismo, para no tener que preguntar uno a uno.
+  const lista = JSON.parse(await llamarExterno('mis_encargos', {}, d, 'muse'));
+  assert.deepEqual(lista.map((x: any) => x.situacion), ['terminado', 'fallado', 'esperando', 'esperando', 'fallado']);
+  assert.equal(lista[2].espera[0].tipo, 'plan');
 });

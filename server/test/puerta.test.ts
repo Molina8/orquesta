@@ -223,3 +223,34 @@ test('puerta: cada asistente ve y usa solo sus proyectos', async () => {
   assert.match(r.content[0].text, /no está permitido/);
   assert.equal(creadas.length, 0);
 });
+
+test('puerta: cada asistente solo ve y escribe en sus encargos, aunque compartan proyecto', async () => {
+  const { manejadorPuerta } = await import('../src/puerta.ts');
+  const ses: any[] = [];
+  const recibidos: string[] = [];
+  let n = 0;
+  const deps = {
+    proyectos: () => [{ id: 'p1', name: 'Sella', path: '/home/u/sella' }],
+    permitidos: () => ['p1'],
+    sesiones: () => ses.map((s) => ({ ...s, ultimoTexto: () => 'texto de ' + s.cliente, pendientes: () => [], fallo: () => null })),
+    crear: async (o: any) => { const s = { id: `enc${++n}-0000`, nombre: o.name, estado: 'working', origin: o.origin, cliente: o.originClient, proyecto: o.projectId }; ses.push(s); return s; },
+    enviar: async (id: string) => { recibidos.push(id); },
+  };
+  const claves: Record<string, string> = { 'clave-muse': 'muse', 'clave-instinct': 'instinct' };
+  const srv = http.createServer(manejadorPuerta({ deps, verificarToken: (t) => claves[t] || null }));
+  servidores.push(srv);
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`;
+  const llamar = async (token: string, name: string, args: unknown = {}) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+    return (await r.json()).result;
+  };
+  const deMuse = JSON.parse((await llamar('clave-muse', 'proponer_tarea', { proyecto: 'Sella', tarea: 'x' })).content[0].text).id;
+  const deInstinct = JSON.parse((await llamar('clave-instinct', 'proponer_tarea', { proyecto: 'Sella', tarea: 'y' })).content[0].text).id;
+  assert.deepEqual(JSON.parse((await llamar('clave-muse', 'mis_encargos')).content[0].text).map((x: any) => x.id), [deMuse]);
+  assert.deepEqual(JSON.parse((await llamar('clave-instinct', 'mis_encargos')).content[0].text).map((x: any) => x.id), [deInstinct]);
+  for (const h of ['estado', 'resultado']) assert.equal((await llamar('clave-muse', h, { id: deInstinct })).isError, true);
+  assert.equal((await llamar('clave-muse', 'enviar', { id: deInstinct, mensaje: 'hola' })).isError, true);
+  assert.deepEqual(recibidos, []);
+  assert.match((await llamar('clave-instinct', 'resultado', { id: deInstinct })).content[0].text, /texto de instinct/);
+});

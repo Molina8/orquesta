@@ -75,7 +75,18 @@ export type DepsExterno = {
   proyectos: () => Proyecto[];
   /** Proyectos permitidos para el asistente que llama (su client_id); sin él, la lista común. */
   permitidos: (cliente?: string) => string[];
-  sesiones: () => { id: string; nombre: string; estado: string; origin: string | null | undefined; ultimoTexto: () => string }[];
+  sesiones: () => {
+    id: string; nombre: string; estado: string; origin: string | null | undefined;
+    /** Asistente (client_id) que pidió el encargo; null en los antiguos, que ya no ve nadie por la puerta. */
+    cliente?: string | null;
+    /** Proyecto de la sesión: si el asistente deja de tenerlo permitido, deja de ver el encargo. */
+    proyecto?: string | null;
+    ultimoTexto: () => string;
+    /** Lo que la sesión tiene pendiente del usuario (s.pending[].view). */
+    pendientes?: () => { kind: string; tool?: string; input?: any }[];
+    /** Motivo del fallo si acabó mal (falloDe), o null. */
+    fallo?: () => string | null;
+  }[];
   crear: (o: CreateOpts & { origin: 'externo' }) => Promise<{ id: string; nombre: string; estado: string }>;
   enviar: (id: string, texto: string) => Promise<void>;
   /** Modelos que Orquesta ha visto en ese agente (vacío si no lo sabe). */
@@ -92,6 +103,41 @@ export function ultimoTexto(items: { kind: string; text?: string; event?: string
     if (it.kind === 'event' && it.event === 'error' && it.text) return `Aviso de Orquesta: ${it.text}`;
   }
   return '';
+}
+
+/** Si lo último que pasó en la sesión fue un error (o una interrupción), su motivo; si después contestó, null. */
+export function falloDe(items: { kind: string; text?: string; event?: string }[]): string | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'assistant' && it.text) return null;
+    if (it.kind === 'user') return null;
+    if (it.kind === 'event' && it.event === 'error') return recortar(it.text || 'Error sin detalle.', 300) || 'Error sin detalle.';
+    if (it.kind === 'event' && it.event === 'interrupted') return 'Se interrumpió antes de terminar.';
+  }
+  return null;
+}
+
+export type Espera = { tipo: 'plan' | 'permiso' | 'pregunta'; texto: string; opciones?: string[] };
+const base = (f: unknown) => String(f || '').split('/').pop() || 'un archivo';
+/** Qué espera exactamente del usuario, a partir de s.pending[].view (kind = plan | permission | question). Sin comandos ni rutas. */
+export function queEspera(views: { kind: string; tool?: string; input?: any }[]): Espera[] {
+  return views.map((v): Espera => {
+    const inp = v.input && typeof v.input === 'object' ? v.input : {};
+    if (v.kind === 'plan') return { tipo: 'plan', texto: recortar(String(inp.plan || ''), 800) || 'Tiene un plan listo para revisar.' };
+    if (v.kind === 'question') {
+      const qs = Array.isArray(inp.questions) ? inp.questions : [];
+      const texto = recortar(qs.map((q: any) => String(q?.question || '')).filter(Boolean).join(' / '), 400) || 'Tiene una pregunta para el usuario.';
+      const opciones = (Array.isArray(qs[0]?.options) ? qs[0].options : []).map((o: any) => recortar(String(o?.label || ''), 80)).filter(Boolean).slice(0, 8);
+      return opciones.length ? { tipo: 'pregunta', texto, opciones } : { tipo: 'pregunta', texto };
+    }
+    const t = v.tool || '';
+    let que: string;
+    if (inp.description) que = `: ${recortar(String(inp.description), 200)}`;
+    else if (t === 'Bash') que = ' ejecutar un comando';
+    else if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(t)) que = ` editar ${base(inp.file_path || inp.notebook_path)}`;
+    else que = ` usar ${recortar(t, 60) || 'una herramienta'}`;
+    return { tipo: 'permiso', texto: `Pide permiso para${que}` };
+  });
 }
 
 const id = { type: 'object', required: ['id'], properties: { id: { type: 'string', description: 'Id del encargo (vale el principio).' } } };
@@ -111,8 +157,11 @@ export const HERRAMIENTAS_EXTERNAS = [
       },
     },
   },
-  { name: 'mis_encargos', description: 'Lista los encargos que has hecho desde aquí, con su estado.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'estado', description: 'Estado de un encargo: si trabaja, si espera al usuario o si ha terminado.', inputSchema: id },
+  { name: 'mis_encargos', description: 'Lista los encargos que has hecho tú desde aquí, con su situación, qué esperan y si fallaron.', inputSchema: { type: 'object', properties: {} } },
+  {
+    name: 'estado', inputSchema: id,
+    description: 'Estado de un encargo. «situacion» es uno de: arrancando, en_cola, trabajando, esperando, terminado, fallado, cerrado. Si es «esperando», «espera» dice qué exactamente (tipo plan, permiso o pregunta, con su texto y opciones): el usuario lo resuelve en su app de Orquesta. Si es «fallado», «fallo» dice el motivo.',
+  },
   { name: 'resultado', description: 'Resumen del último mensaje de un encargo (sin código).', inputSchema: id },
   {
     name: 'enviar', description: 'Añade una indicación a un encargo tuyo (se entrega al terminar su paso actual). No sirve para aprobar planes ni permisos: eso lo hace el usuario en Orquesta.',
@@ -120,7 +169,13 @@ export const HERRAMIENTAS_EXTERNAS = [
   },
 ];
 
-const ESTADOS: Record<string, string> = { starting: 'arrancando', idle: 'terminado o en reposo', working: 'trabajando', needs_you: 'esperando a que el usuario apruebe en Orquesta', ended: 'cerrado', queued: 'en cola' };
+const ESTADOS: Record<string, string> = { starting: 'arrancando', idle: 'terminado', working: 'trabajando', needs_you: 'esperando a que el usuario apruebe en Orquesta', ended: 'cerrado', queued: 'en cola' };
+const SITUACION: Record<string, string> = { starting: 'arrancando', queued: 'en_cola', working: 'trabajando', needs_you: 'esperando', idle: 'terminado', ended: 'cerrado' };
+const ESPERA: Record<Espera['tipo'], string> = {
+  plan: 'esperando a que el usuario apruebe el plan en Orquesta',
+  permiso: 'esperando a que el usuario conceda un permiso en Orquesta',
+  pregunta: 'esperando a que el usuario responda una pregunta en Orquesta',
+};
 const MAX_RESPUESTA = 1200;
 
 /** Lo que sale hacia la nube del agente personal: sin bloques de código, sin rutas completas y corto. */
@@ -133,14 +188,30 @@ export function recortar(t: string, max = MAX_RESPUESTA) {
   return limpio.length > max ? `${limpio.slice(0, max - 1).trimEnd()}…` : limpio;
 }
 
-/** Solo sus encargos: los que se crearon por la puerta. Por id completo o por su principio, nunca entre los demás. */
-function suyo(d: DepsExterno, sid: unknown) {
+type Ses = ReturnType<DepsExterno['sesiones']>[number];
+/**
+ * Solo los encargos de este asistente: creados por la puerta, pedidos por él (mismo client_id) y en un proyecto que aún tenga permitido.
+ * Los antiguos, de antes de registrar quién los pidió (cliente null), no los ve ningún asistente.
+ */
+function suyos(d: DepsExterno, cliente?: string) {
+  const quien = cliente ?? null;
+  const ok = new Set(d.permitidos(cliente));
+  return d.sesiones().filter((x) => x.origin === 'externo' && (x.cliente ?? null) === quien && !!x.proyecto && ok.has(x.proyecto));
+}
+/** Uno de sus encargos, por id completo o por su principio; nunca entre los demás. */
+function suyo(d: DepsExterno, sid: unknown, cliente?: string) {
   const k = String(sid ?? '').trim();
-  const s = k.length >= 4 ? d.sesiones().find((x) => x.origin === 'externo' && (x.id === k || x.id.startsWith(k))) : undefined;
+  const s = k.length >= 4 ? suyos(d, cliente).find((x) => x.id === k || x.id.startsWith(k)) : undefined;
   if (!s) throw new Error(`No existe ningún encargo tuyo con id ${k.slice(0, 40)}`);
   return s;
 }
-const ficha = (s: ReturnType<DepsExterno['sesiones']>[number]) => ({ id: s.id, nombre: s.nombre, estado: ESTADOS[s.estado] || s.estado });
+function ficha(s: Ses) {
+  const espera = s.estado === 'needs_you' ? queEspera(s.pendientes?.() || []) : [];
+  const fallo = s.estado === 'idle' || s.estado === 'ended' ? s.fallo?.() || null : null;
+  const situacion = fallo ? 'fallado' : SITUACION[s.estado] || s.estado;
+  const estado = fallo ? 'ha fallado' : espera.length ? ESPERA[espera[0].tipo] : ESTADOS[s.estado] || s.estado;
+  return { id: s.id, nombre: s.nombre, estado, situacion, ...(espera.length ? { espera } : {}), ...(fallo ? { fallo } : {}) };
+}
 
 export async function llamarExterno(nombre: string, a: any, d: DepsExterno, cliente?: string): Promise<string> {
   a = a && typeof a === 'object' ? a : {};
@@ -154,14 +225,14 @@ export async function llamarExterno(nombre: string, a: any, d: DepsExterno, clie
       const o = opcionesEncargo({ proyecto: a.proyecto, tarea: a.tarea, nombre: a.nombre, agente: a.agente, modelo: a.modelo }, d.proyectos(), d.permitidos(cliente), plan);
       const conocidos = o.agent && o.agent !== 'claude' && o.model ? d.modelos?.(o.agent) || [] : [];
       if (conocidos.length && !conocidos.includes(o.model!)) throw new Error(`${o.agent} no tiene el modelo ${o.model}. Modelos disponibles: ${conocidos.join(', ')}.`);
-      const c = await d.crear(o);
+      const c = await d.crear({ ...o, originClient: cliente ?? null });
       return JSON.stringify({ id: c.id, nombre: c.nombre, estado: ESTADOS[c.estado] || c.estado, nota: plan ? 'Primero propondrá un plan y el usuario lo aprobará en su app de Orquesta.' : 'Ya se ha puesto a trabajar; el usuario no tiene que aprobar nada. Orquesta no te avisa cuando termina: consulta «estado» cuando el usuario pregunte o pasados unos minutos.' });
     }
-    case 'mis_encargos': return JSON.stringify(d.sesiones().filter((s) => s.origin === 'externo').map(ficha));
-    case 'estado': { const s = suyo(d, a.id); return JSON.stringify({ ...ficha(s), ultimo_mensaje: recortar(s.ultimoTexto(), 400) || undefined }); }
-    case 'resultado': { const s = suyo(d, a.id); return recortar(s.ultimoTexto()) || '(todavía no ha escrito nada)'; }
+    case 'mis_encargos': return JSON.stringify(suyos(d, cliente).map(ficha));
+    case 'estado': { const s = suyo(d, a.id, cliente); return JSON.stringify({ ...ficha(s), ultimo_mensaje: recortar(s.ultimoTexto(), 400) || undefined }); }
+    case 'resultado': { const s = suyo(d, a.id, cliente); return recortar(s.ultimoTexto()) || '(todavía no ha escrito nada)'; }
     case 'enviar': {
-      const s = suyo(d, a.id);
+      const s = suyo(d, a.id, cliente);
       const m = String(a.mensaje ?? '').trim();
       if (!m) throw new Error('El mensaje está vacío.');
       await d.enviar(s.id, m.slice(0, 4000));

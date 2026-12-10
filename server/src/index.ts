@@ -32,7 +32,7 @@ import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './
 import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
 import { crearAgentePersonal, permitidosDe } from './agente-personal.ts';
 import { db } from './db.ts';
-import { ultimoTexto } from './externo.ts';
+import { falloDe, ultimoTexto } from './externo.ts';
 import { modelosVistos } from './traspaso.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 
@@ -508,7 +508,10 @@ const agentePersonal = crearAgentePersonal({
   deps: {
     proyectos: () => listProjects(),
     permitidos: (cliente) => permitidosDe(CFG.externo || {}, cliente),
-    sesiones: () => [...S.sessions.values()].map((s) => ({ id: s.id, nombre: s.row.name, estado: s.status, origin: s.row.origin, ultimoTexto: () => ultimoTexto(S.sessionItems(s)) })),
+    sesiones: () => [...S.sessions.values()].map((s) => ({
+      id: s.id, nombre: s.row.name, estado: s.status, origin: s.row.origin, cliente: s.row.origin_client ?? null, proyecto: s.row.project_id,
+      ultimoTexto: () => ultimoTexto(S.sessionItems(s)), pendientes: () => [...s.pending.values()].map((p) => p.view), fallo: () => falloDe(S.sessionItems(s)),
+    })),
     crear: async (o) => {
       const s = await S.createSession(o);
       S.bus.emit('push', s, 'Nuevo encargo de tu agente personal: revisa el plan cuando esté listo.');

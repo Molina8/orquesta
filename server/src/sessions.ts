@@ -174,7 +174,7 @@ function systemPrompt(s: Session) {
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo' };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -195,7 +195,7 @@ export async function createSession(o: CreateOpts) {
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
     model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
-    agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null,
+    agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null, origin_client: o.origin ? o.originClient ?? null : null,
   };
   if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
   q.insertSession(row);
