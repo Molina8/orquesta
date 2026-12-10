@@ -19,12 +19,12 @@ import { ByStatus, ProjectMenu, SORT_LABEL, SessionMenu, Sidebar, SortMenu, Usag
 import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu, SessionGlyph } from './ui';
 import { Historial } from './Historial';
 import { Partitura } from './Partitura';
-import { Servidor } from './Servidor';
+import { AjustesHost } from './Ajustes';
+import { abrirAjustes } from '../ajustes-estado';
 import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
-import { disablePush, enablePush, pushState, type PushState } from '../push';
 
 const mq = matchMedia('(max-width: 820px)');
 const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
@@ -48,11 +48,14 @@ export function App() {
   const waiting = useStore((st) => st.sessions.filter((x) => x.pending.length || x.status === 'needs_you').length);
   useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (current ? `${current.name} · Orquesta` : 'Orquesta'); setBadge(waiting); }, [current?.name, waiting]);
 
+  // Enlaces antiguos a #/servidor: ahora es Ajustes › Monitor.
+  useEffect(() => { if (route.view === 'server') { abrirAjustes('monitor'); history.replaceState(null, '', '#/'); dispatchEvent(new HashChangeEvent('hashchange')); } }, [route.view]);
   if (!ready) return <div className="splash"><span className="st starting" /></div>;
   return <>
     {mobile ? <MobileShell route={route} current={current} /> : <DesktopShell route={route} current={current} split={split} />}
     <Toasts />
     <Viewer />
+    <AjustesHost mobile={mobile} />
     <ProjectDialog />
     <Dialogs />
     <CambiarAgenteHost />
@@ -83,7 +86,6 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
         {route.view === 'home' && <Welcome />}
         {route.view === 'history' && <Historial id={route.id} />}
         {route.view === 'map' && <Partitura />}
-        {route.view === 'server' && <Servidor />}
         {route.view === 'recipes' && <Recetas />}
         {route.view === 'connectors' && <Conectores />}
       </main>
@@ -110,7 +112,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
     <div className="titlebar">
       <div className="tb-left">
         <button className="tb-btn" onClick={() => setPrefs({ sidebar: !prefs.sidebar })} aria-label="Barra lateral"><Icon n="sidebar" /></button>
-        <button className="tb-btn box machine" onClick={menu.open}><span className={'dot-online' + (connected ? '' : ' off')} />{machine}<Icon n="updown" size={12} /></button>
+        <button className="tb-btn box machine" onClick={menu.open} title="Cambiar de servidor"><span className={'dot-online' + (connected ? '' : ' off')} />{machine}<Icon n="updown" size={12} /></button>
         <button className="tb-btn" onClick={showPalette} title={`Buscar y órdenes (${MOD}K)`}><Icon n="search" /></button>
       </div>
       <div className="tb-title">
@@ -129,6 +131,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
           <button className={'tb-btn' + (panel === 'archivos' ? ' on' : '')} onClick={() => toggle('archivos')} title="Archivos"><Icon n="folder" /></button>
           <button className={'tb-btn' + (panel === 'web' ? ' on' : '')} onClick={() => toggle('web')} title="Vista previa web"><Icon n="globe" /></button>
         </>}
+        <button className="tb-btn" onClick={() => abrirAjustes('general')} title={`Ajustes (${MOD},)`} aria-label="Ajustes"><Icon n="settings" /></button>
       </div>
       {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close}><AppMenu close={menu.close} /></Popover>}
       {sess.anchor && current && <SessionMenu s={current} anchor={sess.anchor} onClose={sess.close} />}
@@ -145,33 +148,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
 }
 
 function AppMenu({ close }: { close: () => void }) {
-  const prefs = usePrefs();
-  const sys = useStore((s) => s.system);
-  const [push, setPush] = useState<PushState | null>(null);
-  useEffect(() => { pushState().then(setPush).catch(() => setPush('unsupported')); }, []);
-  const pushItem = () => {
-    if (!push || push === 'unsupported') return null;
-    if (push === 'needs-install') return <MenuItem icon="bell" label="Notificaciones" hint="En el iPhone: Compartir → Añadir a pantalla de inicio, y ábrela desde ahí" onClick={close} />;
-    if (push === 'denied') return <MenuItem icon="bell" label="Notificaciones bloqueadas" hint="Permítelas en los ajustes del navegador" onClick={close} />;
-    return <MenuItem icon="bell" label="Avisos en este dispositivo" hint={push === 'on' ? 'Te avisa cuando una sesión te necesita o termina' : 'Actívalos para enterarte sin tener la app abierta'} on={push === 'on'}
-      onClick={() => { close(); (push === 'on' ? disablePush() : enablePush()).then(() => toast(push === 'on' ? 'Avisos desactivados' : 'Avisos activados', 'ok')).catch((e) => toast(e.message, 'err')); }} />;
-  };
-  return <>
-    <ServidoresMenu close={close} />
-    <div className="mh">{sys ? `CPU ${sys.cpu}% · RAM ${sys.ram}% · carga ${sys.load.toFixed(1)}` : 'Servidor'}</div>
-    <MenuItem icon="moon" label="Tema oscuro" on={prefs.theme === 'dark'} onClick={() => { setPrefs({ theme: 'dark' }); close(); }} />
-    <MenuItem icon="sun" label="Tema claro" on={prefs.theme === 'light'} onClick={() => { setPrefs({ theme: 'light' }); close(); }} />
-    <MenuItem icon="eye" label="Como el sistema" on={prefs.theme === 'auto'} onClick={() => { setPrefs({ theme: 'auto' }); close(); }} />
-    <div className="sep" />
-    {pushItem()}
- <MenuItem icon="folder" label="Nuevo proyecto" onClick={() => { close(); openProjectDialog(); }} />
-    <MenuItem icon="timer" label="Tareas programadas" hint="Encargos que se lanzan solos a su hora, con el agente que quieras" onClick={() => { close(); go('recetas'); }} />
-    <MenuItem icon="plug" label="Conectores" hint="MCP y skills de cada agente" onClick={() => { close(); go('conectores'); }} />
-    <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={() => { close(); go('servidor'); }} />
-    <MenuItem icon="map" label="Partitura" hint="Quién dirige a quién y la línea de tiempo" onClick={() => { close(); go('mapa'); }} />
-    <MenuItem icon="clock" label="Historial" hint="Archivadas y todas las conversaciones" onClick={() => { close(); go('historial'); }} />
-    <MenuItem icon="logout" label="Cerrar sesión en este dispositivo" onClick={() => { location.href = '/logout'; }} />
-  </>;
+  return <ServidoresMenu close={close} />;
 }
 
 /** Cabecera de la segunda sesión en la vista dividida. */
@@ -335,7 +312,6 @@ function MobileShell({ route, current }: ShellProps) {
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
   if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
   if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;
-  if (route.view === 'server') return <div className="win"><MobileHead title="Servidor" /><main className="main"><Servidor /></main></div>;
   if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;
   if (route.view === 'history') return <div className="win">{!route.id && <MobileHead title="Historial" />}<main className="main"><Historial id={route.id} /></main></div>;
   return <MobileHome />;
@@ -400,8 +376,8 @@ function MobileHome() {
     <div className="m-home">
       <div className="m-fija">
         <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
-          <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={menu.open} aria-label="Ajustes"><Icon n="server" /></button></div></div>
-        <div className="m-sub">{machine} · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
+          <div style={{ display: 'flex', gap: 10 }}><button className="round" onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button></div></div>
+        <div className="m-sub"><button className="m-maq" onClick={menu.open} aria-label="Cambiar de servidor">{machine}<Icon n="updown" size={11} /></button> · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
       </div>
       <div className="m-scroll">
         <div style={{ margin: '4px 16px 6px' }}><Parte compact /></div>
@@ -440,7 +416,7 @@ function MobileHome() {
         })}
         {!projects.length && <div className="empty-side" style={{ padding: 18 }}>Aún no hay proyectos.<div className="btns"><button className="btn go" onClick={() => openProjectDialog()}>Añadir proyecto</button></div></div>}
       </div>
-      <div className="m-dock"><Usage onClick={() => go('servidor')} /></div>
+      <div className="m-dock"><Usage onClick={() => abrirAjustes('monitor')} /></div>
       <button className="fab" onClick={() => go('nueva')} aria-label="Nueva sesión"><Icon n="plus" /></button>
       {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} align="right"><AppMenu close={menu.close} /></Popover>}
       {sortMenu.anchor && <SortMenu anchor={sortMenu.anchor} onClose={sortMenu.close} align="right" />}

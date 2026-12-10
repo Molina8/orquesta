@@ -73,7 +73,8 @@ export async function aplicarModoExterno(a: { info: { modes: Modo[] }; setMode: 
 /** Lo que la puerta necesita de Orquesta. Se pasa desde fuera para poder probarla sin sesiones reales. */
 export type DepsExterno = {
   proyectos: () => Proyecto[];
-  permitidos: () => string[];
+  /** Proyectos permitidos para el asistente que llama (su client_id); sin él, la lista común. */
+  permitidos: (cliente?: string) => string[];
   sesiones: () => { id: string; nombre: string; estado: string; origin: string | null | undefined; ultimoTexto: () => string }[];
   crear: (o: CreateOpts & { origin: 'externo' }) => Promise<{ id: string; nombre: string; estado: string }>;
   enviar: (id: string, texto: string) => Promise<void>;
@@ -141,16 +142,16 @@ function suyo(d: DepsExterno, sid: unknown) {
 }
 const ficha = (s: ReturnType<DepsExterno['sesiones']>[number]) => ({ id: s.id, nombre: s.nombre, estado: ESTADOS[s.estado] || s.estado });
 
-export async function llamarExterno(nombre: string, a: any, d: DepsExterno): Promise<string> {
+export async function llamarExterno(nombre: string, a: any, d: DepsExterno, cliente?: string): Promise<string> {
   a = a && typeof a === 'object' ? a : {};
   switch (nombre) {
     case 'proyectos': {
-      const ok = d.permitidos();
+      const ok = d.permitidos(cliente);
       return JSON.stringify(d.proyectos().filter((p) => ok.includes(p.id)).map((p) => p.name));
     }
     case 'proponer_tarea': {
       const plan = !!d.conPlan?.();
-      const o = opcionesEncargo({ proyecto: a.proyecto, tarea: a.tarea, nombre: a.nombre, agente: a.agente, modelo: a.modelo }, d.proyectos(), d.permitidos(), plan);
+      const o = opcionesEncargo({ proyecto: a.proyecto, tarea: a.tarea, nombre: a.nombre, agente: a.agente, modelo: a.modelo }, d.proyectos(), d.permitidos(cliente), plan);
       const conocidos = o.agent && o.agent !== 'claude' && o.model ? d.modelos?.(o.agent) || [] : [];
       if (conocidos.length && !conocidos.includes(o.model!)) throw new Error(`${o.agent} no tiene el modelo ${o.model}. Modelos disponibles: ${conocidos.join(', ')}.`);
       const c = await d.crear(o);

@@ -1,4 +1,5 @@
 // Barra lateral: proyectos con sus sesiones (o agrupadas por estado) y la píldora de uso.
+import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
@@ -127,6 +128,8 @@ export function Sidebar({ sel }: { sel?: string }) {
       <div className="side-links">
         <button className="side-link" onClick={() => go('mapa')}><Icon n="map" size={15} />Partitura</button>
         <button className="side-link" onClick={() => go('historial')}><Icon n="clock" size={15} />Historial</button>
+        <button className="side-link ico" onClick={() => go('recetas')} title="Tareas programadas" aria-label="Tareas programadas"><Icon n="timer" size={15} /></button>
+        <button className="side-link ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
       </div>
 
       {add.anchor && <Popover anchor={add.anchor} onClose={add.close} align="right">
@@ -294,18 +297,18 @@ export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onSe
       </div>
     ))}
     <div className="sep" />
-    <MenuItem icon="server" label="Servidor" hint="Recursos, límites y botón de pánico" onClick={onServidor} />
+    <MenuItem icon="chart" label="Monitor" hint="Cómo va la máquina y cuánto gasta cada sesión" onClick={onServidor} />
   </div>;
 }
 
 function BrakeNote() {
   const brake = useStore((s) => s.brake);
   if (!brake.on) return null;
-  return <button className="brake-note" onClick={() => go('servidor')} title={brake.reason}><Icon n="pause" size={13} />Freno puesto: lo nuevo espera</button>;
+  return <button className="brake-note" onClick={() => abrirAjustes('limites')} title={brake.reason}><Icon n="pause" size={13} />Freno puesto: lo nuevo espera</button>;
 }
 
 function UpdateNote() {
   const u = useStore((s) => s.update);
   if (!u?.newer) return null;
-  return <button className="brake-note update-note" onClick={() => go('servidor')} title={`Tienes la ${u.current}`}><Icon n="download" size={13} />Orquesta {u.latest} disponible</button>;
+  return <button className="brake-note update-note" onClick={() => abrirAjustes('acerca')} title={`Tienes la ${u.current}`}><Icon n="download" size={13} />Orquesta {u.latest} disponible</button>;
 }

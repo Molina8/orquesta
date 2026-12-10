@@ -6,7 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import { portapapeles } from '../terminal';
 import { wsUrl } from '../servidor';
 import { Icon } from '../icons';
-import { Marca } from '../marcas';
+import { LogoTile } from '../marcas';
 import { api, toast, type AgentId, type AgentsView } from '../store';
 import { ask } from './ui';
 
@@ -47,12 +47,11 @@ export function AgentesSection() {
   const v = useAgents();
   if (!v) return null;
   return <>
-    <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Agentes y proveedores</h2>
-    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Cada sesión la mueve un agente. Los que no son Claude Code se usan tal cual, por su protocolo oficial (ACP): Orquesta no lee sus credenciales.</div>
+    <h2 className="aj-g">Agentes</h2>
     <div className="agents">
       {v.agents.map((a) => (
         <div key={a.id} className={'agent' + (a.installed ? '' : ' off')}>
-          <span className="ag-ico" style={{ background: 'var(--s1)' }}><Marca id={a.id} size={18} /></span>
+          <LogoTile id={a.id} />
           <div className="ag-main">
             <div className="ag-h"><b>{a.label}</b>
               {!a.installed ? <span className="tag">No instalado</span>
@@ -67,8 +66,10 @@ export function AgentesSection() {
         </div>
       ))}
     </div>
-    <div className="t3" style={{ fontSize: 12.5, margin: '14px 0 8px' }}>Claves de API. Se guardan solo en el servidor (<code>~/.orquesta/config.json</code>, privado) y se pasan al agente al abrir la sesión.</div>
+    <div className="aj-nota">Los que no son Claude Code se usan tal cual, por su protocolo oficial (ACP): Orquesta no lee sus credenciales.</div>
+    <h2 className="aj-g">Claves de API</h2>
     <div className="agents">{v.providers.map((p) => <ProviderRow key={p.id} p={p} />)}</div>
+    <div className="aj-nota">Con clave de API pagas por lo que gastas, sin ventanas de uso. Se guardan solo en el servidor (<code>~/.orquesta/config.json</code>, privado) y se pasan al agente al abrir la sesión.</div>
   </>;
 }
 
@@ -86,7 +87,7 @@ function ProviderRow({ p }: { p: AgentsView['providers'][number] }) {
   const probar = () => { setTest(null); api<{ ok: boolean; detail: string }>(`/api/proveedores/${p.id}/probar`, { method: 'POST' }).then(setTest).catch((e) => setTest({ ok: false, detail: e.message })); };
   return (
     <div className="agent">
-      <span className="ag-ico key"><Icon n="shield" size={16} /></span>
+      <LogoTile id={p.id} size={30} />
       <div className="ag-main">
         <div className="ag-h"><b>{p.label}</b>{p.set ? <span className="tag ok">{p.masked}</span> : <span className="tag">Sin clave</span>}
           {test && <span className={'tag ' + (test.ok ? 'ok' : 'err')}>{test.detail}</span>}</div>

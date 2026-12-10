@@ -15,7 +15,7 @@ const NOTA: Partial<Record<AgentId, string>> = {
   opencode: 'OpenCode también usa las skills de Claude Code (~/.claude/skills) y las compartidas de ~/.agents/skills.',
 };
 
-export function Conectores() {
+export function Conectores({ embebido }: { embebido?: boolean } = {}) {
   const [d, setD] = useState<Agente[] | null>(null);
   const [sel, setSel] = useState<AgentId>('claude');
   const [busca, setBusca] = useState('');
@@ -32,10 +32,8 @@ export function Conectores() {
     return [...m.entries()].sort((x, y) => orden(x[0]) - orden(y[0]) || x[0].localeCompare(y[0]));
   }, [a, busca]);
 
-  return (
-    <div className="page">
-      <div className="page-in">
-        <div className="page-h"><h1>Conectores</h1></div>
+ const cuerpo = <>
+        {!embebido && <div className="page-h"><h1>Conectores</h1></div>}
         <div className="t2" style={{ fontSize: 13.5, marginBottom: 14, lineHeight: 1.5 }}>Los servidores MCP y las skills que tiene cada agente en este servidor. Para que un agente use una skill, nómbrala en el encargo: «usa la skill figma para…».</div>
         <div className="cn-tabs">{(d || []).map((x) => (
           <button key={x.agente} className={sel === x.agente ? 'on' : ''} onClick={() => setSel(x.agente)}>
@@ -57,7 +55,6 @@ export function Conectores() {
           </div>)}
           {NOTA[sel] && <div className="t3" style={{ fontSize: 12.5, margin: '18px 0 8px', lineHeight: 1.5 }}>{NOTA[sel]}</div>}
         </>}
-      </div>
-    </div>
-  );
+  </>;
+  return embebido ? cuerpo : <div className="page"><div className="page-in">{cuerpo}</div></div>;
 }

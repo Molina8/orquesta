@@ -7,7 +7,12 @@ import type { DepsExterno } from './externo.ts';
 import { AutorizacionExterna, type Pendiente } from './oauth.ts';
 import { abrirPuerta, PUERTA_PORT, type OpcionesPuerta } from './puerta.ts';
 
-export type CfgExterno = { activo?: boolean; url?: string | null; proyectos?: string[]; plan?: boolean };
+export type CfgExterno = { activo?: boolean; url?: string | null; proyectos?: string[]; plan?: boolean; permisos?: Record<string, string[]> };
+
+/** Proyectos en los que puede encargar un asistente: los suyos o, si aún no tiene lista propia, la común de antes. */
+export function permitidosDe(c: CfgExterno, cliente?: string): string[] {
+  return (cliente && c.permisos?.[cliente]) || c.proyectos || [];
+}
 
 export function crearAgentePersonal(o: {
   db: DatabaseSync;
@@ -34,11 +39,19 @@ export function crearAgentePersonal(o: {
     const c = o.cfg();
     return {
       activo: !!c.activo, plan: !!c.plan, url: c.url || null, proyectos: c.proyectos || [], puerto: PUERTA_PORT, abierta: !!srv,
-      pendientes: oauth.pendientes(), conexiones: oauth.conexiones(),
+      pendientes: oauth.pendientes(), conexiones: oauth.conexiones().map((x) => ({ ...x, proyectos: permitidosDe(c, x.client_id) })),
     };
   }
 
-  function guardar(b: { activo?: unknown; url?: unknown; proyectos?: unknown; plan?: unknown }) {
+  const validarProyectos = (v: unknown) => {
+    const ids = Array.isArray(v) ? v.map(String) : [];
+    const existen = new Set(o.proyectos().map((x) => x.id));
+    if (ids.some((id) => !existen.has(id))) throw new Error('Ese proyecto no existe.');
+    return [...new Set(ids)];
+  };
+  const conPermisos = (f: (m: Record<string, string[]>) => void) => { const m = { ...(o.cfg().permisos || {}) }; f(m); o.guardar({ permisos: m }); };
+
+  function guardar(b: { activo?: unknown; url?: unknown; proyectos?: unknown; plan?: unknown; permisos?: unknown }) {
     const p: CfgExterno = {};
     if (b.plan !== undefined) p.plan = !!b.plan;
     if (b.url !== undefined) {
@@ -53,11 +66,14 @@ export function crearAgentePersonal(o: {
         p.url = x.origin;
       }
     }
-    if (b.proyectos !== undefined) {
-      const ids = Array.isArray(b.proyectos) ? b.proyectos.map(String) : [];
-      const existen = new Set(o.proyectos().map((x) => x.id));
-      if (ids.some((id) => !existen.has(id))) throw new Error('Ese proyecto no existe.');
-      p.proyectos = [...new Set(ids)];
+    if (b.proyectos !== undefined) p.proyectos = validarProyectos(b.proyectos);
+    if (b.permisos !== undefined) {
+      // Los proyectos de un asistente: { client_id, proyectos }.
+      const x = (b.permisos && typeof b.permisos === 'object' ? b.permisos : {}) as { client_id?: unknown; proyectos?: unknown };
+      const cid = String(x.client_id ?? '');
+      if (!oauth.conexiones().some((c) => c.client_id === cid)) throw new Error('Ese asistente no está conectado.');
+      const ids = validarProyectos(x.proyectos);
+      p.permisos = { ...(o.cfg().permisos || {}), [cid]: ids };
     }
     if (b.activo !== undefined) {
       p.activo = !!b.activo;
@@ -71,8 +87,14 @@ export function crearAgentePersonal(o: {
 
   return {
     oauth, sincronizar, vista, guardar,
-    decidir: (id: string, aprobar: boolean) => { oauth.decidir(id, aprobar); return vista(); },
-    revocar: (client_id: string) => { oauth.revocar(client_id); return vista(); },
+    decidir: (id: string, aprobar: boolean) => {
+      const cid = oauth.pendientes().find((x) => x.id === id)?.client_id;
+      oauth.decidir(id, aprobar);
+      // Lo que llega de fuera puede venir manipulado: un asistente nuevo empieza sin proyectos y tú se los das.
+      if (aprobar && cid && !o.cfg().permisos?.[cid]) conPermisos((m) => { m[cid] = []; });
+      return vista();
+    },
+    revocar: (client_id: string) => { oauth.revocar(client_id); conPermisos((m) => { delete m[client_id]; }); return vista(); },
     cerrar: () => { srv?.close(); srv = null; },
   };
 }

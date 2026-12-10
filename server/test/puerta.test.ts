@@ -196,3 +196,30 @@ test('puerta + OAuth: errores de /authorize se enseñan en una página, sin volv
   assert.equal((await fetch(`${url}/token?code=x`, { method: 'POST' })).status, 400);
   assert.equal((await fetch(`${url}/.well-known/oauth-authorization-server?x=1`)).status, 400);
 });
+
+test('puerta: cada asistente ve y usa solo sus proyectos', async () => {
+  const { manejadorPuerta } = await import('../src/puerta.ts');
+  const creadas: any[] = [];
+  const deps = {
+    proyectos: () => [{ id: 'p1', name: 'Sella', path: '/home/u/sella' }, { id: 'p2', name: 'Banco', path: '/home/u/banco' }],
+    permitidos: (c?: string) => (c === 'muse' ? ['p1'] : c === 'instinct' ? ['p2'] : []),
+    sesiones: () => [],
+    crear: async (o: any) => { creadas.push(o); return { id: 'x', nombre: o.name, estado: 'starting' }; },
+    enviar: async () => {},
+  };
+  const claves: Record<string, string> = { 'clave-muse': 'muse', 'clave-instinct': 'instinct' };
+  const srv = http.createServer(manejadorPuerta({ deps, verificarToken: (t) => claves[t] || null }));
+  servidores.push(srv);
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`;
+  const llamar = async (token: string, name: string, args: unknown = {}) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+    return (await r.json()).result;
+  };
+  assert.equal((await llamar('clave-muse', 'proyectos')).content[0].text, '["Sella"]');
+  assert.equal((await llamar('clave-instinct', 'proyectos')).content[0].text, '["Banco"]');
+  const r = await llamar('clave-instinct', 'proponer_tarea', { proyecto: 'Sella', tarea: 'x' });
+  assert.equal(r.isError, true);
+  assert.match(r.content[0].text, /no está permitido/);
+  assert.equal(creadas.length, 0);
+});

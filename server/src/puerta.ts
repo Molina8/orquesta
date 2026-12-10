@@ -24,7 +24,8 @@ export type OpcionesPuerta = {
   deps: DepsExterno;
   oauth?: AutorizacionExterna;
   /** Para pruebas: si no se da, vale lo que diga oauth.verificar. */
-  verificarToken?: (t: string) => boolean;
+  /** Devuelve el asistente (client_id) dueño de la clave, o null si no vale. */
+  verificarToken?: (t: string) => string | boolean | null;
   limitePorHora?: number;
 };
 
@@ -81,7 +82,7 @@ export function manejadorPuerta(o: OpcionesPuerta) {
   const limite = o.limitePorHora ?? 20;
   const usos: number[] = [];
   const cabeHoy = () => { const h = Date.now() - 3600e3; while (usos.length && usos[0] < h) usos.shift(); return usos.length < limite; };
-  const verificar = o.verificarToken ?? ((t: string) => !!o.oauth?.verificar(t));
+  const verificar = o.verificarToken ?? ((t: string) => o.oauth?.verificar(t) ?? null);
   const metadatosUrl = () => { try { return o.oauth ? `${o.oauth.metadatosServidor().issuer}/.well-known/oauth-protected-resource` : null; } catch { return null; } };
   const errorOAuth = (res: ServerResponse, e: unknown) => {
     if (e instanceof ErrorOAuth) return salir(res, e.status, { error: e.error, error_description: e.descripcion });
@@ -145,7 +146,8 @@ export function manejadorPuerta(o: OpcionesPuerta) {
       if (metodo !== 'POST') return salir(res, 405, undefined, { Allow: 'POST' });
 
       const m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/i);
-      if (!m || !verificar(m[1])) {
+      const quien = m ? verificar(m[1]) : null;
+      if (!quien) {
         req.resume();
         const meta = metadatosUrl();
         return salir(res, 401, { error: 'Falta una clave válida.' }, { 'WWW-Authenticate': meta ? `Bearer resource_metadata="${meta}"` : 'Bearer realm="orquesta"' });
@@ -174,7 +176,7 @@ export function manejadorPuerta(o: OpcionesPuerta) {
           const nombre = String(msg.params?.name || '');
           try {
             if (CUENTAN.has(nombre)) { if (!cabeHoy()) throw new Error(`Demasiados encargos: como mucho ${limite} por hora. Prueba más tarde.`); usos.push(Date.now()); }
-            const text = await llamarExterno(nombre, msg.params?.arguments, o.deps);
+            const text = await llamarExterno(nombre, msg.params?.arguments, o.deps, typeof quien === 'string' ? quien : undefined);
             return ok({ content: [{ type: 'text', text }] });
           } catch (e: any) {
             return ok({ content: [{ type: 'text', text: String(e?.message || 'No se pudo hacer.') }], isError: true });

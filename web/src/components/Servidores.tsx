@@ -3,30 +3,68 @@ import { useEffect, useState } from 'react';
 import { api, toast } from '../store';
 import { cambiarServidor, servidorActual } from '../servidor';
 import { MenuItem, Modal, ask } from './ui';
+import { Icon } from '../icons';
+import { abrirAjustes } from '../ajustes-estado';
 
 type Vista = { local: string; servidores: { id: string; nombre: string; via: 'ssh' | 'url'; donde: string; error: string | null }[] };
 
+const cargar = () => api<Vista>('/api/servidores');
+
+/** El selector de máquina: solo para cambiar entre ellas o añadir otra. Quitar y renombrar, en Ajustes › Otras máquinas. */
 export function ServidoresMenu({ close }: { close: () => void }) {
   const [v, setV] = useState<Vista | null>(null);
   const [nuevo, setNuevo] = useState(false);
-  useEffect(() => { api<Vista>('/api/servidores').then(setV).catch(() => {}); }, []);
+  useEffect(() => { cargar().then(setV).catch(() => {}); }, []);
   const actual = servidorActual();
-  const otro = v?.servidores.find((s) => s.id === actual);
-  const quitar = async () => {
-    if (!otro || !(await ask({ title: `¿Quitar ${otro.nombre}?`, text: 'Solo se quita de esta lista: en ese servidor no se toca nada.', ok: 'Quitar', danger: true }))) return;
-    await api(`/api/servidores/${otro.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
-    cambiarServidor('');
+  if (!v) return <div className="mh">Servidores</div>;
+  return <>
+    <div className="mh">Servidores</div>
+    <MenuItem icon="server" label={<span className="srv-l">{v.local}<span className="srv-dot" /></span>} hint="Principal · esta máquina" on={!actual} onClick={() => { close(); if (actual) cambiarServidor(''); }} />
+    {v.servidores.map((s) => <MenuItem key={s.id} icon="server" label={<span className="srv-l">{s.nombre}<span className={'srv-dot' + (s.error ? ' off' : '')} /></span>}
+      hint={s.error ? `Sin conexión: ${s.error}` : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}
+      on={actual === s.id} onClick={() => { close(); if (actual !== s.id) cambiarServidor(s.id); }} />)}
+    <div className="sep" />
+    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => setNuevo(true)} />
+    <MenuItem icon="settings" label="Gestionar servidores" hint="En Ajustes" onClick={() => { close(); abrirAjustes('maquinas'); }} />
+    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); close(); }} />}
+  </>;
+}
+
+/** Ajustes › Otras máquinas: la lista completa, entrar en una, quitarla o añadir otra. */
+export function Maquinas() {
+  const [v, setV] = useState<Vista | null>(null);
+  const [nuevo, setNuevo] = useState(false);
+  const load = () => cargar().then(setV).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const actual = servidorActual();
+  const quitar = async (s: Vista['servidores'][number]) => {
+    if (!(await ask({ title: `¿Quitar ${s.nombre}?`, text: 'Solo se quita de esta lista: en ese servidor no se toca nada.', ok: 'Quitar', danger: true }))) return;
+    await api(`/api/servidores/${s.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
+    if (actual === s.id) cambiarServidor(''); else load();
   };
   if (!v) return null;
   return <>
-    <div className="mh">Servidores</div>
-    <MenuItem icon="server" label={v.local} hint="Principal" on={!actual} onClick={() => { close(); if (actual) cambiarServidor(''); }} />
-    {v.servidores.map((s) => <MenuItem key={s.id} icon="server" label={s.nombre} hint={s.error ? `Sin conexión: ${s.error}` : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}
-      on={actual === s.id} onClick={() => { close(); if (actual !== s.id) cambiarServidor(s.id); }} />)}
-    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => setNuevo(true)} />
-    {otro && <MenuItem icon="trash" label={`Quitar ${otro.nombre}`} onClick={() => { close(); quitar(); }} />}
-    <div className="sep" />
-    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); close(); }} />}
+    <div className="limits">
+      <div className="limit">
+        <Icon n="server" size={16} />
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{v.local} <span className="aj-pill ok">Principal</span></div><div className="lh">Esta máquina</div></div>
+        {actual ? <button className="btn" onClick={() => cambiarServidor('')}>Entrar</button> : <span className="lh">Estás aquí</span>}
+      </div>
+      {v.servidores.map((s) => (
+        <div key={s.id} className="limit">
+          <Icon n="server" size={16} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="lb">{s.nombre} {s.error ? <span className="aj-pill">Sin conexión</span> : <span className="aj-pill ok">Conectado</span>}</div>
+            <div className="lh">{s.error ? s.error : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}</div>
+          </div>
+          {actual === s.id ? <span className="lh">Estás aquí</span> : <button className="btn" onClick={() => cambiarServidor(s.id)}>Entrar</button>}
+          <button className="btn icon" title={`Quitar ${s.nombre}`} aria-label={`Quitar ${s.nombre}`} onClick={() => quitar(s)}><Icon n="trash" size={14} /></button>
+        </div>
+      ))}
+      <button className="limit aj-plegable" style={{ color: 'var(--work)' }} onClick={() => setNuevo(true)}><Icon n="plus" size={13} /><span className="lb">Añadir servidor</span></button>
+    </div>
+    <div className="aj-nota">Otras máquinas con Orquesta instalada, cada una con su cuenta y sus proyectos. Cambias entre ellas desde el selector de arriba a la izquierda.</div>
+    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); load(); }} />}
   </>;
 }
 

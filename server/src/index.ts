@@ -29,7 +29,7 @@ import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
 import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
-import { crearAgentePersonal } from './agente-personal.ts';
+import { crearAgentePersonal, permitidosDe } from './agente-personal.ts';
 import { db } from './db.ts';
 import { ultimoTexto } from './externo.ts';
 import { modelosVistos } from './traspaso.ts';
@@ -492,7 +492,7 @@ const agentePersonal = crearAgentePersonal({
   proyectos: () => listProjects(),
   deps: {
     proyectos: () => listProjects(),
-    permitidos: () => CFG.externo?.proyectos || [],
+    permitidos: (cliente) => permitidosDe(CFG.externo || {}, cliente),
     sesiones: () => [...S.sessions.values()].map((s) => ({ id: s.id, nombre: s.row.name, estado: s.status, origin: s.row.origin, ultimoTexto: () => ultimoTexto(S.sessionItems(s)) })),
     crear: async (o) => {
       const s = await S.createSession(o);

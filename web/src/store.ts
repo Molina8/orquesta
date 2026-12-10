@@ -100,7 +100,7 @@ export function setUpdate(u: Update) {
   set({ update: u });
   if (u.newer && u.latest && localStorage.getItem('orq-aviso-version') !== u.latest) {
     localStorage.setItem('orq-aviso-version', u.latest);
-    toast(`Hay una versión nueva de Orquesta: ${u.latest} (tienes la ${u.current}). Mírala en Servidor.`, 'ok');
+    toast(`Hay una versión nueva de Orquesta: ${u.latest} (tienes la ${u.current}). Mírala en Ajustes › Acerca de.`, 'ok');
   }
 }
 

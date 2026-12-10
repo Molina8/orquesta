@@ -1,7 +1,8 @@
 // Barra inferior (escritorio): a la izquierda, el uso de cada suscripción con su barrita y cuándo se reinicia;
-// a la derecha, cómo va la máquina. Pulsar el uso abre el detalle por cuenta; pulsar la máquina, Servidor.
+// a la derecha, cómo va la máquina. Pulsar el uso abre el detalle por cuenta; pulsar la máquina, Ajustes › Monitor.
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../icons';
+import { abrirAjustes } from '../ajustes-estado';
 import { Marca } from '../marcas';
 import { go, useStore } from '../store';
 import { bytes, cuentaAtras, resetWhen, untilText, usoPorCuenta, type UsoCuenta } from '../util';
@@ -47,14 +48,14 @@ export function StatusBar() {
     <footer className="statusbar">
       <button className="sb-uso" onClick={menu.open} title="Uso de cada cuenta">{cuentas.map((c) => <Cuenta key={c.clave} c={c} />)}</button>
       <span style={{ flex: 1 }} />
-      <button className="sb-sys" onClick={() => go('servidor')} title="Servidor: recursos y límites">
+      <button className="sb-sys" onClick={() => abrirAjustes('monitor')} title="Monitor: cómo va la máquina">
         {sys && <span title={`CPU ${Math.round(sys.cpu)} %`}><Icon n="cpu" size={13} />{Math.round(sys.cpu)}%</span>}
         {sys && <span title={`Memoria: ${bytes(sys.ramUsed)} de ${bytes(sys.ramTotal)}`} style={sys.ram >= 85 ? { color: 'var(--att)' } : undefined}><Icon n="disk" size={13} />{bytes(sys.ramUsed)}</span>}
         <span title={`${vivas} sesiones abiertas, ${trabajando} trabajando`}><Icon n="terminal" size={13} />{trabajando ? <span><b className="sb-work">{trabajando}</b>/{vivas}</span> : vivas}</span>
         {machine && <span><Icon n="server" size={13} />{machine}</span>}
       </button>
       {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} up className="uso-pop">
-        <UsoCuentas sessions={sessions} onServidor={() => { menu.close(); go('servidor'); }} /></Popover>}
+        <UsoCuentas sessions={sessions} onServidor={() => { menu.close(); abrirAjustes('monitor'); }} /></Popover>}
     </footer>
   );
 }
