@@ -6,6 +6,7 @@ import { CFG, saveCfg } from './config.ts';
 import { db, q } from './db.ts';
 import * as S from './sessions.ts';
 import { push } from './push.ts';
+import { tickBatutas } from './batutas-trabajo.ts';
 
 const run = promisify(execFile);
 
@@ -91,6 +92,7 @@ async function tick() {
       console.log('tarea programada', s.id, '→', sess.row.name);
     } catch (e: any) { console.error('tarea programada', s.id, e.message); }
   }
+  await tickBatutas(now).catch((e) => console.error('batutas', e.message));
   // Parte de la mañana al móvil.
   const at = CFG.parteHora;
   if (at && hhmm(now) >= at && CFG.parteEnviado !== today(now)) {

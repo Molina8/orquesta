@@ -1,0 +1,219 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const base = { nombre: 'Timbal', rol: 'Mantenimiento', proyectos: ['p1'] };
+
+test('batutas: se guardan con escritura por defecto, forma y color válidos y orden', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  assert.equal(b.mode, 'acceptEdits');
+  assert.ok(B.FORMAS.includes(b.forma));
+  assert.ok(B.COLORES.includes(b.color));
+  assert.deepEqual(B.batuta(b.id)!.proyectos, ['p1']);
+  const c = B.guardarBatuta({ ...b, nombre: 'Timbal 2', forma: 'piano', color: 'menta', mode: 'default' });
+  assert.equal(c.id, b.id);
+  assert.equal(B.batuta(b.id)!.forma, 'piano');
+  assert.equal(B.batuta(b.id)!.mode, 'default');
+});
+
+test('batutas: sin nombre o sin proyecto no se guardan; forma, color y permisos raros se corrigen', async () => {
+  const B = await import('../src/batutas.ts');
+  assert.throws(() => B.guardarBatuta({ ...base, nombre: '  ' }), /nombre/i);
+  assert.throws(() => B.guardarBatuta({ ...base, proyectos: [] }), /proyecto/i);
+  const b = B.guardarBatuta({ ...base, forma: 'tuba', color: 'fucsia', mode: 'bypassPermissions' });
+  assert.equal(b.forma, 'timbal');
+  assert.equal(b.color, 'ambar');
+  assert.equal(b.mode, 'acceptEdits');
+});
+
+test('batutas: un encargo tuyo usa el modelo por defecto; una tarea programada, el suyo', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, agent: 'claude', model: 'opus', effort: 'high', model_programado: 'sonnet', effort_programado: 'medium' });
+  const tuyo = B.opcionesDeTrabajo(b, { encargo: 'Revisa los logs' });
+  assert.equal(tuyo.model, 'opus');
+  assert.equal(tuyo.effort, 'high');
+  assert.equal(tuyo.batutaId, b.id);
+  assert.equal(tuyo.projectId, 'p1');
+  assert.equal(tuyo.mode, 'acceptEdits');
+  const prog = B.opcionesDeTrabajo(b, { encargo: 'Ensayo', nombre: 'Ensayo', programada: true });
+  assert.equal(prog.model, 'sonnet');
+  assert.equal(prog.effort, 'medium');
+  assert.match(prog.name!, /^Ensayo · /);
+  // Sin modelo propio para las programadas, usa el de siempre.
+  const c = B.guardarBatuta({ ...base, model: 'opus' });
+  assert.equal(B.opcionesDeTrabajo(c, { encargo: 'x', programada: true }).model, 'opus');
+});
+
+test('batutas: las instrucciones llevan su identidad, sus proyectos, su cuaderno y la norma de privacidad', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, instrucciones: 'Mantienes el n8n.' });
+  B.apuntar(b.id, 'Buscar duplicado va por teléfono');
+  B.guardarSkill(b.id, { nombre: 'revisar-n8n', descripcion: 'Revisar los flujos', contenido: 'x' });
+  const t = B.instruccionesDeBatuta(b, [{ name: 'leads', path: '/home/x/leads' }]);
+  assert.match(t, /revisar-n8n: Revisar los flujos/);
+  assert.match(t, /Timbal/);
+  assert.match(t, /Mantenimiento/);
+  assert.match(t, /Mantienes el n8n\./);
+  assert.match(t, /\/home\/x\/leads/);
+  assert.match(t, /Buscar duplicado va por teléfono/);
+  assert.match(t, /cuaderno_apuntar/);
+  assert.match(t, /datos personales/i);
+});
+
+test('batutas: el cuaderno apunta, lista y olvida notas, recortadas y con tope', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  const n = B.apuntar(b.id, '  Primera nota  ');
+  assert.equal(n.texto, 'Primera nota');
+  assert.throws(() => B.apuntar(b.id, '   '), /vacía/i);
+  assert.equal(B.apuntar(b.id, 'x'.repeat(2000)).texto.length, B.MAX_NOTA);
+  assert.equal(B.notas(b.id).length, 2);
+  B.olvidar(b.id, n.id);
+  assert.equal(B.notas(b.id).length, 1);
+  for (let i = 0; i < B.MAX_NOTAS + 5; i++) B.apuntar(b.id, `nota ${i}`);
+  assert.equal(B.notas(b.id).length, B.MAX_NOTAS);
+  assert.equal(B.notas(b.id).at(-1)!.texto, `nota ${B.MAX_NOTAS + 4}`);
+});
+
+test('batutas: skills propias en su carpeta, con nombre seguro', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  B.guardarSkill(b.id, { nombre: 'n8n-flujos', descripcion: 'Revisar flujos de n8n', contenido: 'Pasos…' });
+  const f = path.join(B.carpetaBatuta(b.id), '.claude', 'skills', 'n8n-flujos', 'SKILL.md');
+  assert.match(fs.readFileSync(f, 'utf8'), /^---\nname: n8n-flujos\ndescription: Revisar flujos de n8n\n---\n\nPasos…/);
+  assert.deepEqual(B.skills(b.id), [{ nombre: 'n8n-flujos', descripcion: 'Revisar flujos de n8n', contenido: 'Pasos…' }]);
+  assert.throws(() => B.guardarSkill(b.id, { nombre: '../fuera', descripcion: 'x', contenido: 'x' }), /nombre/i);
+  assert.throws(() => B.guardarSkill(b.id, { nombre: 'Con Espacios', descripcion: 'x', contenido: 'x' }), /nombre/i);
+  B.borrarSkill(b.id, 'n8n-flujos');
+  assert.deepEqual(B.skills(b.id), []);
+});
+
+test('batutas: tareas programadas; tocan a su hora, una vez al día y sin recuperar las muy atrasadas', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  assert.throws(() => B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'x', days: '', time: '08:00' }), /día/i);
+  const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'Comprueba todo', days: '1,2,3,4,5', time: '08:00' });
+  assert.equal(B.tareas(b.id).length, 1);
+  const lunes = (h: number, m = 0) => new Date(2026, 11, 7, h, m); // 7-12-2026 es lunes
+  assert.equal(B.toca(t, lunes(7, 59)), 'no');
+  assert.equal(B.toca(t, lunes(8, 0)), 'si');
+  assert.equal(B.toca({ ...t, last_run: lunes(8, 0).getTime() }, lunes(9)), 'no');
+  assert.equal(B.toca(t, lunes(11)), 'tarde');
+  assert.equal(B.toca(t, new Date(2026, 11, 6, 9)), 'no'); // domingo
+  assert.equal(B.toca({ ...t, enabled: 0 }, lunes(8)), 'no');
+});
+
+test('batutas: borrar una batuta quita su cuaderno, sus tareas y su carpeta', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  B.apuntar(b.id, 'algo');
+  B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'x', days: '1', time: '08:00' });
+  B.guardarSkill(b.id, { nombre: 'una', descripcion: 'd', contenido: 'c' });
+  B.borrarBatuta(b.id);
+  assert.equal(B.batuta(b.id), undefined);
+  assert.equal(B.notas(b.id).length, 0);
+  assert.equal(B.tareas(b.id).length, 0);
+  assert.ok(!fs.existsSync(B.carpetaBatuta(b.id)));
+});
+
+test('instrucciones: una sesión de batuta añade su papel a las convenciones', async () => {
+  const { componerInstrucciones } = await import('../src/instrucciones.ts');
+  const t = componerInstrucciones({ role: null, padre: null, rama: null, batuta: 'ERES TIMBAL' }, { convenciones: 'C', reparto: 'R', directora: 'D' });
+  assert.ok(t.includes('C'));
+  assert.ok(t.includes('ERES TIMBAL'));
+});
+
+test('batutas: el programador lanza la tarea que toca con el modelo de las programadas y la marca hecha', async () => {
+  const B = await import('../src/batutas.ts');
+  const { tickBatutas } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Campana', model: 'opus', model_programado: 'haiku' });
+  const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'Comprueba', days: '1', time: '08:00' });
+  const tarde = B.guardarTarea({ batuta_id: b.id, nombre: 'Copia', encargo: 'Copia', days: '1', time: '03:00' });
+  const lanzadas: any[] = [];
+  const lunes8 = new Date(2026, 11, 7, 8, 1);
+  await tickBatutas(lunes8, async (o) => { lanzadas.push(o); return { id: 'ses-1' }; });
+  const mias = lanzadas.filter((o) => o.batutaId === b.id);
+  assert.equal(mias.length, 1);
+  assert.equal(mias[0].model, 'haiku');
+  assert.equal(mias[0].prompt, 'Comprueba');
+  assert.equal(mias[0].rutina, t.id);
+  const hecha = B.tareas(b.id).find((x) => x.id === t.id)!;
+  assert.equal(hecha.last_session, 'ses-1');
+  // La de las 03:00 iba con más de 2 horas de retraso: se marca sin lanzarla.
+  assert.ok(B.tareas(b.id).find((x) => x.id === tarde.id)!.last_run);
+  lanzadas.length = 0;
+  await tickBatutas(new Date(2026, 11, 7, 8, 2), async (o) => { lanzadas.push(o); return { id: 'ses-2' }; });
+  assert.equal(lanzadas.filter((o) => o.batutaId === b.id).length, 0);
+});
+
+test('batutas: si cambia código, lo hace en su propia rama y carpeta, con pull request y sin fusionar sin validación', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Corchea' });
+  const t = B.instruccionesDeBatuta(b, [{ name: 'leads', path: '/home/x/leads' }]);
+  assert.match(t, /git -C \/home\/x\/leads worktree add /);
+  assert.match(t, /-b batuta\/corchea\//);
+  assert.match(t, /gh pr create/);
+  assert.match(t, /--label/, "la PR de la batuta lleva la etiqueta de versión");
+  assert.match(t, /no la fusiones/i);
+  assert.match(t, /cuaderno_apuntar/);
+});
+
+test('batutas: sus trabajos reciben los secretos generales y los de sus proyectos; manda el principal', async () => {
+  const B = await import('../src/batutas.ts');
+  const V = await import('../src/boveda.ts');
+  const ids = [
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'global', proyecto: null }).id,
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'del-secundario', proyecto: 'sec' }).id,
+    V.guardar({ nombre: 'N8N_TOKEN', valor: 'del-principal', proyecto: 'pri' }).id,
+    V.guardar({ nombre: 'CRM_KEY', valor: 'crm', proyecto: 'sec' }).id,
+    V.guardar({ nombre: 'AJENO', valor: 'x', proyecto: 'otro' }).id,
+  ];
+  const b = B.guardarBatuta({ nombre: 'Llaves', proyectos: ['pri', 'sec'] });
+  const env = B.entornoDeBatuta(b);
+  assert.equal(env.N8N_TOKEN, 'del-principal');
+  assert.equal(env.CRM_KEY, 'crm');
+  assert.equal(env.AJENO, undefined);
+  for (const id of ids) V.borrar(id);
+});
+
+test('batutas: se colocan en la lista (orden, grupo y fijada) sin tocar el resto', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Colocar', instrucciones: 'no cambiar' });
+  B.colocar(b.id, { sort: 5, grupo: '  Clientes  ', fijada: true });
+  let g = B.batuta(b.id)!;
+  assert.equal(g.sort, 5); assert.equal(g.grupo, 'Clientes'); assert.equal(g.fijada, 1); assert.equal(g.instrucciones, 'no cambiar');
+  B.colocar(b.id, { grupo: '', fijada: false });
+  g = B.batuta(b.id)!;
+  assert.equal(g.grupo, null); assert.equal(g.fijada, 0); assert.equal(g.sort, 5);
+  // Guardar los ajustes no la saca de su sitio.
+  B.guardarBatuta({ ...g, nombre: 'Colocada' });
+  assert.equal(B.batuta(b.id)!.sort, 5);
+});
+
+test('batutas: el chat se abre una vez y se reutiliza; si ya no existe, se abre otro', async () => {
+  const B = await import('../src/batutas.ts');
+  const { chatDe } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Charla', model: 'opus', model_programado: 'haiku' });
+  const creadas: any[] = [];
+  const vivas = new Set<string>();
+  const deps = { crear: async (o: any) => { const id = `chat-${creadas.length}`; creadas.push(o); vivas.add(id); return { id }; }, existe: (id: string) => vivas.has(id) };
+  const a = await chatDe(b.id, deps);
+  assert.equal(a, 'chat-0');
+  assert.equal(creadas[0].model, 'opus');
+  assert.equal(creadas[0].name, 'Charla');
+  assert.equal(creadas[0].prompt, undefined);
+  assert.equal(creadas[0].rutina, undefined);
+  assert.equal(B.batuta(b.id)!.chat_id, 'chat-0');
+  assert.equal(await chatDe(b.id, deps), 'chat-0');
+  vivas.clear();
+  assert.equal(await chatDe(b.id, deps), 'chat-1');
+});
+
+test('batutas: las rutinas se marcan con su tarea', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  const o = B.opcionesDeTrabajo(b, { encargo: 'x', nombre: 'Ensayo', programada: true, rutina: 't123' });
+  assert.equal(o.rutina, 't123');
+});

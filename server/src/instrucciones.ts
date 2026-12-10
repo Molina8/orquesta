@@ -12,7 +12,7 @@ export const leerTextos = (): Textos => ({ convenciones: leer(CONVENTIONS), repa
  * Convenciones para todas. Las sesiones raíz saben que pueden repartir si el encargo lo pide (no hay que elegirlo al crearlas);
  * la directora explícita (recetas) recibe el papel completo; las hijas no reparten y saben quién las creó.
  */
-export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null }, t: Textos = leerTextos()) {
+export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null; batuta?: string | null }, t: Textos = leerTextos()) {
   const parts = [t.convenciones];
   if (o.role === 'directora') parts.push(t.directora);
   else if (!o.padre) parts.push(t.reparto);
@@ -29,5 +29,6 @@ Esta sesión tiene su propia copia del proyecto: la rama \`${r.branch}\` en \`${
 - Si el repositorio no tiene remoto en GitHub, en lugar de la pull request explícale al usuario los commits y fusiona en local solo cuando lo valide.
 
 Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
+  if (o.batuta) parts.push(o.batuta);
   return parts.filter(Boolean).join('\n\n');
 }

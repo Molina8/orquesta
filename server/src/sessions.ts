@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { ADJ_DIR, BASE, CFG, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
+import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
@@ -70,7 +71,7 @@ export class Session {
     return {
       id: r.id, projectId: r.project_id, parentId: r.parent_id, name: r.name, cwd: r.cwd, status: r.status, alive: this.alive,
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
-      statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto,
+      statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
@@ -164,20 +165,36 @@ function hookSettings(s: Session) {
     },
     statusLine: { type: 'command', command: `${STATUSLINE} ${BASE}/statusline/${s.row.token}` },
     permissions: { allow: ['mcp__orquesta'] },
-    // Proveedor de API en vez de tu suscripción: va aquí (archivo privado) y no en la línea de órdenes.
-    ...(s.row.provider ? { env: claudeProviderEnv(s.row.provider as ProviderId, s.row.model) } : {}),
+    // Proveedor de API y, en las batutas, los secretos de la bóveda: aquí (archivo privado) y no en la línea de órdenes.
+    ...(s.row.provider || s.row.batuta_id ? { env: { ...secretosDe(s), ...(s.row.provider ? claudeProviderEnv(s.row.provider as ProviderId, s.row.model) : {}) } } : {}),
   };
 }
 
 /** Instrucciones añadidas al prompt de sistema: convenciones, reparto o papel de directora y, si es hija, quién la creó. */
 function systemPrompt(s: Session) {
   const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
-  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null });
+  const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
+  const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path }))) : null;
+  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta });
+}
+
+/** Secretos de la bóveda para los trabajos de una batuta (las sesiones normales los piden con el formulario). */
+function secretosDe(s: Session): Record<string, string> {
+  const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
+  return b ? entornoDeBatuta(b) : {};
+}
+
+/** Historial por tramos: lo último (si es largo) o el tramo justo antes de un mensaje. Así un chat de meses no atasca la app. */
+export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n = 300, umbral = 400) {
+  if (!antesDe) return items.length > umbral ? { items: items.slice(-n), antes: items.length - n } : { items, antes: 0 };
+  const i = items.findIndex((x) => x.id === antesDe);
+  const fin = i < 0 ? 0 : i, ini = Math.max(0, fin - n);
+  return { items: items.slice(ini, fin), antes: ini };
 }
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -200,6 +217,7 @@ export async function createSession(o: CreateOpts) {
     model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
     agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null, origin_client: o.origin ? o.originClient ?? null : null,
+    batuta_id: o.batutaId || null, batuta_rutina: o.batutaId ? o.rutina || null : null,
   };
   if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
   q.insertSession(row);
@@ -231,6 +249,8 @@ async function launch(s: Session, resume: boolean) {
   if (s.row.model) args.push('--model', s.row.model);
   if (s.row.effort && !s.row.provider) args.push('--effort', s.row.effort);
   if (s.row.mode) args.push('--permission-mode', s.row.mode);
+  // Las skills propias de la batuta: Claude Code carga las de .claude/skills de cada carpeta que recibe con --add-dir.
+  if (s.row.batuta_id) { const d = carpetaBatuta(s.row.batuta_id); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); args.push('--add-dir', d); }
   await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
   // Cada sesión en su propio grupo de control: si se dispara de memoria, el sistema la frena a ella y no al resto.
   const cmd = hasSystemdRun
@@ -271,7 +291,7 @@ function acpFor(s: Session): AcpAgent {
 
 async function launchAcp(s: Session, resume: boolean) {
   const a = acpFor(s);
-  a.setEnv(acpEnv(s.agent, (s.row.provider as ProviderId) || null, s.row.model));
+  a.setEnv({ ...secretosDe(s), ...acpEnv(s.agent, (s.row.provider as ProviderId) || null, s.row.model) });
   s.alive = true;
   s.save({ status: 'starting', last_activity: Date.now() });
   changed();

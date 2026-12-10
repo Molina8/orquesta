@@ -20,6 +20,10 @@ export type Session = {
   queue?: { id: string; text: string }[];
   agent?: AgentId; provider?: string | null; continuaDe?: string | null;
   acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
+  /** Batuta (bot) de la que es este trabajo. */
+  batutaId?: string | null;
+  /** Si es una rutina (tarea programada) de su batuta: el id de la tarea. */
+  rutina?: string | null;
 };
 /** Una tarea que sigue en segundo plano (comando, subagente, vigilancia…). */
 export type TareaFondo = { id: string; tipo: string; estado: string; descripcion: string; comando?: string; agente?: string; herramienta?: string };
@@ -49,11 +53,11 @@ type State = {
   models: ModelInfo[];
   connected: boolean; ready: boolean; machine: string; colors: string[];
   projects: Project[]; sessions: Session[]; system: System | null;
-  items: Record<string, Item[]>; toasts: Toast[]; outbox: Outbox[]; brake: { on: boolean; reason: string };
+  items: Record<string, Item[]>; /** Cuántos mensajes más antiguos quedan por cargar en cada sesión. */ antes: Record<string, number>; toasts: Toast[]; outbox: Outbox[]; brake: { on: boolean; reason: string };
   update: Update | null;
 };
 
-let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, toasts: [], outbox: [], brake: { on: false, reason: '' }, update: null };
+let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, antes: {}, toasts: [], outbox: [], brake: { on: false, reason: '' }, update: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 setSessionNames((id) => state.sessions.find((s) => s.id === id || s.id.startsWith(id))?.name);
@@ -114,12 +118,14 @@ function handle(m: any) {
       set({ ready: true, machine: m.machine, colors: m.colors, projects: m.projects, sessions: m.sessions, system: m.system, brake: m.brake || state.brake });
       if (m.update) setUpdate(m.update);
       if (prev.length) notifyChanges(prev, m.sessions);
+      dispatchEvent(new Event('orq-batutas'));
       break;
     }
+    case 'batutas': dispatchEvent(new Event('orq-batutas')); break;
     case 'projects': set({ projects: m.list }); break;
     case 'sessions': notifyChanges(state.sessions, m.list); set({ sessions: m.list }); break;
     case 'system': set({ system: m.system, ...(m.brake ? { brake: m.brake } : {}) }); break;
-    case 'snapshot': set({ items: { ...state.items, [m.id]: m.items } }); settleOutbox(m.id); break;
+    case 'snapshot': set({ items: { ...state.items, [m.id]: m.items }, antes: { ...state.antes, [m.id]: m.antes || 0 } }); settleOutbox(m.id); break;
     case 'items': {
       const cur = state.items[m.id] || [];
       const idx = new Map(cur.map((it, i) => [it.id, i]));
@@ -179,6 +185,19 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
   return data;
 }
+/** Carga el tramo de mensajes anterior al primero que tenemos (al subir en el chat). */
+const cargando = new Set<string>();
+export async function cargarAnteriores(id: string) {
+  const cur = state.items[id];
+  if (!cur?.length || !state.antes[id] || cargando.has(id)) return;
+  cargando.add(id);
+  try {
+    const r = await api<{ items: Item[]; antes: number }>(`/api/sessions/${id}/items?antes=${encodeURIComponent(cur[0].id)}`);
+    const ya = new Set((state.items[id] || []).map((x) => x.id));
+    set({ items: { ...state.items, [id]: [...r.items.filter((x) => !ya.has(x.id)), ...(state.items[id] || [])] }, antes: { ...state.antes, [id]: r.antes } });
+  } finally { cargando.delete(id); }
+}
+
 export const act = (id: string, action: string, body: unknown = {}) =>
   api(`/api/sessions/${id}/${action}`, { body }).catch((e) => { toast(e.message, 'err'); throw e; });
 
@@ -188,7 +207,7 @@ export async function upload(file: File | Blob, sessionId?: string, name?: strin
 }
 
 // ---------- navegación (hash) ----------
-export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'connectors' } | { view: 'recipes' };
+export type Route = { view: 'home' } | { view: 'session'; id: string } | { view: 'new'; projectId?: string } | { view: 'history'; id?: string } | { view: 'server' } | { view: 'map' } | { view: 'connectors' } | { view: 'recipes' } | { view: 'batuta'; id: string } | { view: 'rutinas' };
 export function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b] = h.split('/');
@@ -199,6 +218,8 @@ export function parseRoute(): Route {
   if (a === 'mapa') return { view: 'map' };
   if (a === 'recetas') return { view: 'recipes' };
   if (a === 'conectores') return { view: 'connectors' };
+  if (a === 'b' && b) return { view: 'batuta', id: b };
+  if (a === 'rutinas') return { view: 'rutinas' };
   return { view: 'home' };
 }
 export const go = (path: string) => { if (location.hash !== '#/' + path) location.hash = '/' + path; };
@@ -209,7 +230,7 @@ export const useRoute = () => useSyncExternalStore((l) => { routeListeners.add(l
 const currentSessionId = () => (route.view === 'session' && document.visibilityState === 'visible' ? route.id : null);
 
 // ---------- preferencias ----------
-export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow };
+export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow; /** Modo código (proyectos y sesiones) o modo bot (batutas). */ modo?: 'codigo' | 'bot' };
 const PREFS_KEY = 'orq-prefs';
 let prefs: Prefs = { theme: 'dark', sideTab: 'proyectos', sort: 'manual', sidebar: true, panel: null, panelWide: false, split: [], folded: [], sendHow: 'ahora', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
 // Antes la vista dividida guardaba una sola sesión.

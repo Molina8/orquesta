@@ -15,7 +15,7 @@ import { COLOR_HEX, colorBg } from './util';
 
 const I: Record<string, LucideIcon> = {
   // Agentes y roles
-  claude: Asterisk, batuta: Wand, antigravity: Orbit, codex: Hexagon, opencode: CodeXml, bot: Bot,
+  claude: Asterisk, batuta: Wand, antigravity: Orbit, codex: Hexagon, opencode: CodeXml, bot: Bot, codigo: CodeXml,
   // Interfaz
   sidebar: PanelLeft, server: Server, grid: LayoutGrid, terminal: SquareTerminal, branch: GitBranch, folder: Folder,
   right: ChevronRight, left: ChevronLeft, down: ChevronDown, updown: ChevronsUpDown, check: Check, x: X, xc: CircleX,

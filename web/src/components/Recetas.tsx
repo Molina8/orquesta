@@ -9,8 +9,8 @@ import { MenuItem, Modal, Popover, ask, useMenu } from './ui';
 
 export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; agent?: AgentId | null; provider?: string | null };
 type Schedule = { id: string; recipe_id: string; project_id: string | null; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null };
-const DAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']; // getDay(): 0 = domingo
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const DAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']; // getDay(): 0 = domingo
+export const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 let cache: { recipes: Recipe[]; schedules: Schedule[]; parteHora: string | null } | null = null;
 export const loadRecipes = () => api<NonNullable<typeof cache>>('/api/recipes').then((d) => (cache = d));
@@ -18,7 +18,7 @@ export const loadRecipes = () => api<NonNullable<typeof cache>>('/api/recipes').
 export function runRecipe(r: Recipe, projectId?: string) {
   return api(`/api/recipes/${r.id}/run`, { body: { projectId } }).then((s) => go(`s/${s.id}`)).catch((e) => toast(e.message, 'err'));
 }
-const daysText = (d: string) => {
+export const daysText = (d: string) => {
   const set = d.split(',').map(Number);
   if (set.length === 7) return 'Todos los días';
   if (set.length === 5 && [1, 2, 3, 4, 5].every((x) => set.includes(x))) return 'De lunes a viernes';
@@ -238,7 +238,7 @@ export function Parte({ compact }: { compact?: boolean }) {
 }
 
 /** Modelos de un agente ACP: los que el servidor ha visto anunciar y los de las sesiones abiertas ahora. */
-function modelosVistos(agent: AgentId, sessions: Session[], delServidor: { id: string; label: string }[] = []) {
+export function modelosVistos(agent: AgentId, sessions: Session[], delServidor: { id: string; label: string }[] = []) {
   const lista = [...delServidor];
   for (const s of sessions) if ((s.agent || 'claude') === agent) for (const m of s.acp?.models || []) if (!lista.some((x) => x.id === m.id)) lista.push(m);
   return lista;
