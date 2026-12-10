@@ -12,6 +12,13 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
   const start = useRef<{ x: number; y: number; base: number; dir: '' | 'h' | 'v' } | null>(null);
   const moved = useRef(false);
   const close = () => setX(0);
+  const settle = () => {
+    const st = start.current; start.current = null; setDrag(false);
+    if (!st || st.dir !== 'h') return;
+    const open = x < -W / 3;
+    setX(open ? -W : 0);
+    if (open) closeOpen = close;
+  };
   useEffect(() => () => { if (closeOpen === close) closeOpen = null; }, []);
   return (
     <div className="swipe">
@@ -32,13 +39,10 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
           moved.current = true; setDrag(true);
           setX(Math.max(-W - 30, Math.min(0, st.base + dx)));
         }}
-        onTouchEnd={() => {
-          const st = start.current; start.current = null; setDrag(false);
-          if (!st || st.dir !== 'h') return;
-          const open = x < -W / 3;
-          setX(open ? -W : 0);
-          if (open) closeOpen = close;
-        }}>
+        onTouchEnd={() => settle()}
+        // iOS cancela el toque si mantienes pulsado (lupa, menú): la fila se coloca igual, no se queda a medias.
+        onTouchCancel={() => settle()}
+        onContextMenu={(e) => e.preventDefault()}>
         {children}
       </div>
     </div>
