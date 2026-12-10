@@ -1,7 +1,7 @@
 // Barra lateral: proyectos con sus sesiones (o agrupadas por estado) y la píldora de uso.
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
-import { act, agentName, api, go, setPrefs, usePrefs, useStore, type Project, type Session } from '../store';
+import { act, agentName, api, go, setPrefs, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
 import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
@@ -210,7 +210,7 @@ export function ProjectMenu({ p, anchor, onClose, align }: { p: Project; anchor:
 function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; child: boolean; sel: boolean; ind: Indicator; sub?: { n: number; open: boolean }; proj?: Project; onFold?: () => void }) {
   const more = useMenu();
   const ended = s.status === 'ended';
-  const dir = s.role === 'directora';
+  const dir = useEsDirectora(s);
   const draft = useDraftKeys().includes(s.id) && !sel;
   return (
     <>

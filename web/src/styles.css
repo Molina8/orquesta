@@ -472,7 +472,6 @@ button.chip:hover { background: var(--s2); }
 .child-card + .child-card { margin-top: -8px; }
 .step-out.md-in { white-space: normal; font-family: inherit; font-size: 13px; }
 .st.queued::after { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--t3); }
-.role-seg { width: 100%; } .role-seg button { flex: 1; display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
 /* Partitura */
 .page-in.wide { max-width: 980px; }
 .sub-h { font-size: 15px; font-weight: 600; margin: 0; flex: 1; }

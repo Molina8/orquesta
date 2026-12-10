@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../icons';
 import { COLOR_MARCA, Marca } from '../marcas';
 import { STATUS_TEXT, puntoEstado } from '../util';
+import { useEsDirectora } from '../store';
 import type { Indicator } from '../util';
 
 export function Popover({ anchor, onClose, children, align = 'left', up, className }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; up?: boolean; className?: string }) {
@@ -110,9 +111,9 @@ export function Dialogs() {
   );
 }
 
-/** Icono de una sesión: batuta si es directora, el de Claude si no. */
-export function SessionIcon({ s, size }: { s?: { role?: string | null; status?: string; agent?: string | null }; size?: 'sm' | 'big' }) {
-  const dir = s?.role === 'directora';
+/** Icono de una sesión: batuta si es directora (o ha repartido en hijas), el logotipo de su agente si no. */
+export function SessionIcon({ s, size }: { s?: { id?: string; role?: string | null; status?: string; agent?: string | null }; size?: 'sm' | 'big' }) {
+  const dir = useEsDirectora(s);
   const ag = s?.agent || 'claude';
   const px = size === 'big' ? 36 : size === 'sm' ? 12 : 15;
   return <span className={['ico', size, dir ? 'dir' : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')} style={dir ? undefined : { ['--c' as any]: COLOR_MARCA[ag] }}>

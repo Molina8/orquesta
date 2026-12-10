@@ -17,7 +17,7 @@ Orquesta no sustituye a los agentes ni los imita: usa los oficiales, sin modific
 
 - **Proyectos y sesiones** en una barra lateral en árbol, con el estado de cada una (trabajando, te necesita, por revisar, falló).
 - **Chat limpio**, permisos y preguntas del agente como botones, adjuntos, dictado por voz transcrito en local (faster-whisper) y borradores que no se pierden.
-- **Orquestación**: una sesión directora crea hijas (con el agente que haga falta) con su propia rama de git si quieres, con cola y cupo; la vista *Partitura* enseña quién dirige a quién.
+- **Orquestación**: cualquier sesión, cuando el encargo crece y se puede dividir, pasa a ser directora y crea hijas (con el agente que haga falta) con su propia rama de git si quieres, con cola y cupo; la vista *Partitura* enseña quién dirige a quién.
 - **Control del servidor**: CPU, memoria, disco y uso de la suscripción de Claude; límites por sesión, freno automático y botón de parar todo.
 - **Avisos** Web Push, paleta de órdenes, recetas, tareas programadas, vista previa web de lo que estás desarrollando e historial con búsqueda.
 - **App de escritorio** (Tauri 2) para Windows y macOS.

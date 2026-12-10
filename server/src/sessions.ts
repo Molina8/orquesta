@@ -6,7 +6,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { ADJ_DIR, BASE, CFG, CLAUDE, CONVENTIONS, DIRECTORA, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { ADJ_DIR, BASE, CFG, CLAUDE, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { componerInstrucciones } from './instrucciones.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, isBusy, keys, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
@@ -164,15 +165,10 @@ function hookSettings(s: Session) {
   };
 }
 
-/** Instrucciones añadidas al prompt de sistema: convenciones, papel de directora y, si es hija, quién la creó. */
+/** Instrucciones añadidas al prompt de sistema: convenciones, reparto o papel de directora y, si es hija, quién la creó. */
 function systemPrompt(s: Session) {
-  const parts = [fs.existsSync(CONVENTIONS) ? fs.readFileSync(CONVENTIONS, 'utf8') : ''];
-  if (s.row.role === 'directora' && fs.existsSync(DIRECTORA)) parts.push(fs.readFileSync(DIRECTORA, 'utf8'));
   const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
-  if (parent) parts.push(`# Eres una sesión hija\n\nTe ha creado la sesión «${parent.name}» para una tarea concreta. Céntrate en ella y no amplíes el alcance. Tu último mensaje llega a la directora tal cual: termina con un **Resumen:** claro de lo que has hecho, dónde y lo que queda.`);
-  const rama = s.rama;
-  if (rama) parts.push(`# Trabajas en una rama propia\n\nEsta sesión tiene su propia copia del proyecto: la rama \`${rama.branch}\` en \`${rama.dir}\`, que sale de \`${rama.base}\` (carpeta principal: \`${rama.root}\`). Trabaja y haz commit solo aquí; no toques la carpeta principal salvo que el usuario te pida llevar la rama a \`${rama.base}\`. Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
-  return parts.filter(Boolean).join('\n\n');
+  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null });
 }
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }

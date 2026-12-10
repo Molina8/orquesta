@@ -47,7 +47,7 @@ export function Partitura() {
             return <Node key={s.id} s={s} items={items} project={p ? p.name : undefined} />;
           })}</div>
         </>}
-        {!sessions.length && <div className="t3" style={{ padding: '30px 4px', fontSize: 13.5 }}>No hay sesiones abiertas. Crea una directora para repartir un encargo grande entre varias sesiones.</div>}
+        {!sessions.length && <div className="t3" style={{ padding: '30px 4px', fontSize: 13.5 }}>No hay sesiones abiertas. Abre una y, si el encargo es grande, la sesión lo repartirá entre varias.</div>}
 
         <div className="page-h" style={{ marginTop: 34, marginBottom: 8 }}><h2 className="sub-h">Línea de tiempo</h2>
           <div className="seg">{[1, 6, 24, 72].map((x) => <button key={x} className={h === x ? 'on' : ''} onClick={() => setH(x)}>{x < 24 ? `${x} h` : `${x / 24} d`}</button>)}</div></div>

@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, agentName, act, api, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
+import { AGENT_LABEL, agentName, act, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost } from './CambiarAgente';
@@ -229,7 +229,6 @@ function NewSession({ projectId }: { projectId?: string }) {
   const [effort, setEffort] = useState<string | null>(localStorage.getItem('orq-razonamiento'));
   const [mode, setMode] = useState<string | null>(localStorage.getItem('orq-modo') || 'auto');
   const [busy, setBusy] = useState(false);
-  const [role, setRole] = useState<'' | 'directora'>('');
   const [branch, setBranch] = useState(false);
   const pick = useMenu(), agentMenu = useMenu();
   // Agente, cuenta (tu suscripción o una clave de API) y modelo; se recuerda lo último que elegiste.
@@ -252,7 +251,7 @@ function NewSession({ projectId }: { projectId?: string }) {
     if (!p) { openProjectDialog(); return; }
     setBusy(true);
     try {
-      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, role: role || undefined, branch: branch || undefined,
+      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, branch: branch || undefined,
         agent, provider: provider || undefined,
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
@@ -261,8 +260,8 @@ function NewSession({ projectId }: { projectId?: string }) {
   };
   return <>
     <div className="splash"><div className="box">
-      <SessionIcon s={{ role, agent }} size="big" />
-      <h2>{role ? 'Directora' : AGENT_LABEL[agent]}</h2>
+      <SessionIcon s={{ agent }} size="big" />
+      <h2>{AGENT_LABEL[agent]}</h2>
       <div className="t2" style={{ fontSize: 12.5 }}>{p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
       <button className="pick" style={{ marginTop: 14 }} onClick={pick.open}>
         {p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
@@ -282,13 +281,7 @@ function NewSession({ projectId }: { projectId?: string }) {
       </div>}
       {!accounts.some((a) => a.ok) && adef?.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>Para usar {adef.label} añade una clave de API en Servidor → Agentes y proveedores.</div>}
       <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
-      <div className="seg role-seg" style={{ marginTop: 8 }}>
-        <button className={!role ? 'on' : ''} onClick={() => setRole('')}><Icon n="claude" size={13} />Sesión</button>
-        <button className={role ? 'on' : ''} onClick={() => setRole('directora')}><Icon n="batuta" size={13} />Directora</button>
-      </div>
-      <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center', minHeight: 32 }}>{role
-        ? 'Reparte el encargo entre varias sesiones que trabajan a la vez y te entrega el resultado unido.'
-        : `Una sola sesión de ${AGENT_LABEL[agent]} trabajando en este proyecto.`}</div>
+      <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>Si el encargo crece y se puede dividir, {AGENT_LABEL[agent]} lo repartirá entre varias sesiones a la vez. Pídeselo o dile que lo haga solo.</div>
       <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
         <Icon n="branch" size={14} /><span><b>Rama propia</b><small>Trabaja en una copia aparte del proyecto, en su propia rama de git. Luego la llevas a la principal.</small></span>
         <span className={'switch' + (branch ? ' on' : '')}><i /></span>
@@ -392,7 +385,7 @@ function MobileHome() {
       <SwipeRow key={s.id} actions={actions}>
         <button className={'m-row' + (kid ? ' kid' : '')} onClick={() => go(`s/${s.id}`)}>
           <SessionGlyph s={s} ind={ind} />
-          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{s.role === 'directora' && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
+          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{esDirectora(s, sessions) && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{sessionSubtitle(s, ind)}</div></div>
           <div className="when">{ago(s.lastActivity)}</div>
         </button>
       </SwipeRow>

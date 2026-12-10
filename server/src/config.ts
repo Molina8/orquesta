@@ -15,6 +15,7 @@ export const PROJECTS_DIR = path.join(HOME, 'proyectos');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 export const CONVENTIONS = path.join(ROOT, 'claude', 'convenciones.md');
 export const DIRECTORA = path.join(ROOT, 'claude', 'directora.md');
+export const REPARTO = path.join(ROOT, 'claude', 'reparto.md');
 export const STATUSLINE = path.join(ROOT, 'server', 'statusline.sh');
 export const PORT = Number(process.env.ORQ_PORT || 18110);
 export const CLAUDE = process.env.ORQ_CLAUDE || path.join(HOME, '.local/bin/claude');

@@ -57,6 +57,11 @@ setSessionNames((id) => state.sessions.find((s) => s.id === id || s.id.startsWit
 export const getState = () => state;
 /** Mete elementos de chat ajenos a una sesión viva (p. ej. una conversación del historial en modo lectura). */
 export const setItems = (id: string, items: Item[]) => set({ items: { ...state.items, [id]: items } });
+/** Directora: la que se creó así (recetas) o la que ha repartido trabajo en hijas. No se elige al crear la sesión. */
+export const esDirectora = (s: { id?: string; role?: string | null } | undefined, sessions: { parentId: string | null }[]) =>
+  !!s && (s.role === 'directora' || (!!s.id && sessions.some((k) => k.parentId === s.id)));
+export const useEsDirectora = (s: { id?: string; role?: string | null } | undefined) => useStore((st) => esDirectora(s, st.sessions));
+
 export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => sel(state));
 }
