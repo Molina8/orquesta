@@ -1,10 +1,20 @@
 # Compila la app de escritorio (Windows y macOS) y adjunta los instaladores (.exe, .msi, .dmg) a la release de Orquesta.
 # Se lanza solo al publicar una release vX.Y.Z; también a mano: Actions → «App de escritorio» → Run workflow → etiqueta.
+# Además firma las actualizaciones (clave en el secreto TAURI_SIGNING_PRIVATE_KEY) y sube latest.json, que es lo que
+# consulta la app instalada para actualizarse sola. En las pull requests que tocan la app solo compila, sin publicar.
 name: App de escritorio
 
 on:
   release:
     types: [published]
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/escritorio.yml']
+  # Desde «Publicar versión», al fusionar una PR en main.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -24,13 +34,16 @@ jobs:
           - platform: windows-latest
             args: ''
     runs-on: ${{ matrix.platform }}
+    env:
+      # Release a la que adjuntar los instaladores; vacía en las pull requests (solo se compila).
+      TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
     defaults:
       run:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event.release.tag_name || inputs.tag || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -43,14 +56,28 @@ jobs:
       - run: npm install
       - name: Iconos a partir del logo
         run: npx tauri icon app-icon.png
-      - uses: tauri-apps/tauri-action@v1
+      - name: Compilar sin publicar (pull request)
+        if: env.TAG == ''
+        uses: tauri-apps/tauri-action@v1
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        with:
+          projectPath: desktop
+          args: ${{ matrix.args }}
+      - if: env.TAG != ''
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           projectPath: desktop
           # La release ya existe: tauri-action solo le sube los instaladores.
-          tagName: ${{ github.event.release.tag_name || inputs.tag }}
-          releaseName: Orquesta ${{ github.event.release.tag_name || inputs.tag }}
+          tagName: ${{ env.TAG }}
+          releaseName: Orquesta ${{ env.TAG }}
           releaseDraft: false
           prerelease: false
+          # latest.json: la app instalada lo lee para saber si hay versión nueva (las dos plataformas se juntan en uno).
+          uploadUpdaterJson: true
           args: ${{ matrix.args }}
