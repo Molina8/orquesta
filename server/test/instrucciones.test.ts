@@ -40,6 +40,8 @@ test('instrucciones: una sesión con rama propia trabaja con pull request y no f
   const t = componerInstrucciones({ role: null, padre: null, rama }, textos);
   assert.match(t, /pull request/i);
   assert.match(t, /gh pr create/);
+  assert.match(t, /--label/, 'la PR lleva la etiqueta de versión');
+  assert.match(t, /sin versión/);
   assert.match(t, /no (la )?fusiones/i);
   assert.match(t, /valid/i);
 });

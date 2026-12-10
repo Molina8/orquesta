@@ -1,6 +1,9 @@
 // Orquesta de escritorio: una ventana que carga tu Orquesta del mini PC, con menú propio,
 // notificaciones del sistema, icono en la bandeja, atajo global (Ctrl+Alt+O) y recuerdo del tamaño de la ventana.
 // Cerrar la ventana la esconde en la bandeja para que los avisos sigan llegando; «Salir» la cierra de verdad.
+// La app se actualiza sola (ver actualizador.rs): descarga en segundo plano y tú eliges cuándo instalar.
+mod actualizador;
+
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WindowEvent};
@@ -25,10 +28,16 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // El mismo aviso de actualización en el menú de la app y en el de la bandeja.
+            let act_menu = MenuItemBuilder::with_id(actualizador::ID, actualizador::texto_inicial()).build(app)?;
+            let act_bandeja = MenuItemBuilder::with_id(actualizador::ID, actualizador::texto_inicial()).build(app)?;
+            app.manage(actualizador::Estado::new(vec![act_menu.clone(), act_bandeja.clone()]));
             let app_menu = SubmenuBuilder::new(app, "Orquesta")
                 .text("servidor", "Cambiar servidor…")
                 .text("recargar", "Recargar")
+                .item(&act_menu)
                 .separator()
                 .quit()
                 .build()?;
@@ -44,6 +53,7 @@ pub fn run() {
             let menu = MenuBuilder::new(app).items(&[&app_menu, &edit_menu]).build()?;
             app.set_menu(menu)?;
             app.on_menu_event(|app, event| {
+                if event.id().as_ref() == actualizador::ID { return actualizador::pulsar(app); }
                 let Some(win) = app.get_webview_window("main") else { return };
                 match event.id().as_ref() {
                     "servidor" => { let _ = win.navigate(launcher_url()); }
@@ -55,7 +65,7 @@ pub fn run() {
             // Bandeja: clic para abrir; menú con Abrir y Salir.
             let abrir = MenuItemBuilder::with_id("abrir", "Abrir Orquesta").build(app)?;
             let salir = MenuItemBuilder::with_id("salir", "Salir").build(app)?;
-            let tray_menu = MenuBuilder::new(app).items(&[&abrir, &salir]).build()?;
+            let tray_menu = MenuBuilder::new(app).items(&[&abrir, &act_bandeja, &salir]).build()?;
             let mut tray = TrayIconBuilder::with_id("orquesta")
                 .tooltip("Orquesta")
                 .menu(&tray_menu)
@@ -63,6 +73,7 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "abrir" => show_main(app),
                     "salir" => app.exit(0),
+                    actualizador::ID => actualizador::pulsar(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -90,6 +101,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            actualizador::arrancar(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
