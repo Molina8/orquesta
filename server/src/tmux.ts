@@ -74,5 +74,16 @@ export function dialogoDePermiso(screen: string): Dialogo | null {
   return { tool, titulo, detalle, opciones, cursor, siempre: opciones.findIndex((o) => /^Yes, and don.t ask again/i.test(o)), no };
 }
 
+/**
+ * Menú o panel de Claude Code abierto en la terminal (/chrome, /model, /resume…). Mientras está abierto se come
+ * lo que se pegue: el mensaje se pierde y el chat se queda en «Enviando…». Se reconoce por su pie («esc to close»,
+ * «Esc to exit»…). Un diálogo de permiso no cuenta: tiene su propia tarjeta y Escape lo denegaría.
+ */
+export function menuAbierto(screen: string): boolean {
+  if (dialogoDePermiso(screen)) return false;
+  const pie = screen.split('\n').filter((l) => l.trim()).slice(-3).join('\n');
+  return /\besc\s+to\s+(close|cancel|exit|go back)\b/i.test(pie);
+}
+
 /** Teclas para mover el cursor del menú de `desde` a `hasta` y elegir esa opción. */
 export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(hasta - desde)).fill(hasta > desde ? 'Down' : 'Up'), 'Enter'];
