@@ -156,7 +156,7 @@ export function ByStatus({ sessions, items, row }: { sessions: Session[]; items:
   const groups: [string, Indicator[]][] = [['Te necesitan', ['needs']], ['Trabajando', ['working', 'starting']], ['Por revisar', ['done', 'fail']], ['En reposo', ['']], ['Cerradas', ['ended']]];
   const ind = (s: Session): Indicator => (s.status === 'ended' ? 'ended' : indicator(s, items[s.id]));
   return <>{groups.map(([label, inds]) => {
-    const list = sessions.filter((s) => inds.includes(ind(s)));
+    const list = sessions.filter((s) => inds.includes(ind(s))).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)); // lo más reciente arriba
     if (!list.length) return null;
     return <div key={label}><div className="st-label">{label}<span className="t3" style={{ fontWeight: 400 }}>{list.length}</span></div>{list.map((s) => row(s))}</div>;
   })}</>;
