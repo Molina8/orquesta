@@ -108,7 +108,7 @@ Variables útiles: `ORQ_PORT` (18110), `ORQ_PREVIEW_PORT` (puerto + 1), `ORQ_DAT
 
 ## Actualizaciones
 
-Orquesta mira las [releases de este repositorio](https://github.com/Molina8/orquesta/releases) al arrancar y cada 12 horas, y avisa en la app cuando hay una versión nueva. No se instala nada sola: en **Servidor → Versión** pulsas **Actualizar ahora** y el servidor descarga la versión, la compila y se reinicia; la app se recarga sola al terminar. Solo lo hace si la instalación está en `main` y sin cambios sin guardar; si no, actualiza a mano:
+Orquesta mira las [releases de este repositorio](https://github.com/Molina8/orquesta/releases) al arrancar y cada hora, y avisa en la app cuando hay una versión nueva. No se instala nada sola: en **Servidor → Versión** pulsas **Actualizar ahora** y el servidor descarga la versión, la compila y se reinicia; la app se recarga sola al terminar. Solo lo hace si la instalación está en `main` y sin cambios sin guardar; si no, actualiza a mano:
 
 ```sh
 cd ~/orquesta && git pull && (cd server && npm install) && (cd web && npm install && npm run build) && systemctl --user restart orquesta

@@ -222,7 +222,7 @@ export function Version() {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div><b>Orquesta {u?.current || ''}</b> · <span className={u?.newer ? '' : 't2'}>{status}</span></div>
         <div className="t3" style={{ fontSize: 12.5, marginTop: 2 }}>
-          {u?.checkedAt ? `Comprobado ${ago(u.checkedAt)} en ` : 'Se mira al arrancar y cada 12 horas en '}
+          {u?.checkedAt ? `Comprobado ${ago(u.checkedAt)} en ` : 'Se mira al arrancar y cada hora en '}
           <a href={`https://github.com/${u?.repo || 'Molina8/orquesta'}/releases`} target="_blank" rel="noreferrer">github.com/{u?.repo || 'Molina8/orquesta'}</a>
         </div>
       </div>

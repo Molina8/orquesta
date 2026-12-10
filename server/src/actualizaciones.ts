@@ -1,5 +1,5 @@
 // Actualizaciones: compara la versión instalada con las releases publicadas en GitHub.
-// Se comprueba al arrancar, cada 12 horas y cuando lo pides. Nunca se instala sola: solo cuando pulsas «Actualizar ahora».
+// Se comprueba al arrancar, cada hora y cuando lo pides. Nunca se instala sola: solo cuando pulsas «Actualizar ahora».
 // Las releases de Orquesta van con etiqueta v1.2.3; las del instalador de escritorio (escritorio-v*) se ignoran.
 import fs from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
@@ -45,20 +45,24 @@ async function fetchLatest(): Promise<Update> {
   }
 }
 
+/** Cada cuánto se pregunta a GitHub. Las versiones salen solas al fusionar una PR, así que el aviso no debe tardar;
+ *  una consulta por hora queda muy lejos del límite de GitHub sin sesión (60 por hora). */
+export const CADA = 3600e3;
+
 /** Última comprobación; si es vieja (o `force`), vuelve a preguntar a GitHub. */
 export function checkUpdates(force = false): Promise<Update> {
-  if (!force && Date.now() - last.checkedAt < 6 * 3600e3) return Promise.resolve(last);
+  if (!force && Date.now() - last.checkedAt < CADA) return Promise.resolve(last);
   running ??= fetchLatest().then((u) => { last = u; return u; }).finally(() => { running = null; });
   return running;
 }
 export const lastUpdate = () => last;
 
-/** Comprueba al arrancar y cada 12 h; avisa (una vez por versión) si hay una nueva. */
+/** Comprueba al arrancar y cada hora; avisa (una vez por versión) si hay una nueva. */
 export function startUpdateChecks(onNew: (u: Update) => void) {
   let told = '';
   const run = () => checkUpdates(true).then((u) => { if (u.newer && u.latest !== told) { told = u.latest!; onNew(u); } }).catch(() => {});
   setTimeout(run, 15e3);
-  setInterval(run, 12 * 3600e3).unref();
+  setInterval(run, CADA).unref();
 }
 
 // ---------- actualizar desde la app ----------
