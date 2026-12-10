@@ -146,3 +146,14 @@ test('batutas: el programador lanza la tarea que toca con el modelo de las progr
   await tickBatutas(new Date(2026, 11, 7, 8, 2), async (o) => { lanzadas.push(o); return { id: 'ses-2' }; });
   assert.equal(lanzadas.filter((o) => o.batutaId === b.id).length, 0);
 });
+
+test('batutas: si cambia código, lo hace en su propia rama y carpeta, con pull request y sin fusionar sin validación', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Corchea' });
+  const t = B.instruccionesDeBatuta(b, [{ name: 'leads', path: '/home/x/leads' }]);
+  assert.match(t, /git -C \/home\/x\/leads worktree add /);
+  assert.match(t, /-b batuta\/corchea\//);
+  assert.match(t, /gh pr create/);
+  assert.match(t, /no la fusiones/i);
+  assert.match(t, /cuaderno_apuntar/);
+});

@@ -27,6 +27,8 @@ export const MODOS = ['default', 'acceptEdits', 'auto'];
 export const MAX_NOTA = 500;
 export const MAX_NOTAS = 60;
 export const BATUTAS_DIR = path.join(DATA, 'batutas');
+const RAMAS_DIR = path.join(DATA, 'ramas');
+const slug = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'batuta';
 
 type Fila = Omit<Batuta, 'proyectos'> & { proyectos: string };
 export type Batuta = {
@@ -104,9 +106,26 @@ export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
     sk.length ? `## Tus skills propias\n\nAdemás de las generales del servidor, tienes estas (se cargan solas cuando hacen falta; están en \`${carpetaBatuta(b.id)}/.claude/skills\`):\n${sk.map((x) => `- ${x.nombre}: ${x.descripcion}`).join('\n')}` : '',
+    ramas(b, proyectos[0]),
     '## Privacidad\n\nNunca copies datos personales (nombres, teléfonos, correos, direcciones, DNI…) ni secretos en el cuaderno, en los resúmenes ni en los avisos: usa recuentos y descripciones. Si necesitas una clave, pídela con `pedir_secreto`.',
     '## Al terminar\n\nCierra con un **Resumen:** corto. Si algo va mal y el usuario debe saberlo ya, usa `avisar`.',
   ].filter(Boolean).join('\n\n');
+}
+
+/** Si decide cambiar código: rama y carpeta propias (no pisa a otras sesiones), pull request y nada a la principal sin validación. */
+function ramas(b: Batuta, p?: { name: string; path: string }) {
+  const n = slug(b.nombre);
+  const dir = path.join(RAMAS_DIR, `${p ? path.basename(p.path) : 'proyecto'}-${n}-<tema>`);
+  return `## Si cambias código: rama propia y pull request
+
+Revisar, leer logs o mirar cómo va algo lo haces en la carpeta del proyecto. Pero si decides cambiar código o configuración de un proyecto que es un repositorio git (una funcionalidad nueva, un arreglo…), **no hagas commit en la rama principal ni cambies de rama en la carpeta del proyecto**: otras sesiones trabajan en ella.
+
+1. Crea tu propia copia con una rama nueva desde la principal${p ? `, por ejemplo:\n   \`git -C ${p.path} worktree add ${dir} -b batuta/${n}/<tema> main\`` : ' con `git worktree add`'} (con \`<tema>\` corto, en minúsculas y con guiones).
+2. Trabaja, prueba y haz commit solo en esa carpeta. Las dependencias no se copian: instálalas allí si hacen falta.
+3. Súbela (\`git push -u origin <rama>\`) y abre una pull request contra la principal con \`gh pr create\`, con título y descripción en español. Da el enlace en tu resumen y apúntalo con \`cuaderno_apuntar\` para seguirla en próximos trabajos.
+4. **No la fusiones** hasta que el usuario lo valide. Si pide cambios, más commits en la misma rama. Cuando la valide, fusiónala con \`gh pr merge --merge\`, actualiza la principal en la carpeta del proyecto solo con \`git pull --ff-only\` y borra tu carpeta con \`git worktree remove\`.
+
+Si el proyecto no tiene remoto en GitHub, explica los commits en tu resumen y no fusiones en local hasta que el usuario lo valide.`;
 }
 
 // ---------- cuaderno ----------
