@@ -1,12 +1,13 @@
 // Sesiones: Claude Code interactivo real dentro de tmux, observado con hooks HTTP y el transcript.
-import { createBranch } from './ramas.ts';
+import { branchInfo, createBranch, ramaSiSePuede, removeBranch } from './ramas.ts';
+import { tareasFondo, type TareaFondo } from './tareas.ts';
 import type { Contexto } from './contexto.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { ADJ_DIR, BASE, CFG, CLAUDE, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { ADJ_DIR, BASE, CFG, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
@@ -39,6 +40,8 @@ export class Session {
   alive = false;
   statusline: Statusline;
   bgTasks = 0;
+  /** Qué tareas siguen en segundo plano (según el último aviso «Stop»). */
+  tareas: TareaFondo[] = [];
   asleep = false; // cerrada por el vigilante tras mucho tiempo en reposo
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
@@ -68,7 +71,7 @@ export class Session {
     return {
       id: r.id, projectId: r.project_id, parentId: r.parent_id, name: r.name, cwd: r.cwd, status: r.status, alive: this.alive,
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
-      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
+      statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
@@ -191,7 +194,7 @@ export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n 
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; branch?: boolean; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
 export const startQueued = (s: Session) => launch(s, false);
 
 export async function createSession(o: CreateOpts) {
@@ -206,7 +209,8 @@ export async function createSession(o: CreateOpts) {
   const given = (o.name || '').trim();
   const name = given || titleFrom(o.prompt) || 'Sesión nueva';
   let rama: Rama | null = null;
-  if (o.branch) { const r = await createBranch(cwd, name, id); rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
+  const r = o.branch === 'auto' ? await ramaSiSePuede(cwd, name, id) : o.branch ? await createBranch(cwd, name, id) : null;
+  if (r) { rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
   const row: SessionRow = {
     id, project_id: project.id, parent_id: o.parentId || null, name, cwd, token: crypto.randomBytes(24).toString('hex'),
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
@@ -478,6 +482,42 @@ export async function archive(s: Session) {
   changed();
 }
 
+/** Borra una conversación de verdad: de Orquesta, su historial de Claude Code y, si es suya, su rama. */
+export async function borrar(id: string, o: { forzar?: boolean } = {}) {
+  const s = sessions.get(id), row = s?.row || q.session(id);
+  if (!row) throw new Error('Esa sesión no existe');
+  let rama: Rama | null = null;
+  try { rama = row.rama ? JSON.parse(row.rama) : null; } catch { /* sin rama */ }
+  // La rama solo se quita si nadie más trabaja en ella y no se pierde nada (salvo que lo pidas).
+  if (rama && (!fs.existsSync(rama.dir) || q.ramaCompartida(id, row.rama!))) rama = null;
+  if (rama && !o.forzar) {
+    const i = await branchInfo(rama.root, rama.dir, rama.branch, rama.base);
+    if (!i.cerrable && (i.dirty || (!i.merged && i.ahead))) {
+      const que = [i.ahead && !i.merged ? `${i.ahead} commit${i.ahead === 1 ? '' : 's'} sin llevar a ${rama.base}` : '', i.dirty ? `${i.dirty} archivo${i.dirty === 1 ? '' : 's'} sin commit` : ''].filter(Boolean).join(' y ');
+      throw Object.assign(new Error(`Su rama ${rama.branch} tiene ${que}`), { status: 409 });
+    }
+  }
+  if (s) { if (s.alive) await kill(s); sessions.delete(id); byToken.delete(row.token); }
+  if (rama) await removeBranch(rama.root, rama.dir, rama.branch, rama.base, !!o.forzar).catch((e) => console.warn('No pude quitar la rama', rama!.branch, e.message));
+  for (const f of conversacionDe(row)) fs.rmSync(f, { recursive: true, force: true });
+  fs.rmSync(path.join(SESS_DIR, id), { recursive: true, force: true });
+  q.deleteSession(id);
+  changed();
+}
+
+/** El historial de Claude Code de una sesión (.jsonl y su carpeta de subagentes), solo si está donde Claude Code los guarda. */
+function conversacionDe(row: SessionRow): string[] {
+  const raiz = path.resolve(CLAUDE_PROYECTOS);
+  const dentro = (f: string) => path.resolve(f).startsWith(raiz + path.sep);
+  let jsonl = row.transcript_path && row.transcript_path.endsWith('.jsonl') && dentro(row.transcript_path) ? path.resolve(row.transcript_path) : null;
+  if (!jsonl && /^[\w-]+$/.test(row.id)) {
+    try { for (const d of fs.readdirSync(raiz)) { const f = path.join(raiz, d, `${row.id}.jsonl`); if (fs.existsSync(f)) { jsonl = f; break; } } } catch { /* sin carpeta */ }
+  }
+  if (!jsonl) return [];
+  const sub = jsonl.slice(0, -'.jsonl'.length);
+  return fs.existsSync(sub) && dentro(sub) ? [jsonl, sub] : [jsonl];
+}
+
 export async function setMode(s: Session, target: string) {
   if (s.isAcp) { if (s.acp?.alive) await s.acp.setMode(target); s.save({ mode: target }); changed(); return; }
   if (!s.alive) { s.save({ mode: target }); changed(); return; }
@@ -567,7 +607,7 @@ export function handleHook(s: Session, event: string, payload: any, res: ServerR
     case 'SessionStart': if (s.status === 'starting') setStatus(s, 'idle'); return json(res, 200, {});
     case 'UserPromptSubmit': case 'PostToolUse': if (s.status !== 'needs_you') setStatus(s, 'working'); return json(res, 200, {});
     case 'Stop':
-      s.bgTasks = Array.isArray(payload.background_tasks) ? payload.background_tasks.length : 0;
+      s.tareas = tareasFondo(payload.background_tasks); s.bgTasks = s.tareas.length;
       setStatus(s, 'idle'); changed(); return json(res, 200, {});
     case 'SessionEnd': s.alive = false; setStatus(s, 'ended'); return json(res, 200, {});
     case 'Notification':

@@ -219,7 +219,8 @@ function NewSession({ projectId }: { projectId?: string }) {
   const [effort, setEffort] = useState<string | null>(localStorage.getItem('orq-razonamiento'));
   const [mode, setMode] = useState<string | null>(localStorage.getItem('orq-modo') || 'auto');
   const [busy, setBusy] = useState(false);
-  const [branch, setBranch] = useState(false);
+  // Rama propia con pull request por defecto: nada llega a la rama principal sin que lo valides. Sin git, trabaja en la carpeta.
+  const [branch, setBranch] = useState(true);
   const pick = useMenu(), agentMenu = useMenu();
   // Agente, cuenta (tu suscripción o una clave de API) y modelo; se recuerda lo último que elegiste.
   const agents = useAgents();
@@ -241,7 +242,7 @@ function NewSession({ projectId }: { projectId?: string }) {
     if (!p) { openProjectDialog(); return; }
     setBusy(true);
     try {
-      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, branch: branch || undefined,
+      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, branch: branch ? 'auto' : undefined,
         agent, provider: provider || undefined,
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
@@ -275,7 +276,7 @@ function NewSession({ projectId }: { projectId?: string }) {
       <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>Si el encargo crece y se puede dividir, {AGENT_LABEL[agent]} lo repartirá entre varias sesiones a la vez. Pídeselo o dile que lo haga solo.</div>
       <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
-        <Icon n="branch" size={14} /><span><b>Rama propia</b><small>Trabaja en una copia aparte del proyecto, en su propia rama de git. Luego la llevas a la principal.</small></span>
+        <Icon n="branch" size={14} /><span><b>Rama propia y pull request</b><small>Trabaja en una copia aparte, en su propia rama, y te abre una pull request para que la revises antes de llevarla a la principal. Si la carpeta no usa git, trabaja directamente en ella.</small></span>
         <span className={'switch' + (branch ? ' on' : '')}><i /></span>
       </button>
       <RecipeChips projectId={p?.id} />

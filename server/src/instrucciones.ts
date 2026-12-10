@@ -18,7 +18,16 @@ export function componerInstrucciones(o: { role: string | null; padre: string | 
   else if (!o.padre) parts.push(t.reparto);
   if (o.padre) parts.push(`# Eres una sesión hija\n\nTe ha creado la sesión «${o.padre}» para una tarea concreta. Céntrate en ella y no amplíes el alcance. Tu último mensaje llega a la directora tal cual: termina con un **Resumen:** claro de lo que has hecho, dónde y lo que queda.`);
   const r = o.rama;
-  if (r) parts.push(`# Trabajas en una rama propia\n\nEsta sesión tiene su propia copia del proyecto: la rama \`${r.branch}\` en \`${r.dir}\`, que sale de \`${r.base}\` (carpeta principal: \`${r.root}\`). Trabaja y haz commit solo aquí; no toques la carpeta principal salvo que el usuario te pida llevar la rama a \`${r.base}\`. Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
+  if (r) parts.push(`# Trabajas en una rama propia, con pull request
+
+Esta sesión tiene su propia copia del proyecto: la rama \`${r.branch}\` en \`${r.dir}\`, que sale de \`${r.base}\` (carpeta principal: \`${r.root}\`). Trabaja y haz commit solo aquí; no toques la carpeta principal: otras sesiones trabajan en ella.
+
+- Cuando el trabajo esté listo, sube la rama (\`git push -u origin ${r.branch}\`) y abre una pull request contra \`${r.base}\` con \`gh pr create\`, con un título y una descripción claros en español. Dale el enlace al usuario.
+- **No la fusiones** hasta que el usuario lo haya validado. Si te pide cambios, haz más commits en la misma rama y súbelos: la pull request se actualiza sola.
+- Cuando el usuario la valide, fusiónala con \`gh pr merge --merge\` (sin \`--delete-branch\`: tu carpeta sigue usando la rama; Orquesta la borra después) y actualiza \`${r.base}\` en la carpeta principal solo si se puede sin tocar cambios ajenos (\`git -C ${r.root} pull --ff-only\`).
+- Si el repositorio no tiene remoto en GitHub, en lugar de la pull request explícale al usuario los commits y fusiona en local solo cuando lo valide.
+
+Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
   if (o.batuta) parts.push(o.batuta);
   return parts.filter(Boolean).join('\n\n');
 }

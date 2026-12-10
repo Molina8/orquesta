@@ -28,6 +28,7 @@ import { CFG, saveCfg } from './config.ts';
 import { EFFORTS, listModels } from './models.ts';
 import { transcribe, voiceAvailable } from './voz.ts';
 import { branchInfo, removeBranch } from './ramas.ts';
+import { salidaTarea } from './tareas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
 import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
@@ -164,7 +165,7 @@ const server = http.createServer(async (req, res) => {
     }
     return serveFile(req, res, path.join(WEB_DIST, 'index.html'), { 'Cache-Control': 'no-cache' });
   } catch (e: any) {
-    if (!res.headersSent) json(res, 400, { error: e.message });
+    if (!res.headersSent) json(res, e.status === 409 ? 409 : 400, { error: e.message });
     else res.end();
   }
 });
@@ -195,6 +196,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     return json(res, 200, S.tramo(S.sessionItems(s), url.searchParams.get('antes') || '', 300));
   }
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/mensajes$/)) && method === 'GET') return json(res, 200, { items: await S.mensajesDe(m[1]) });
+  // Borrar de verdad (activa o archivada): sin vuelta atrás.
+  if ((m = p.match(/^\/api\/sessions\/([\w-]+)$/)) && method === 'DELETE') { await S.borrar(m[1], { forzar: url.searchParams.get('forzar') === '1' }); pushProjects(); return json(res, 200, { ok: true }); }
   if ((m = p.match(/^\/api\/sessions\/([\w-]+)\/(\w+)$/))) {
     const s = S.sessions.get(m[1]); if (!s) return json(res, 404, { error: 'Esa sesión ya no existe' });
     const b = method === 'POST' || method === 'PATCH' ? await body(req) : {};
@@ -223,6 +226,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
       case 'pin': S.pin(s, !!b.pinned); return json(res, 200, { ok: true });
       case 'start': if (s.status === 'queued') await S.startQueued(s); return json(res, 200, { ok: true });
       case 'context': return json(res, 200, await S.requestContext(s));
+      // Lo que lleva escrito una tarea en segundo plano.
+      case 'tarea': return json(res, 200, await salidaTarea(s.transcript.file || null, url.searchParams.get('id') || ''));
       case 'rama': {
         const r = s.rama; if (!r) return json(res, 404, { error: 'Esta sesión no tiene rama propia' });
         if (method === 'GET') return json(res, 200, await branchInfo(r.root, r.dir, r.branch, r.base));

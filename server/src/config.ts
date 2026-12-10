@@ -12,6 +12,8 @@ export const SESS_DIR = path.join(DATA, 'sesiones');
 export const ADJ_DIR = path.join(DATA, 'adjuntos');
 export const CACHE_DIR = path.join(DATA, 'cache');
 export const PROJECTS_DIR = path.join(HOME, 'proyectos');
+/** Donde guarda Claude Code sus conversaciones (.jsonl). */
+export const CLAUDE_PROYECTOS = process.env.ORQ_CLAUDE_PROYECTOS || path.join(HOME, '.claude', 'projects');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 export const CONVENTIONS = path.join(ROOT, 'claude', 'convenciones.md');
 export const DIRECTORA = path.join(ROOT, 'claude', 'directora.md');

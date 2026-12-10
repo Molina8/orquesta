@@ -80,6 +80,14 @@ export const q = {
       .run(s.id, s.project_id, s.parent_id, s.name, s.cwd, s.token, s.tmux_name, s.created_at, s.transcript_path, s.status,
         s.model, s.mode, s.statusline, s.last_activity, s.seen_at, s.stopped_at, s.effort, s.archived, s.sort, s.name_auto ?? 0, s.role ?? null, s.agent ?? null, s.provider ?? null, s.origin ?? null, s.origin_client ?? null, s.batuta_id ?? null, s.batuta_rutina ?? null),
   updateSession: (id: string, f: Partial<SessionRow>) => update('sessions', id, f),
+  /** Borra la sesión de verdad (y su rastro en la partitura); sus hijas se quedan sin madre. */
+  deleteSession: (id: string) => {
+    db.prepare('UPDATE sessions SET parent_id = NULL WHERE parent_id = ?').run(id);
+    db.prepare('DELETE FROM status_log WHERE session_id = ?').run(id);
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+  },
+  /** ¿Otra sesión trabaja en la misma rama? (pasa al cambiar de agente: la nueva hereda la rama de la anterior) */
+  ramaCompartida: (id: string, rama: string) => ((db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE id != ? AND rama = ?').get(id, rama) as { n: number }).n > 0),
 };
 
 function update(table: string, id: string, f: Record<string, unknown>) {

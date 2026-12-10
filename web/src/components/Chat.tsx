@@ -4,8 +4,9 @@ import { Icon } from '../icons';
 import { act, agentName, api, cargarAnteriores, go, useStore, type Item, type Session } from '../store';
 import { BatutaVacia } from './Batutas';
 import { kTok } from './CambiarAgente';
-import { STATUS_TEXT, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
+import { STATUS_TEXT, etiquetaTarea, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
 import { Markdown } from './Markdown';
+import { RamaBar } from './Panels';
 import { Thumbs } from './Media';
 import { PendingCard, pendingHeadline } from './Pending';
 import { SessionIcon, Status } from './ui';
@@ -75,7 +76,8 @@ export function Chat({ s, onPath }: Props) {
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}
           {working && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
-          {s.status === 'idle' && s.bgTasks > 0 && <div className="ev"><Icon n="clock" />{s.bgTasks === 1 ? '1 tarea sigue en segundo plano' : `${s.bgTasks} tareas siguen en segundo plano`}</div>}
+          {s.status === 'idle' && s.bgTasks > 0 && <TareasFondo s={s} />}
+          {s.rama && s.status !== 'working' && !s.pending.length && <RamaBar s={s} refresh={null} soloCierre />}
         </div>
       </div>
       <MiniMap turns={turns} scroller={ref} />
@@ -141,6 +143,50 @@ function Activity({ g, onPath }: { g: Group; onPath: (p: string) => void }) {
         </div>
       )}
       {imgs.length > 0 && <Thumbs urls={imgs} style={{ marginTop: 10 }} />}
+    </div>
+  );
+}
+
+/** Tareas que siguen en segundo plano: cuáles son y, al pulsar una, lo último que ha escrito. */
+function TareasFondo({ s }: { s: Session }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<string | null>(null);
+  const tareas = s.tareas || [];
+  const n = s.bgTasks;
+  return (
+    <div>
+      <button className="ev" style={{ cursor: tareas.length ? 'pointer' : 'default' }} onClick={() => tareas.length && setOpen(!open)} aria-expanded={open}>
+        <Icon n="clock" />{n === 1 ? '1 tarea sigue en segundo plano' : `${n} tareas siguen en segundo plano`}
+        {tareas.length > 0 && <Icon n={open ? 'down' : 'right'} size={13} />}
+      </button>
+      {open && <div className="steps">
+        {tareas.map((t) => {
+          const e = etiquetaTarea(t);
+          return <div key={t.id}>
+            <button className="step" onClick={() => setSel(sel === t.id ? null : t.id)} title={e.detalle || e.titulo}>
+              <span className="st working" style={{ width: 14, height: 14 }} />
+              <span className="sd"><b>{e.titulo}</b> · {e.clase}</span>
+              <span className="res t3" style={{ fontSize: 11.5 }}>{t.id}</span>
+            </button>
+            {sel === t.id && <SalidaTarea s={s} id={t.id} detalle={e.detalle} />}
+          </div>;
+        })}
+      </div>}
+    </div>
+  );
+}
+
+function SalidaTarea({ s, id, detalle }: { s: Session; id: string; detalle: string }) {
+  const [r, setR] = useState<{ ruta: string | null; texto: string; recortada: boolean } | null>(null);
+  const cargar = () => api<{ ruta: string | null; texto: string; recortada: boolean }>(`/api/sessions/${s.id}/tarea?id=${encodeURIComponent(id)}`).then(setR).catch(() => setR({ ruta: null, texto: '', recortada: false }));
+  // Mientras está abierta, se actualiza sola cada pocos segundos.
+  useEffect(() => { cargar(); const t = setInterval(cargar, 4000); return () => clearInterval(t); }, [s.id, id]);
+  const pre = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = pre.current; if (el) el.scrollTop = el.scrollHeight; }, [r?.texto]);
+  return (
+    <div className="step-out" ref={pre}>
+      {detalle && <div className="cmdl">$ {detalle}</div>}
+      {!r ? 'Cargando…' : r.texto ? (r.recortada ? '…\n' : '') + r.texto : r.ruta ? 'Todavía no ha escrito nada' : 'Esta tarea no deja una salida que se pueda leer desde aquí'}
     </div>
   );
 }
