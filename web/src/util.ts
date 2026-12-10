@@ -1,11 +1,29 @@
 // Formatos y agrupación del chat: convierte los pasos de Claude Code en "qué y por qué".
 import { ruta } from './servidor';
-import type { Item, Session } from './store';
+import type { Item, Session, TareaFondo } from './store';
 
 export const fileUrl = (p: string) => ruta(`/api/file?p=${encodeURIComponent(p)}`);
 export const MEDIA_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic|mp4|webm|mov|mp3|wav|m4a|ogg|pdf)$/i;
 export const IMG_RE = /\.(png|jpe?g|gif|webp|svg|avif|heic)$/i;
 export const VIDEO_RE = /\.(mp4|webm|mov)$/i;
+/** Adónde va un enlace del chat: una web local del servidor (localhost:puerto) a la vista previa; el resto, al navegador. */
+export function destinoEnlace(href: string): { tipo: 'vista'; puerto: number } | { tipo: 'fuera'; url: string } | null {
+  let u: URL;
+  try { u = new URL(href); } catch { return null; }
+  if (u.protocol === 'mailto:') return { tipo: 'fuera', url: href };
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(u.hostname) && u.port) return { tipo: 'vista', puerto: Number(u.port) };
+  return { tipo: 'fuera', url: href };
+}
+
+const CLASE_TAREA: Record<string, string> = { shell: 'Comando', subagent: 'Subagente', monitor: 'Vigilancia', workflow: 'Flujo', teammate: 'Compañero', 'cloud session': 'Sesión en la nube', 'MCP task': 'Herramienta' };
+/** Cómo se enseña una tarea en segundo plano: qué es, de qué clase y el detalle (el comando, si no es ya el título). */
+export function etiquetaTarea(t: TareaFondo) {
+  const titulo = t.descripcion || t.comando || t.herramienta || `Tarea ${t.id}`;
+  const clase = (CLASE_TAREA[t.tipo] || t.tipo) + (t.agente ? ` · ${t.agente}` : '');
+  return { titulo, clase, detalle: t.comando && t.comando !== titulo ? t.comando : '' };
+}
+
 export const base = (p: string) => (p || '').split('/').filter(Boolean).pop() || p;
 
 /** "claude-opus-5-5" → "Opus 5.5" sin listas fijas de modelos. */

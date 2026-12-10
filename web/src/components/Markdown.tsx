@@ -16,6 +16,11 @@ export const Markdown = memo(function Markdown({ text, onPath, cwd }: { text: st
     for (const c of doc.querySelectorAll('code')) {
       if (c.parentElement?.tagName === 'PRE') continue;
       let p = c.textContent?.trim() || '';
+      // Una dirección web escrita como código (`http://localhost:5173`) también se puede pulsar.
+      if (/^https?:\/\/[^\s<>"']+$/.test(p) && c.parentElement?.tagName !== 'A') {
+        const a = doc.createElement('a'); a.href = p; c.replaceWith(a); a.appendChild(c);
+        continue;
+      }
       if (!PATH_RE.test(p)) {
         // Rutas relativas a la carpeta del proyecto: src/app.ts, docs/captura.png
         if (cwd && /^[\w.\-]+(\/[\w.\-]+)*\.\w{1,6}$/.test(p) && !/^\d/.test(p)) p = `${cwd}/${p}`;

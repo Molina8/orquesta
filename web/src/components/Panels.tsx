@@ -12,6 +12,7 @@ import { IMG_RE, MEDIA_RE, bytes, fileUrl, referenciaElemento } from '../util';
 import { getDraft, setDraft } from '../drafts';
 import { openViewer } from './Media';
 import { Markdown } from './Markdown';
+import { EVENTO_VISTA, PREVIEW_KEY } from '../enlaces';
 
 type PanelKind = 'terminal' | 'cambios' | 'archivos' | 'web';
 
@@ -126,34 +127,48 @@ function ChangesPanel({ s, head }: { s: Session; head: Head }) {
   </>;
 }
 // ---------- Rama propia ----------
-type RamaInfo = { exists: boolean; branch: string; base: string; ahead: number; behind: number; dirty: number; merged: boolean };
-/** Situación de la rama propia de la sesión y sus acciones: abrir la pull request, validarla y fusionarla, y borrar la rama. */
-function RamaBar({ s, refresh }: { s: Session; refresh: unknown }) {
+type RamaInfo = { exists: boolean; branch: string; base: string; ahead: number; behind: number; dirty: number; merged: boolean; cerrable?: boolean;
+  pr?: { number: number; state: 'OPEN' | 'MERGED' | 'CLOSED'; url: string } | null };
+/** Situación de la rama propia de la sesión y sus acciones: abrir la pull request, validarla y fusionarla, cerrar cuando ya está fusionada y borrar la rama. */
+export function RamaBar({ s, refresh, soloCierre }: { s: Session; refresh: unknown; soloCierre?: boolean }) {
   const [r, setR] = useState<RamaInfo | null>(null);
-  useEffect(() => { api<RamaInfo>(`/api/sessions/${s.id}/rama`).then(setR).catch(() => setR(null)); }, [s.id, s.status, refresh]);
-  if (!r) return null;
+  useEffect(() => {
+    const cargar = () => api<RamaInfo>(`/api/sessions/${s.id}/rama`).then(setR).catch(() => setR(null));
+    cargar();
+    const t = setInterval(cargar, 60e3); // la PR se fusiona en GitHub sin que la sesión haga nada
+    return () => clearInterval(t);
+  }, [s.id, s.status, refresh]);
+  if (!r || (soloCierre && !r.cerrable)) return null;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const state = r.ahead === 0 && r.dirty === 0 ? `Igual que ${r.base}`
     : r.merged && r.dirty === 0 ? `Ya está en ${r.base}`
     : [r.ahead ? `${n(r.ahead, 'commit', 'commits')} por llevar a ${r.base}` : '', r.dirty ? n(r.dirty, 'archivo sin commit', 'archivos sin commit') : ''].filter(Boolean).join(' · ');
-  const pr = () => act(s.id, 'send', { text: `Abre la pull request de tu rama contra «${r.base}»: haz commit de lo que quede pendiente, sube la rama y créala con gh pr create, con título y descripción en español. Dame el enlace y no la fusiones todavía.` });
+  const abrirPr = () => act(s.id, 'send', { text: `Abre la pull request de tu rama contra «${r.base}»: haz commit de lo que quede pendiente, sube la rama y créala con gh pr create, con título y descripción en español. Dame el enlace y no la fusiones todavía.` });
   const fusionar = async () => {
     if (!await ask({ title: `¿Validar y fusionar en ${r.base}?`, text: 'La sesión fusionará su pull request (o la abrirá y fusionará si aún no existe) y actualizará la rama principal sin tocar cambios ajenos. Si hay conflictos, te los explicará antes de resolverlos.', ok: 'Validar y fusionar' })) return;
     act(s.id, 'send', { text: `Lo he revisado y lo valido: fusiona tu pull request en «${r.base}» con gh pr merge --merge (si aún no existe, haz commit de lo pendiente, súbela y créala antes). Después actualiza «${r.base}» en la carpeta principal con git pull --ff-only, sin tocar otros cambios que haya allí. Si hay conflictos, explícamelos antes de resolverlos.` });
   };
+  const pr = r.pr;
+  const prTxt = pr ? `PR #${pr.number} ${pr.state === 'MERGED' ? 'fusionada' : pr.state === 'OPEN' ? 'abierta' : 'cerrada sin fusionar'}` : '';
+  const cerrar = async () => {
+    if (!(await ask({ title: '¿Cerrar esta sesión?', text: `La ${prTxt.replace('PR', 'pull request')} en GitHub: su trabajo ya está a salvo. Se borra la carpeta de la rama ${r.branch} y la conversación va al Historial.`, ok: 'Cerrar' }))) return;
+    api(`/api/sessions/${s.id}/rama`, { method: 'DELETE' }).then(() => go('')).catch((e) => toast(e.message, 'err'));
+  };
   const remove = async () => {
-    const safe = r.dirty === 0 && (r.merged || r.ahead === 0);
+    const safe = !!r.cerrable || (r.dirty === 0 && (r.merged || r.ahead === 0));
     const y = await ask(safe
       ? { title: '¿Borrar la rama y archivar la sesión?', text: `Se borra la carpeta de la rama ${r.branch}. Su trabajo ya está en ${r.base}. La conversación queda en el Historial.`, ok: 'Borrar' }
       : { title: '¿Borrar la rama sin llevarla?', text: `${state}. Si la borras, ese trabajo se pierde.`, ok: 'Borrar igualmente', danger: true });
     if (!y) return;
     api(`/api/sessions/${s.id}/rama${safe ? '' : '?forzar=1'}`, { method: 'DELETE' }).then(() => go('')).catch((e) => toast(e.message, 'err'));
   };
-  return <div className="rama-bar">
+  return <div className="rama-bar" style={soloCierre ? { margin: '4px 0' } : undefined}>
     <Icon n="branch" size={14} />
-    <div style={{ minWidth: 0, flex: 1 }}><div className="rb-n">{r.branch}</div><div className="rb-s">{r.exists ? state : 'La carpeta de la rama ya no existe'}</div></div>
-    {r.exists && (r.ahead > 0 || r.dirty > 0) && !(r.merged && r.dirty === 0) && <>
-      <button className="btn" onClick={pr} title="Subir la rama y abrir su pull request, sin fusionarla">Abrir pull request</button>
+    <div style={{ minWidth: 0, flex: 1 }}><div className="rb-n">{r.branch}</div><div className="rb-s">{!r.exists ? 'La carpeta de la rama ya no existe'
+      : pr ? <><a href={pr.url} target="_blank" rel="noreferrer">{prTxt}</a>{r.cerrable ? '' : ` · ${state}`}</> : state}</div></div>
+    {r.cerrable && <button className="btn go" onClick={cerrar} title="Borrar la rama y archivar la sesión">Cerrar</button>}
+    {!r.cerrable && r.exists && (r.ahead > 0 || r.dirty > 0) && !(r.merged && r.dirty === 0) && <>
+      {pr?.state !== 'OPEN' && <button className="btn" onClick={abrirPr} title="Subir la rama y abrir su pull request, sin fusionarla">Abrir pull request</button>}
       <button className="btn go" onClick={fusionar} title="Ya lo has revisado: fusionar la pull request">Validar y fusionar</button>
     </>}
     <button className="btn" onClick={remove} title="Borrar la rama y archivar la sesión"><Icon n="trash" size={14} /></button>
@@ -232,7 +247,6 @@ function FilesPanel({ s, head, filePath }: { s: Session; head: Head; filePath?: 
 // ---------- Vista previa web ----------
 type Port = { port: number; proc: string; cwd: string; sessions: string[] };
 type Ports = { ports: Port[]; publicPort: number; localPort: number; mainLocal: number };
-const PREVIEW_KEY = 'orq-preview';
 /** Ve el servidor de desarrollo que arranca la sesión (p. ej. Vite en 5173) a través del puerto de vista previa del tailnet. */
 function WebPanel({ s, head }: { s: Session; head: Head }) {
   const [data, setData] = useState<Ports | null>(null);
@@ -271,6 +285,12 @@ function WebPanel({ s, head }: { s: Session; head: Head }) {
     return () => removeEventListener('message', onMsg);
   }, [origin, port, s.id]);
   useEffect(() => setPicking(false), [port, gen]);
+  // Un enlace a localhost:puerto pulsado en el chat cambia lo que se ve aquí.
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.sesion === s.id) { setPort(d.puerto); setGen((g) => g + 1); } };
+    addEventListener(EVENTO_VISTA, on);
+    return () => removeEventListener(EVENTO_VISTA, on);
+  }, [s.id]);
   const mine = (data?.ports || []).filter((p) => p.sessions.includes(s.id));
   const others = (data?.ports || []).filter((p) => !p.sessions.includes(s.id));
   const home = (c: string) => c.replace(/^\/home\/[^/]+/, '~');

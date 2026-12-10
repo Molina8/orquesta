@@ -2,7 +2,7 @@
 import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
-import { act, agentName, api, go, setPrefs, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
+import { act, agentName, api, go, setPrefs, toast, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
 import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
@@ -234,6 +234,19 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
   );
 }
 
+/** Borra una conversación para siempre. Si su rama tiene trabajo sin llevar a ningún sitio, lo avisa y vuelve a preguntar. */
+export async function borrarSesion(x: { id: string; name: string }) {
+  if (!(await ask({ title: `¿Borrar «${x.name}» para siempre?`, text: 'Se borra de Orquesta y también la conversación guardada de Claude Code. No se puede deshacer.', ok: 'Borrar', danger: true }))) return false;
+  const borrar = (forzar: boolean) => api(`/api/sessions/${x.id}${forzar ? '?forzar=1' : ''}`, { method: 'DELETE' });
+  try { await borrar(false); } catch (e: any) {
+    if (e.status !== 409) { toast(e.message, 'err'); return false; }
+    if (!(await ask({ title: '¿Borrar también su trabajo?', text: `${e.message}. Si la borras, ese trabajo se pierde.`, ok: 'Borrar igualmente', danger: true }))) return false;
+    try { await borrar(true); } catch (e2: any) { toast(e2.message, 'err'); return false; }
+  }
+  if (location.hash.includes(x.id)) go('');
+  return true;
+}
+
 export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor: HTMLElement; onClose: () => void; align?: 'left' | 'right' }) {
   return (
     <Popover anchor={anchor} onClose={onClose} align={align}>
@@ -246,6 +259,7 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
         : <MenuItem icon="play" label="Reanudar" hint="Vuelve a abrir esta conversación" onClick={() => { onClose(); act(s.id, 'resume'); }} />}
       <div className="sep" />
       <MenuItem icon="archive" danger label="Archivar" hint="Desaparece de la lista" onClick={() => { onClose(); ask({ title: `¿Archivar «${s.name}»?`, text: 'La encontrarás en Historial y podrás recuperarla.', ok: 'Archivar' }).then((y) => { if (y) { act(s.id, 'archive'); if (location.hash.includes(s.id)) go(''); } }); }} />
+      <MenuItem icon="trash" danger label="Borrar" hint="Para siempre, sin pasar por el Historial" onClick={() => { onClose(); borrarSesion(s); }} />
     </Popover>
   );
 }

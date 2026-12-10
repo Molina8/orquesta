@@ -13,7 +13,7 @@ export type Session = {
   id: string; projectId: string | null; parentId: string | null; name: string; cwd: string;
   status: 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued'; alive: boolean;
   createdAt: number; lastActivity: number | null; seenAt: number | null; stoppedAt: number | null;
-  mode: string | null; model: string | null; effort?: string | null; bgTasks: number; sort: number; branch?: string | null;
+  mode: string | null; model: string | null; effort?: string | null; bgTasks: number; tareas?: TareaFondo[]; sort: number; branch?: string | null;
   statusline: { model?: string; context?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; at?: number };
   pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; origin?: string | null; nameAuto?: boolean;
   rama?: { branch: string; base: string } | null;
@@ -21,6 +21,8 @@ export type Session = {
   agent?: AgentId; provider?: string | null; continuaDe?: string | null;
   acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
 };
+/** Una tarea que sigue en segundo plano (comando, subagente, vigilancia…). */
+export type TareaFondo = { id: string; tipo: string; estado: string; descripcion: string; comando?: string; agente?: string; herramienta?: string };
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
 export type AgentsView = {
   agents: { id: AgentId; label: string; engine: 'claude' | 'acp'; installed: boolean; canLogin: boolean; loginHint?: string; loggedIn: boolean | null; providers: string[]; ownLogin: boolean; install: string; web: string; note?: string; models?: { id: string; label: string }[] }[];
@@ -174,7 +176,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   });
   if (r.status === 401) { sinAcceso(); throw new Error('Inicia sesión'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
   return data;
 }
 export const act = (id: string, action: string, body: unknown = {}) =>

@@ -16,6 +16,7 @@
   "permissions": [
     "notification:default",
     "opener:allow-open-url",
+    "opener:allow-default-urls",
     "core:window:allow-set-badge-count"
   ]
 }

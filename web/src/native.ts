@@ -27,3 +27,11 @@ export function setBadge(n: number) {
   if (!isDesktopApp()) return;
   try { w.__TAURI__?.window?.getCurrentWindow?.().setBadgeCount(n || undefined)?.catch?.(() => {}); } catch { /* no disponible */ }
 }
+
+/** Abre un enlace de internet fuera de Orquesta: en la app de escritorio, con el navegador del sistema; en el navegador, en otra pestaña. */
+export async function abrirFuera(url: string) {
+  if (isDesktopApp()) {
+    try { await w.__TAURI_INTERNALS__.invoke('plugin:opener|open_url', { url }); return; } catch { /* app antigua sin permiso: se intenta como en el navegador */ }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
