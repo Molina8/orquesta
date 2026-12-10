@@ -67,7 +67,7 @@ export class Session {
     return {
       id: r.id, projectId: r.project_id, parentId: r.parent_id, name: r.name, cwd: r.cwd, status: r.status, alive: this.alive,
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
-      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, nameAuto: !!r.name_auto,
+      statusline: this.statusline, bgTasks: this.bgTasks, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
@@ -278,7 +278,7 @@ async function launchAcp(s: Session, resume: boolean) {
     // El modelo elegido al crearla (si el agente lo deja cambiar por ACP).
     if (s.row.model && a.info.models.some((m) => m.id === s.row.model) && a.info.model !== s.row.model) await a.setModel(s.row.model).catch(() => {});
     // Encargos de la puerta externa: en modo plan (o solo lectura) antes de recibir la tarea; si no se puede, no arranca.
-    if (s.row.origin === 'externo') s.save({ mode: await aplicarModoExterno(a, s.row.mode, resume) });
+    if (s.row.origin === 'externo' && s.row.mode) s.save({ mode: await aplicarModoExterno(a, s.row.mode, resume) });
     setStatus(s, 'idle');
   } catch (e: any) {
     a.stop();

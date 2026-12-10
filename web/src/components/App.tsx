@@ -390,7 +390,7 @@ function MobileHome() {
       <SwipeRow key={s.id} actions={actions}>
         <button className={'m-row' + (kid ? ' kid' : '')} onClick={() => go(`s/${s.id}`)}>
           <SessionGlyph s={s} ind={ind} />
-          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{esDirectora(s, sessions) && <Icon n="batuta" size={13} className="dir-i" />}{s.name}</div><div className="rs">{proj && <span className="rp"><ProjIcon icon={proj.icon} color={proj.color} size={14} />{proj.name} · </span>}{sessionSubtitle(s, ind)}</div></div>
+          <div style={{ minWidth: 0 }}><div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{esDirectora(s, sessions) && <Icon n="batuta" size={13} className="dir-i" />}{s.origin === 'externo' && <span title="La empezó tu agente personal"><Icon n="bot" size={12} className="dir-i" /></span>}{s.name}</div><div className="rs">{proj && <span className="rp"><ProjIcon icon={proj.icon} color={proj.color} size={14} />{proj.name} · </span>}{sessionSubtitle(s, ind)}</div></div>
           <div className="when">{ago(s.lastActivity)}</div>
         </button>
       </SwipeRow>

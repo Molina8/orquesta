@@ -6,11 +6,11 @@ const proyectos = [
   { id: 'p-banco', name: 'Banco', path: '/home/u/proyectos/banco' },
 ];
 
-test('encargo externo: arranca siempre en modo plan, aunque pida auto o saltarse permisos', async () => {
+test('encargo externo: se pone a trabajar en el modo normal, nunca en auto ni saltándose permisos, pida lo que pida', async () => {
   const { opcionesEncargo } = await import('../src/externo.ts');
-  for (const modo of ['auto', 'bypassPermissions', 'acceptEdits', 'default', undefined]) {
-    const o = opcionesEncargo({ proyecto: 'Sella', tarea: 'Añadir modo oscuro', modo }, proyectos, ['p-sella']);
-    assert.equal(o.mode, 'plan', `pidió ${modo}`);
+  for (const modo of ['auto', 'bypassPermissions', 'acceptEdits', 'default', 'plan', undefined]) {
+    assert.equal(opcionesEncargo({ proyecto: 'Sella', tarea: 'x', modo }, proyectos, ['p-sella']).mode, undefined, `pidió ${modo}`);
+    assert.equal(opcionesEncargo({ proyecto: 'Sella', tarea: 'x', modo }, proyectos, ['p-sella'], true).mode, 'plan', `con plan, pidió ${modo}`);
   }
 });
 
@@ -68,13 +68,17 @@ test('puerta: «proyectos» solo enseña los permitidos y sin rutas', async () =
   assert.doesNotMatch(r, /\/home\//);
 });
 
-test('puerta: «proponer_tarea» crea la sesión en modo plan, marcada como externa, y no devuelve la carpeta', async () => {
+test('puerta: «proponer_tarea» crea la sesión trabajando (o en plan si el usuario lo pide), marcada como externa, y no devuelve la carpeta', async () => {
   const { llamarExterno } = await import('../src/externo.ts');
   const { d, creadas } = deps();
   const r = await llamarExterno('proponer_tarea', { proyecto: 'Sella', tarea: 'Añadir modo oscuro', modo: 'auto' }, d);
-  assert.equal(creadas[0].mode, 'plan');
+  assert.equal(creadas[0].mode, undefined);
   assert.equal(creadas[0].origin, 'externo');
   assert.match(r, /nueva-1234/);
+  assert.match(r, /no tiene que aprobar nada/);
+  const conPlan = await llamarExterno('proponer_tarea', { proyecto: 'Sella', tarea: 'x' }, { ...d, conPlan: () => true });
+  assert.equal(creadas[1].mode, 'plan');
+  assert.match(conPlan, /aprobará/);
   assert.doesNotMatch(r, /\/home\//);
 });
 
@@ -141,7 +145,7 @@ test('encargo externo: si se pide, usa el agente y el modelo indicados (también
   const a = opcionesEncargo({ proyecto: 'Sella', tarea: 'x', agente: 'Antigravity', modelo: 'gemini-4-pro' }, proyectos, ['p-sella']);
   assert.equal(a.agent, 'antigravity');
   assert.equal(a.model, 'gemini-4-pro');
-  assert.equal(a.mode, 'plan');
+  assert.equal(opcionesEncargo({ proyecto: 'Sella', tarea: 'x', agente: 'Antigravity' }, proyectos, ['p-sella'], true).mode, 'plan');
   assert.equal(opcionesEncargo({ proyecto: 'Sella', tarea: 'x', agente: 'claude code', modelo: 'opus' }, proyectos, ['p-sella']).agent, 'claude');
   assert.equal(opcionesEncargo({ proyecto: 'Sella', tarea: 'x', agente: 'OpenCode', modelo: 'xai/grok-4.7' }, proyectos, ['p-sella']).model, 'xai/grok-4.7');
   // Agente sin modelo: el suyo por defecto.

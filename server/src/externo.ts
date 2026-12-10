@@ -20,7 +20,7 @@ const MODELO_OK = /^[A-Za-z0-9][\w.:\/@\[\]-]{0,79}$/;
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 /** Opciones de la sesión para un encargo externo. Lanza un error si no se puede crear. */
-export function opcionesEncargo(e: Encargo, proyectos: Proyecto[], permitidos: string[]): CreateOpts & { origin: 'externo' } {
+export function opcionesEncargo(e: Encargo, proyectos: Proyecto[], permitidos: string[], conPlan = false): CreateOpts & { origin: 'externo' } {
   const tarea = String(e.tarea ?? '').trim();
   if (!tarea) throw new Error('Falta la tarea: describe qué hay que hacer.');
   const buscado = norm(String(e.proyecto ?? ''));
@@ -38,7 +38,7 @@ export function opcionesEncargo(e: Encargo, proyectos: Proyecto[], permitidos: s
     if (!MODELO_OK.test(model)) throw new Error('Ese modelo no es válido: usa solo su id (p. ej. opus, sonnet o gemini-4-pro).');
   }
   const nombre = String(e.nombre ?? '').trim() || tarea.split('\n')[0];
-  return { projectId: p.id, cwd: p.path, name: nombre.slice(0, 80), prompt: tarea, mode: 'plan', origin: 'externo', agent, model };
+  return { projectId: p.id, cwd: p.path, name: nombre.slice(0, 80), prompt: tarea, mode: conPlan ? 'plan' : undefined, origin: 'externo', agent, model };
 }
 
 // ---------- modo seguro para los agentes ACP (Antigravity, Codex, OpenCode) ----------
@@ -79,6 +79,8 @@ export type DepsExterno = {
   enviar: (id: string, texto: string) => Promise<void>;
   /** Modelos que Orquesta ha visto en ese agente (vacío si no lo sabe). */
   modelos?: (agente: string) => string[];
+  /** Si el usuario quiere aprobar un plan antes de que trabaje (por defecto, no: se pone a trabajar). */
+  conPlan?: () => boolean;
 };
 
 /** Lo último que contó la sesión: su último mensaje o, si después hubo un aviso de Orquesta (p. ej. no arrancó), ese aviso. */
@@ -96,7 +98,7 @@ export const HERRAMIENTAS_EXTERNAS = [
   { name: 'proyectos', description: 'Lista los proyectos del usuario en los que puedes encargar trabajo.', inputSchema: { type: 'object', properties: {} } },
   {
     name: 'proponer_tarea',
-    description: 'Encarga una tarea a Orquesta en uno de los proyectos permitidos. Arranca en modo plan: primero propone un plan y el usuario lo aprueba en su app de Orquesta antes de tocar nada. Devuelve el id del encargo.',
+    description: 'Encarga una tarea a Orquesta en uno de los proyectos permitidos y devuelve el id del encargo. La respuesta dice si ya se ha puesto a trabajar o si el usuario ha pedido aprobar antes un plan: díselo tal cual, sin inventar pasos.',
     inputSchema: {
       type: 'object', required: ['proyecto', 'tarea'],
       properties: {
@@ -147,11 +149,12 @@ export async function llamarExterno(nombre: string, a: any, d: DepsExterno): Pro
       return JSON.stringify(d.proyectos().filter((p) => ok.includes(p.id)).map((p) => p.name));
     }
     case 'proponer_tarea': {
-      const o = opcionesEncargo({ proyecto: a.proyecto, tarea: a.tarea, nombre: a.nombre, agente: a.agente, modelo: a.modelo }, d.proyectos(), d.permitidos());
+      const plan = !!d.conPlan?.();
+      const o = opcionesEncargo({ proyecto: a.proyecto, tarea: a.tarea, nombre: a.nombre, agente: a.agente, modelo: a.modelo }, d.proyectos(), d.permitidos(), plan);
       const conocidos = o.agent && o.agent !== 'claude' && o.model ? d.modelos?.(o.agent) || [] : [];
       if (conocidos.length && !conocidos.includes(o.model!)) throw new Error(`${o.agent} no tiene el modelo ${o.model}. Modelos disponibles: ${conocidos.join(', ')}.`);
       const c = await d.crear(o);
-      return JSON.stringify({ id: c.id, nombre: c.nombre, estado: ESTADOS[c.estado] || c.estado, nota: 'Arranca en modo plan: el usuario aprobará el plan en Orquesta. Consulta «estado» más tarde.' });
+      return JSON.stringify({ id: c.id, nombre: c.nombre, estado: ESTADOS[c.estado] || c.estado, nota: plan ? 'Primero propondrá un plan y el usuario lo aprobará en su app de Orquesta.' : 'Ya se ha puesto a trabajar; el usuario no tiene que aprobar nada. Orquesta no te avisa cuando termina: consulta «estado» cuando el usuario pregunte o pasados unos minutos.' });
     }
     case 'mis_encargos': return JSON.stringify(d.sesiones().filter((s) => s.origin === 'externo').map(ficha));
     case 'estado': { const s = suyo(d, a.id); return JSON.stringify({ ...ficha(s), ultimo_mensaje: recortar(s.ultimoTexto(), 400) || undefined }); }

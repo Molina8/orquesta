@@ -9,7 +9,7 @@ import { ask } from './ui';
 
 type Pendiente = { id: string; codigo: string; client_id: string; cliente: string; host: string; creada: number };
 type Conexion = { client_id: string; cliente: string; host: string; desde: number; ultimo_uso: number | null };
-type Estado = { activo: boolean; url: string | null; proyectos: string[]; puerto: number; abierta: boolean; pendientes: Pendiente[]; conexiones: Conexion[] };
+type Estado = { activo: boolean; plan: boolean; url: string | null; proyectos: string[]; puerto: number; abierta: boolean; pendientes: Pendiente[]; conexiones: Conexion[] };
 
 export function AgentePersonal() {
   const [e, setE] = useState<Estado | null>(null);
@@ -17,7 +17,7 @@ export function AgentePersonal() {
   const projects = useStore((s) => s.projects);
   const load = () => api<Estado>('/api/externo').then((d) => { setE(d); setUrl((u) => u || d.url || ''); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
-  const guardar = (b: Partial<{ activo: boolean; url: string; proyectos: string[] }>) =>
+  const guardar = (b: Partial<{ activo: boolean; plan: boolean; url: string; proyectos: string[] }>) =>
     api<Estado>('/api/externo', { method: 'PATCH', body: b }).then((d) => { setE(d); return d; }).catch((err) => { toast(err.message, 'err'); return null; });
 
   if (!e) return null;
@@ -28,7 +28,7 @@ export function AgentePersonal() {
     <>
       <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 4 }}>Agente personal</h2>
       <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>
-        Deja que tu agente personal (Meta Muse, Instinct…) te encargue trabajo con un conector MCP. Los encargos arrancan siempre en modo plan, solo en los proyectos que permitas, y el plan lo apruebas aquí.
+        Deja que tu agente personal (Meta Muse, Instinct…) te encargue trabajo con un conector MCP. Los encargos se ponen a trabajar directamente, solo en los proyectos que permitas y con tus permisos de siempre (nunca en modo automático).
       </div>
 
       {e.pendientes.map((p) => (
@@ -36,7 +36,7 @@ export function AgentePersonal() {
           <Icon n="lock" size={15} />
           <span style={{ flex: '1 1 200px' }}><b>{p.cliente}</b> ({p.host}) quiere conectarse · código <b>{p.codigo}</b></span>
           <button className="btn go" onClick={async () => {
-            const ok = await ask({ title: `¿Conectar ${p.cliente}?`, text: `Comprueba que la página que tienes abierta enseña el código ${p.codigo} y que la has abierto tú desde ${p.cliente}. Podrá encargar trabajo en los proyectos permitidos (siempre en modo plan).`, ok: 'Conectar' });
+            const ok = await ask({ title: `¿Conectar ${p.cliente}?`, text: `Comprueba que la página que tienes abierta enseña el código ${p.codigo} y que la has abierto tú desde ${p.cliente}. Podrá encargar trabajo en los proyectos permitidos.`, ok: 'Conectar' });
             if (ok) api<Estado>('/api/externo/decidir', { body: { id: p.id, aprobar: true } }).then(setE).catch((err) => toast(err.message, 'err'));
           }}>Aprobar</button>
           <button className="btn no" onClick={() => api<Estado>('/api/externo/decidir', { body: { id: p.id, aprobar: false } }).then(setE).catch((err) => toast(err.message, 'err'))}>Rechazar</button>
@@ -51,6 +51,14 @@ export function AgentePersonal() {
           </div>
           <button className={'switch' + (e.activo ? ' on' : '')} role="switch" aria-checked={e.activo} aria-label="Puerta para el agente personal"
             onClick={() => guardar({ activo: !e.activo })}><i /></button>
+        </div>
+
+        <div className="limit">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="lb">Pedir plan antes de trabajar</div>
+            <div className="lh">{e.plan ? 'Los encargos proponen un plan y lo apruebas aquí antes de que toquen nada' : 'Los encargos se ponen a trabajar en cuanto llegan'}</div>
+          </div>
+          <button className={'switch' + (e.plan ? ' on' : '')} role="switch" aria-checked={e.plan} aria-label="Pedir plan antes de trabajar" onClick={() => guardar({ plan: !e.plan })}><i /></button>
         </div>
 
         <div className="limit" style={{ flexWrap: 'wrap', gap: 8 }}>

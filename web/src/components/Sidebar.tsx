@@ -217,7 +217,7 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
         onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }} title={`${STATUS_TEXT[ended ? 'ended' : ind]} · ${cuentaSesion(s).nombre} · ${cuentaSesion(s).cuenta}`}>
         <SessionGlyph s={s} ind={ind} />
         <div style={{ minWidth: 0 }}>
-          <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.name}</div>
+          <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.origin === 'externo' && <span title="La empezó tu agente personal"><Icon n="bot" size={12} className="dir-i" /></span>}{s.name}</div>
           <div className="rs">{proj && <span className="rp">{proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
         </div>
         {sub && <span role="button" tabIndex={0} className={'kids' + (sub.open ? ' open' : '')} title={sub.open ? 'Plegar sus hijas' : 'Ver sus hijas'}

@@ -15,7 +15,7 @@ export type Session = {
   createdAt: number; lastActivity: number | null; seenAt: number | null; stoppedAt: number | null;
   mode: string | null; model: string | null; effort?: string | null; bgTasks: number; sort: number; branch?: string | null;
   statusline: { model?: string; context?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; at?: number };
-  pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; nameAuto?: boolean;
+  pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; origin?: string | null; nameAuto?: boolean;
   rama?: { branch: string; base: string } | null;
   queue?: { id: string; text: string }[];
   agent?: AgentId; provider?: string | null; continuaDe?: string | null;

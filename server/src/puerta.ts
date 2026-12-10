@@ -165,7 +165,7 @@ export function manejadorPuerta(o: OpcionesPuerta) {
             protocolVersion: VERSIONES.includes(v) ? v : VERSIONES[0],
             capabilities: { tools: {} },
             serverInfo: { name: 'orquesta', version: '1.0.0' },
-            instructions: 'Orquesta ejecuta trabajo de programación en los proyectos del usuario. Usa «proyectos» para ver dónde puedes encargar, «proponer_tarea» para encargar (arranca en modo plan y el usuario lo aprueba en su app) y «estado»/«resultado» para seguirlo. Usa Claude Code salvo que el usuario pida otro agente o modelo.',
+            instructions: 'Orquesta ejecuta trabajo de programación en los proyectos del usuario. Usa «proyectos» para ver dónde puedes encargar, «proponer_tarea» para encargar y «estado»/«resultado» para seguirlo. Orquesta no te avisa cuando un encargo termina: consulta «estado» cuando el usuario pregunte por él. Cuenta al usuario lo que diga cada respuesta, sin inventar pasos (p. ej. no digas que tiene que aprobar un plan si la respuesta no lo dice). Usa Claude Code salvo que el usuario pida otro agente o modelo.',
           });
         }
         case 'ping': return ok({});

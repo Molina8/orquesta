@@ -7,7 +7,7 @@ import type { DepsExterno } from './externo.ts';
 import { AutorizacionExterna, type Pendiente } from './oauth.ts';
 import { abrirPuerta, PUERTA_PORT, type OpcionesPuerta } from './puerta.ts';
 
-export type CfgExterno = { activo?: boolean; url?: string | null; proyectos?: string[] };
+export type CfgExterno = { activo?: boolean; url?: string | null; proyectos?: string[]; plan?: boolean };
 
 export function crearAgentePersonal(o: {
   db: DatabaseSync;
@@ -33,13 +33,14 @@ export function crearAgentePersonal(o: {
   function vista() {
     const c = o.cfg();
     return {
-      activo: !!c.activo, url: c.url || null, proyectos: c.proyectos || [], puerto: PUERTA_PORT, abierta: !!srv,
+      activo: !!c.activo, plan: !!c.plan, url: c.url || null, proyectos: c.proyectos || [], puerto: PUERTA_PORT, abierta: !!srv,
       pendientes: oauth.pendientes(), conexiones: oauth.conexiones(),
     };
   }
 
-  function guardar(b: { activo?: unknown; url?: unknown; proyectos?: unknown }) {
+  function guardar(b: { activo?: unknown; url?: unknown; proyectos?: unknown; plan?: unknown }) {
     const p: CfgExterno = {};
+    if (b.plan !== undefined) p.plan = !!b.plan;
     if (b.url !== undefined) {
       const u = String(b.url ?? '').trim();
       if (!u) p.url = null;

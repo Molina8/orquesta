@@ -501,6 +501,7 @@ const agentePersonal = crearAgentePersonal({
     },
     enviar: async (id, texto) => { const s = S.sessions.get(id); if (s) await S.send(s, texto); },
     modelos: (agente) => modelosVistos(agente).map((m) => m.id),
+    conPlan: () => !!CFG.externo?.plan,
   },
 });
 agentePersonal.sincronizar();

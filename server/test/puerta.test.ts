@@ -67,7 +67,7 @@ test('puerta: con clave habla MCP (initialize, tools/list, tools/call)', async (
   assert.equal(tools.json.result.tools.length, 6);
   const r = await rpc('tools/call', { name: 'proponer_tarea', arguments: { proyecto: 'Sella', tarea: 'Modo oscuro', modo: 'auto' } });
   assert.equal(r.json.result.isError, undefined);
-  assert.equal(creadas[0].mode, 'plan');
+  assert.notEqual(creadas[0].mode, 'auto');
   const mal = await rpc('tools/call', { name: 'proponer_tarea', arguments: { proyecto: 'Banco', tarea: 'x' } });
   assert.equal(mal.json.result.isError, true);
   assert.equal((await rpc('nada/raro')).json.error.code, -32601);
@@ -178,7 +178,7 @@ test('puerta + OAuth: recorrido completo como lo haría Meta Muse', async () => 
   // 7. Con la clave, MCP.
   const call = await fetch(`${url}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.access_token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'proponer_tarea', arguments: { proyecto: 'Sella', tarea: 'Modo oscuro' } } }) });
   assert.equal(call.status, 200);
-  assert.equal(creadas[0].mode, 'plan');
+  assert.notEqual(creadas[0].mode, 'auto');
 
   // 8. Revocada desde la app, deja de valer.
   oauth.revocar(client_id);
