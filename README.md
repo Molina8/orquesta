@@ -120,6 +120,8 @@ Las sesiones viven en `tmux`, así que reiniciar Orquesta no las corta.
 
 Para publicar una versión: `node scripts/version.mjs X.Y.Z` (pone la misma versión en el servidor, la web y la app de escritorio), haz commit y crea una release con la etiqueta `vX.Y.Z`. Al publicarla, GitHub Actions compila la app de escritorio y adjunta a esa release el instalador de Windows (`.exe`) y el de macOS (`.dmg`).
 
+La app de escritorio se actualiza sola desde la 1.12: al arrancar y cada 6 horas mira la última release, descarga la versión nueva en segundo plano y te avisa. Para instalarla, pulsa «Instalar Orquesta X y reiniciar» en el menú de Orquesta o en el del icono de la bandeja. Las actualizaciones van firmadas: la clave privada está en el secreto `TAURI_SIGNING_PRIVATE_KEY` del repositorio, y su copia local en `~/.tauri/orquesta-actualizaciones.key`. Si se pierde la clave, las apps ya instaladas dejan de poder actualizarse y hay que reinstalarlas a mano.
+
 ## Seguridad
 
 Orquesta da a quien entra el control de tus agentes y una terminal en tu máquina. Trátala como un acceso SSH:
