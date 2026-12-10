@@ -4,6 +4,7 @@ import { Icon } from '../icons';
 import { api, go, setItems, toast, useStore, type Session } from '../store';
 import { ago } from '../util';
 import { Chat } from './Chat';
+import { borrarSesion } from './Sidebar';
 
 type Conv = { id: string; title: string; cwd: string | null; mtime: number; size: number; prompt: string | null; orquesta: null | 'activa' | 'archivada' };
 type Arch = { id: string; name: string; cwd: string; projectId: string | null; lastActivity: number | null; model: string | null };
@@ -78,6 +79,7 @@ export function Historial({ id }: { id?: string }) {
                   <div style={{ flex: 1, minWidth: 0 }} role="button" onClick={() => go(`historial/${a.id}`)}>
                     <div className="h-t">{a.name}</div><div className="h-s">{p ? p.name : tilde(a.cwd)} · {ago(a.lastActivity)}</div></div>
                   <button className="btn" onClick={() => api(`/api/sessions/${a.id}/unarchive`, { body: {} }).then(() => go(`s/${a.id}`)).catch((e) => toast(e.message, 'err'))}>Recuperar</button>
+                  <button className="btn icon" title="Borrar para siempre" aria-label={`Borrar ${a.name}`} onClick={() => borrarSesion(a).then((y) => { if (y) load(); })}><Icon n="trash" size={14} /></button>
                 </div>
               </div>
             );
