@@ -155,6 +155,7 @@ test('batutas: si cambia código, lo hace en su propia rama y carpeta, con pull 
   assert.match(t, /git -C \/home\/x\/leads worktree add /);
   assert.match(t, /-b batuta\/corchea\//);
   assert.match(t, /gh pr create/);
+  assert.match(t, /--label/, "la PR de la batuta lleva la etiqueta de versión");
   assert.match(t, /no la fusiones/i);
   assert.match(t, /cuaderno_apuntar/);
 });

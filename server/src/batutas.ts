@@ -145,7 +145,7 @@ Revisar, leer logs o mirar cómo va algo lo haces en la carpeta del proyecto. Pe
 
 1. Crea tu propia copia con una rama nueva desde la principal${p ? `, por ejemplo:\n   \`git -C ${p.path} worktree add ${dir} -b batuta/${n}/<tema> main\`` : ' con `git worktree add`'} (con \`<tema>\` corto, en minúsculas y con guiones).
 2. Trabaja, prueba y haz commit solo en esa carpeta. Las dependencias no se copian: instálalas allí si hacen falta.
-3. Súbela (\`git push -u origin <rama>\`) y abre una pull request contra la principal con \`gh pr create\`, con título y descripción en español. Da el enlace en tu resumen y apúntalo con \`cuaderno_apuntar\` para seguirla en próximos trabajos.
+3. Súbela (\`git push -u origin <rama>\`) y abre una pull request contra la principal con \`gh pr create\`, con título y descripción en español y la etiqueta de versión (\`--label patch\` si solo arregla algo, \`minor\` si añade algo nuevo, \`major\` si rompe algo de lo que había, o \`sin versión\`; si el repositorio no tiene esas etiquetas, sin etiqueta): al fusionarla se publica sola una versión según esa etiqueta. Da el enlace en tu resumen y apúntalo con \`cuaderno_apuntar\` para seguirla en próximos trabajos.
 4. **No la fusiones** hasta que el usuario lo valide. Si pide cambios, más commits en la misma rama. Cuando la valide, fusiónala con \`gh pr merge --merge\`, actualiza la principal en la carpeta del proyecto solo con \`git pull --ff-only\` y borra tu carpeta con \`git worktree remove\`.
 
 Si el proyecto no tiene remoto en GitHub, explica los commits en tu resumen y no fusiones en local hasta que el usuario lo valide.`;
