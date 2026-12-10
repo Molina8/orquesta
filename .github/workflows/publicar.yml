@@ -73,3 +73,23 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
     secrets: inherit
+
+  # La action de Tauri deja vacío el texto de la release al subir los instaladores: se vuelve a poner al final.
+  notas:
+    needs: [version, escritorio]
+    if: always() && needs.version.outputs.tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Texto de la release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+          TITULO: ${{ github.event.pull_request.title }}
+          CUERPO: ${{ github.event.pull_request.body }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          { printf '## %s (#%s)\n\n' "$TITULO" "$PR"; printf '%s\n' "$CUERPO"; } > notas.md
+          gh release edit "$TAG" --notes-file notas.md
