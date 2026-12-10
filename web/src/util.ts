@@ -329,3 +329,29 @@ export function puntoEstado(ind: string): Punto | null {
 export function referenciaElemento(x: { port: number; path: string; selector: string; html: string }) {
   return `Elemento de la vista previa (localhost:${x.port}${x.path}), selector \`${x.selector}\`:\n\`\`\`html\n${x.html}\n\`\`\``;
 }
+
+// Claves con forma reconocible: si se pegan en el chat, Orquesta ofrece guardarlas en la bóveda en vez de enviarlas a la IA.
+const SECRETOS: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'CLAVE_PRIVADA'],
+  [/\b[sr]k_(live|test)_[A-Za-z0-9]{16,}/, 'STRIPE_SECRET_KEY'],
+  [/\bsk-ant-[A-Za-z0-9_-]{20,}/, 'ANTHROPIC_API_KEY'],
+  [/\bsk-or-[A-Za-z0-9_-]{20,}/, 'OPENROUTER_API_KEY'],
+  [/\bxai-[A-Za-z0-9]{20,}/, 'XAI_API_KEY'],
+  [/\bsk-[A-Za-z0-9_-]{20,}/, 'OPENAI_API_KEY'],
+  [/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}/, 'GITHUB_TOKEN'],
+  [/\bAKIA[0-9A-Z]{16}\b/, 'AWS_ACCESS_KEY_ID'],
+  [/\bAIza[0-9A-Za-z_-]{35}\b/, 'GOOGLE_API_KEY'],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'SLACK_TOKEN'],
+];
+/** La primera clave que aparezca en el texto, con un nombre de variable propuesto para guardarla; si no hay, null. */
+export function extraerSecreto(texto: string): { nombre: string; valor: string } | null {
+  for (const [re, nombre] of SECRETOS) {
+    const m = texto.match(re);
+    if (!m) continue;
+    // Una clave privada va entera, de BEGIN a END.
+    const valor = nombre === 'CLAVE_PRIVADA' ? (texto.slice(m.index!).match(/-----BEGIN [\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/)?.[0] || texto.slice(m.index!)) : m[0];
+    return { nombre, valor };
+  }
+  return null;
+}
+export const pareceSecreto = (texto: string) => extraerSecreto(texto)?.nombre ?? null;

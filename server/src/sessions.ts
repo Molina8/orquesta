@@ -23,7 +23,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
-type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void };
+type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void };
 export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
 
 export const bus = new EventEmitter();
@@ -301,6 +301,16 @@ function addPendingAcp(s: Session, v: { tool: string; input: any; title: string;
   return () => { if (s.pending.delete(reqId)) { setStatus(s, s.pending.size ? 'needs_you' : (s.acp?.busy ? 'working' : 'idle')); changed(); } };
 }
 
+/** Tarjeta pendiente que se resuelve llamando a `fn` (p. ej. el formulario de secretos). Devuelve cómo retirarla. */
+export function addPendingFn(s: Session, kind: string, input: any, fn: (d: any) => void) {
+  const reqId = crypto.randomUUID().slice(0, 8);
+  const view = { reqId, kind, tool: kind, input, suggestions: [], at: Date.now() };
+  s.pending.set(reqId, { view, payload: {}, fn });
+  setStatus(s, 'needs_you'); changed();
+  bus.emit('attention', s, view);
+  return () => { if (s.pending.delete(reqId)) { setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); } };
+}
+
 /** Separa del texto las líneas de adjuntos (para los agentes ACP, que reciben las imágenes aparte). */
 const splitAtts = (text: string) => {
   const lines = text.split('\n');
@@ -553,11 +563,12 @@ export function handleHook(s: Session, event: string, payload: any, res: ServerR
   }
 }
 
-export function decide(s: Session, reqId: string, d: { behavior?: string; always?: boolean; message?: string; answers?: Record<string, string> }) {
+export function decide(s: Session, reqId: string, d: { behavior?: string; always?: boolean; message?: string; answers?: Record<string, string>; valor?: string; ambito?: string; env?: boolean }) {
   const p = s.pending.get(reqId);
   if (!p) throw new Error('Esa petición ya no está pendiente');
   const { payload, res, view } = p;
   if (p.acp) { s.pending.delete(reqId); p.acp(d); setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); return; }
+  if (p.fn) { s.pending.delete(reqId); setStatus(s, s.pending.size ? 'needs_you' : 'working'); changed(); p.fn(d); return; }
   let out;
   if (view.kind === 'question' && d.behavior !== 'deny') {
     const updatedInput = { ...payload.tool_input, answers: d.answers || {} };

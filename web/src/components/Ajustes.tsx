@@ -12,6 +12,7 @@ import { AgentePersonal } from './AgentePersonal';
 import { Conectores } from './Conectores';
 import { AvisosServidor, Limites, Monitor, Version } from './Servidor';
 import { Maquinas } from './Servidores';
+import { Boveda } from './Boveda';
 
 type Item = { id: Seccion; icon: string; label: string; lead: string; buscar: string };
 const GRUPOS: [string, Item[]][] = [
@@ -22,6 +23,7 @@ const GRUPOS: [string, Item[]][] = [
   ['Agentes', [
     { id: 'agentes', icon: 'bot', label: 'Agentes y cuentas', lead: 'Con qué agentes trabaja Orquesta y con qué cuenta paga cada uno.', buscar: 'claude codex antigravity opencode iniciar sesión cuenta claves api openrouter xai openai proveedores instalar' },
     { id: 'conectores', icon: 'plug', label: 'Conectores', lead: 'Los servidores MCP y las skills que tiene cada agente en esta máquina.', buscar: 'mcp skills' },
+    { id: 'boveda', icon: 'lock', label: 'Bóveda', lead: 'Contraseñas y claves de API que la IA usa sin ver nunca su valor.', buscar: 'secretos contraseñas claves api tokens env cifrado formulario batutas' },
     { id: 'agente-personal', icon: 'user', label: 'Agente personal', lead: 'Asistentes como Meta Muse o Instinct que te encargan trabajo desde fuera, con un conector MCP.', buscar: 'muse instinct puerta túnel ngrok cloudflare conector proyectos permitidos plan' },
   ]],
   ['Máquina', [
@@ -42,6 +44,7 @@ function Contenido({ id }: { id: Seccion }) {
     case 'agentes': return <AgentesSection />;
     case 'conectores': return <Conectores embebido />;
     case 'agente-personal': return <AgentePersonal />;
+    case 'boveda': return <Boveda />;
     case 'limites': return <Limites />;
     case 'monitor': return <Monitor />;
     case 'maquinas': return <Maquinas />;

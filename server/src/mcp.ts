@@ -3,11 +3,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as S from './sessions.ts';
 import { q } from './db.ts';
+import * as B from './boveda.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_DEPTH = 2; // directora → hija → nieta como mucho
 
-const TOOLS = [
+export const TOOLS = [
   {
     name: 'crear_sesion',
     description: 'Crea una sesión hija (de Claude Code u otro agente) que trabaja en paralelo en una tarea concreta. Devuelve su id. Cuando termine recibirás automáticamente un mensaje [Orquesta] con su resultado; no hace falta que preguntes en bucle.',
@@ -44,10 +45,49 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, cerrar: { type: 'boolean' } } },
   },
   {
+    name: 'pedir_secreto',
+    description: 'Pide al usuario una contraseña, clave de API o token con un formulario seguro de Orquesta. Nunca pidas secretos en el chat: usa esto. Tú no verás el valor: Orquesta lo guarda cifrado en su bóveda y, si el usuario quiere, lo escribe en el .env de tu carpeta (que añade a .gitignore). Después, úsalo desde el código leyendo la variable de entorno; no intentes leer ni mostrar el valor. Espera a que el usuario responda.',
+    inputSchema: {
+      type: 'object', required: ['nombre', 'motivo'],
+      properties: {
+        nombre: { type: 'string', description: 'Nombre de la variable de entorno, p. ej. STRIPE_SECRET_KEY.' },
+        motivo: { type: 'string', description: 'Para qué lo necesitas, en una frase y en español. Lo verá el usuario.' },
+        donde: { type: 'string', description: 'Dónde se consigue (opcional), p. ej. una URL del panel del servicio.' },
+      },
+    },
+  },
+  {
     name: 'avisar', description: 'Manda un aviso breve al móvil del usuario (úsalo solo para algo que de verdad deba saber ya).',
     inputSchema: { type: 'object', required: ['mensaje'], properties: { mensaje: { type: 'string' } } },
   },
 ];
+
+/** Formulario de secretos: espera a que el usuario lo rellene en Orquesta. Devuelve el texto para el agente, sin el valor. */
+export function pedirSecreto(me: S.Session, a: any, alCerrar?: (f: () => void) => void): Promise<string> {
+  const nombre = String(a.nombre || '').trim();
+  try { B.validar(nombre); } catch (e) { return Promise.reject(e); }
+  const proyecto = me.row.project_id || null;
+  const input = {
+    nombre, motivo: String(a.motivo || '').slice(0, 300), donde: a.donde ? String(a.donde).slice(0, 300) : undefined,
+    carpeta: me.row.cwd, proyecto, guardado: B.leer(nombre, proyecto) !== null,
+  };
+  return new Promise((ok, ko) => {
+    const retirar = S.addPendingFn(me, 'secreto', input, (d: { behavior?: string; message?: string; valor?: string; usar?: boolean; ambito?: string; env?: boolean }) => {
+      if (d.behavior === 'deny') return ok(`El usuario no ha querido dar ${nombre}${d.message ? `: ${d.message}` : ''}. No lo pidas en el chat; sigue sin él o pregúntale qué prefiere.`);
+      try {
+        const valor = d.usar ? B.leer(nombre, proyecto) : String(d.valor || '');
+        if (!valor) throw new Error('No hay ningún valor guardado con ese nombre');
+        const ambito = d.ambito === 'todos' || !proyecto ? null : proyecto;
+        if (!d.usar) B.guardar({ nombre, valor, proyecto: ambito, nota: input.motivo });
+        const env = d.env !== false;
+        if (env) B.escribirEnv(me.row.cwd, nombre, valor);
+        ok(`Listo: el usuario ${d.usar ? 'ha dado' : 'ha guardado'} ${nombre} ${d.usar ? 'desde' : 'en'} la bóveda de Orquesta` + (env ? ` y en ${me.row.cwd}/.env (ignorado por git).` : '. No está en ningún archivo de tu carpeta: si lo necesitas allí, díselo al usuario.')
+          + ' Tú no conoces su valor: úsalo leyendo la variable de entorno desde el código y no intentes leerlo, imprimirlo ni copiarlo en otros archivos o mensajes.');
+      } catch (e) { ko(e); }
+    });
+    alCerrar?.(() => { retirar(); ko(new Error('Petición cancelada')); });
+  });
+}
 
 const ESTADO: Record<string, string> = { starting: 'arrancando', idle: 'en reposo', working: 'trabajando', needs_you: 'esperando al usuario', ended: 'cerrada', queued: 'en cola' };
 
@@ -71,8 +111,9 @@ const brief = (c: S.Session) => ({
   pendiente: c.pending.size ? [...c.pending.values()].map((p) => `${p.view.kind}: ${p.view.tool}`).join(', ') : undefined,
 });
 
-async function call(me: S.Session, name: string, a: any): Promise<string> {
+async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => void) => void): Promise<string> {
   switch (name) {
+    case 'pedir_secreto': return pedirSecreto(me, a, alCerrar);
     case 'crear_sesion': {
       if (depth(me) >= MAX_DEPTH) throw new Error('Ya estás en el nivel máximo de anidación: haz la tarea tú directamente.');
       const c = await S.createSession({
@@ -133,7 +174,7 @@ export async function handleMcp(me: S.Session, req: IncomingMessage, res: Server
     case 'tools/list': return ok({ tools: TOOLS });
     case 'tools/call': {
       try {
-        const text = await call(me, msg.params?.name, msg.params?.arguments || {});
+        const text = await call(me, msg.params?.name, msg.params?.arguments || {}, (f) => res.on('close', () => { if (!res.writableEnded) f(); }));
         return ok({ content: [{ type: 'text', text }] });
       } catch (e: any) {
         return ok({ content: [{ type: 'text', text: e.message }], isError: true });

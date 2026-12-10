@@ -441,7 +441,7 @@ function NeedsCard({ s }: { s: Session }) {
       <div className="nq">{p.kind === 'permission' ? <>Quiere <b>{pendingHeadline(p).replace(/^./, (c: string) => c.toLowerCase())}</b></> : pendingHeadline(p)}</div>
       <div className="btns">
         {p.kind === 'permission' && <button className="btn go" onClick={() => act(s.id, 'decide', { reqId: p.reqId, behavior: 'allow' })}>Permitir</button>}
-        <button className={'btn' + (p.kind !== 'permission' ? ' go' : '')} onClick={() => setSheet(true)}>{p.kind === 'question' ? 'Responder' : p.kind === 'plan' ? 'Ver plan' : 'Ver detalles'}</button>
+        <button className={'btn' + (p.kind !== 'permission' ? ' go' : '')} onClick={() => setSheet(true)}>{p.kind === 'question' ? 'Responder' : p.kind === 'plan' ? 'Ver plan' : p.kind === 'secreto' ? 'Darlo' : 'Ver detalles'}</button>
         <button className="btn" onClick={() => go(`s/${s.id}`)}>Abrir</button>
       </div>
     </div>

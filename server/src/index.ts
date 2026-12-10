@@ -18,6 +18,7 @@ import { q, statusBefore, statusLog } from './db.ts';
 import { conectores } from './conectores.ts';
 import { Transcript } from './transcript.ts';
 import { handleMcp } from './mcp.ts';
+import * as B from './boveda.ts';
 import * as R from './rutinas.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
 import { panic, releaseBrake, serverReport, startMonitor, limits } from './monitor.ts';
@@ -199,7 +200,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
         pushProjects();
         return json(res, 200, nueva.view());
       }
-      case 'items': return json(res, 200, { items: S.sessionItems(s) });
+      case 'items': return json(res, 200, JSON.parse(B.tapar(JSON.stringify({ items: S.sessionItems(s) }))));
       case 'send': await S.send(s, b.text || '', b.attachments || [], ['cola', 'parar'].includes(b.how) ? b.how : 'ahora'); return json(res, 200, { ok: true });
       case 'queue': await S.queueAction(s, String(b.id || ''), b.action === 'now' ? 'now' : 'remove'); return json(res, 200, { ok: true });
       case 'stop': await S.interrupt(s); return json(res, 200, { ok: true });
@@ -296,6 +297,19 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/push/key') return json(res, 200, { key: vapidPublic() });
   if (p === '/api/push/subscribe' && method === 'POST') { const b = await body(req); pushSubscribe(b.sub, String(b.label || '')); return json(res, 200, { ok: true }); }
   if (p === '/api/push/unsubscribe' && method === 'POST') { const b = await body(req); pushUnsubscribe(String(b.endpoint || '')); return json(res, 200, { ok: true }); }
+  // Bóveda de secretos: se listan, se añaden y se borran, pero el valor nunca vuelve al navegador.
+  if (p === '/api/boveda' && method === 'GET') return json(res, 200, { secretos: B.listar() });
+  if (p === '/api/boveda' && method === 'POST') {
+    const b = await body(req);
+    // Desde el chat (una clave pegada): va al proyecto de esa sesión y, si se pide, a su .env.
+    const ses = b.sesion ? S.sessions.get(String(b.sesion)) : undefined;
+    const proyecto = ses ? ses.row.project_id || null : b.proyecto && q.project(String(b.proyecto)) ? String(b.proyecto) : null;
+    const nombre = String(b.nombre || '').trim(), valor = String(b.valor || '');
+    B.guardar({ nombre, valor, proyecto, nota: b.nota ? String(b.nota) : undefined });
+    if (ses && b.env) B.escribirEnv(ses.row.cwd, nombre, valor);
+    return json(res, 200, { secretos: B.listar() });
+  }
+  if ((m = p.match(/^\/api\/boveda\/([\w-]+)$/)) && method === 'DELETE') { B.borrar(m[1]); return json(res, 200, { secretos: B.listar() }); }
   if (p === '/api/externo' && method === 'GET') return json(res, 200, agentePersonal.vista());
   if (p === '/api/externo' && method === 'PATCH') { const b = await body(req); return json(res, 200, agentePersonal.guardar(b)); }
   if (p === '/api/externo/decidir' && method === 'POST') { const b = await body(req); return json(res, 200, agentePersonal.decidir(String(b.id || ''), !!b.aprobar)); }
@@ -365,7 +379,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
 // ---------- tiempo real ----------
 type Client = WebSocket & { subs?: Set<string>; viewing?: string | null };
 const clients = new Set<Client>();
-const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(JSON.stringify(msg)); };
+const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(B.tapar(JSON.stringify(msg))); };
 const all = (msg: unknown) => { for (const c of clients) send(c, msg); };
 let lastSystem = systemStats();
 function state() {
@@ -383,6 +397,7 @@ const watched = (id: string) => [...clients].some((c) => c.viewing === id);
 const headline = (v: any) => {
   if (v.kind === 'question') return v.input?.questions?.[0]?.question || 'Te hace una pregunta';
   if (v.kind === 'plan') return 'Tiene un plan listo para que lo revises';
+  if (v.kind === 'secreto') return `Necesita un secreto: ${v.input?.nombre}`;
   if (v.tool === 'Bash') return `Pide permiso para: ${v.input?.description || v.input?.command || 'ejecutar un comando'}`;
   if (v.tool === 'Write' || v.tool === 'Edit' || v.tool === 'MultiEdit') return `Pide permiso para editar ${String(v.input?.file_path || '').split('/').pop()}`;
   return `Pide permiso para usar ${v.tool}`;

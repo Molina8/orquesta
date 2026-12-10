@@ -5,7 +5,8 @@ import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { cambiarAgente } from './CambiarAgente';
 import { AGENT_LABEL, act, addOutbox, api, dropOutbox, setPrefs, toast, upload, usePrefs, useStore, type SendHow, type Session } from '../store';
-import { EFFORTS, MODES, effortLabel, familyOf, modeInfo, modelHint } from '../util';
+import { EFFORTS, MODES, effortLabel, extraerSecreto, familyOf, modeInfo, modelHint } from '../util';
+import { ofrecerGuardarClave } from './Boveda';
 import { Thumbs } from './Media';
 import { useDictation } from '../voice';
 import { ContextButton } from './ContextPop';
@@ -143,6 +144,13 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
   async function send(how: SendHow = prefs.sendHow) {
     const t = text.trim();
     if ((!t && !atts.length) || atts.some((a) => a.uploading) || voice.phase === 'busy') return;
+    // Una clave pegada no debe llegar a la IA: se ofrece guardarla en la bóveda y quitarla del mensaje.
+    const clave = s && !onSend ? extraerSecreto(t) : null;
+    if (clave && s) {
+      const r = await ofrecerGuardarClave(s, t, clave);
+      if (r === null) return;
+      if (r !== 'enviar') { setD({ k: key, text: r, atts }); setDraft(key, { text: r, atts: saved(atts) }); return; }
+    }
     const paths = atts.map((a) => a.path);
     const urls = atts.map((a) => a.url);
     const k = key, kept = saved(atts);

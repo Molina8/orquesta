@@ -1,7 +1,7 @@
 // Qué apartado de Ajustes está abierto (null: cerrado). En móvil, 'lista' es la pantalla con todos los apartados.
 import { useSyncExternalStore } from 'react';
 
-export type Seccion = 'general' | 'avisos' | 'agentes' | 'conectores' | 'agente-personal' | 'limites' | 'monitor' | 'maquinas' | 'acerca';
+export type Seccion = 'general' | 'avisos' | 'agentes' | 'conectores' | 'agente-personal' | 'boveda' | 'limites' | 'monitor' | 'maquinas' | 'acerca';
 export type Abierto = Seccion | 'lista' | null;
 
 let actual: Abierto = null;

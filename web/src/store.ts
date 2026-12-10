@@ -8,7 +8,7 @@ import { asentar, type Pendiente } from './outbox';
 import { nativeNotify } from './native';
 
 export type Project = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
-export type Pending = { reqId: string; kind: 'question' | 'permission' | 'plan'; tool: string; input: any; suggestions: any[]; at: number };
+export type Pending = { reqId: string; kind: 'question' | 'permission' | 'plan' | 'secreto'; tool: string; input: any; suggestions: any[]; at: number };
 export type Session = {
   id: string; projectId: string | null; parentId: string | null; name: string; cwd: string;
   status: 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued'; alive: boolean;

@@ -4,6 +4,7 @@ import { Icon } from '../icons';
 import { act, type Pending, type Session } from '../store';
 import { base } from '../util';
 import { Markdown } from './Markdown';
+import { CampoSecreto } from './Boveda';
 
 const diffLines = (a = '', b = '') => [...a.split('\n').map((l) => '− ' + l), ...b.split('\n').map((l) => '+ ' + l)].slice(0, 60).join('\n');
 
@@ -26,12 +27,14 @@ export function permissionSummary(p: Pending): { title: string; detail?: string 
 export function pendingHeadline(p: Pending) {
   if (p.kind === 'question') return p.input?.questions?.[0]?.question || 'Tiene una pregunta';
   if (p.kind === 'plan') return 'Tiene un plan listo para que lo revises';
+  if (p.kind === 'secreto') return `Necesita un secreto: ${p.input?.nombre}`;
   return permissionSummary(p).title;
 }
 
 export function PendingCard({ s, p, compact }: { s: Session; p: Pending; compact?: boolean }) {
   if (p.kind === 'question') return <QuestionCard s={s} p={p} />;
   if (p.kind === 'plan') return <PlanCard s={s} p={p} compact={compact} />;
+  if (p.kind === 'secreto') return <SecretCard s={s} p={p} />;
   return <PermissionCard s={s} p={p} />;
 }
 
@@ -131,6 +134,46 @@ function PlanCard({ s, p, compact }: { s: Session; p: Pending; compact?: boolean
           <button className="btn" onClick={() => setChanges(null)}>Volver</button>
         </>}
       </div>
+    </div>
+  );
+}
+
+/** Formulario de secretos: el valor va directo al servidor de Orquesta, que lo cifra; el agente solo recibe «hecho». */
+function SecretCard({ s, p }: { s: Session; p: Pending }) {
+  const i = p.input || {};
+  const [otro, setOtro] = useState(!i.guardado);
+  const [valor, setValor] = useState('');
+  const [ambito, setAmbito] = useState<'proyecto' | 'todos'>(i.proyecto ? 'proyecto' : 'todos');
+  const [env, setEnv] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const decide = async (body: object) => { setBusy(true); try { await act(s.id, 'decide', { reqId: p.reqId, ...body }); setValor(''); } catch { setBusy(false); } };
+  const guardar = () => { if (valor) decide({ behavior: 'allow', valor, ambito, env }); };
+  const url = typeof i.donde === 'string' && /^https:\/\/\S+$/.test(i.donde) ? i.donde : null;
+  return (
+    <div className="ask">
+      <div className="ah"><Icon n="lock" />Secreto <span style={{ fontFamily: 'var(--mono, monospace)' }}>{i.nombre}</span></div>
+      <div className="q">{i.motivo || `Necesita ${i.nombre}`}</div>
+      {i.donde && <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Se consigue en {url ? <a href={url} target="_blank" rel="noreferrer noopener">{url}</a> : i.donde}</div>}
+      {!otro ? <>
+        <div className="t3" style={{ fontSize: 13 }}>Ya tienes {i.nombre} en la bóveda.</div>
+        <div className="btns">
+          <button className="btn go" disabled={busy} onClick={() => decide({ behavior: 'allow', usar: true, env: true })}>Usar el guardado</button>
+          <button className="btn" disabled={busy} onClick={() => setOtro(true)}>Dar otro</button>
+          <button className="btn no" disabled={busy} onClick={() => decide({ behavior: 'deny' })}>No dar</button>
+        </div>
+      </> : <>
+        <CampoSecreto value={valor} onChange={setValor} onEnter={guardar} autoFocus />
+        {i.proyecto && <>
+          <button className="opt" onClick={() => setAmbito('proyecto')}><span className={'radio' + (ambito === 'proyecto' ? ' on' : '')} /><div>Solo este proyecto</div></button>
+          <button className="opt" onClick={() => setAmbito('todos')}><span className={'radio' + (ambito === 'todos' ? ' on' : '')} /><div>Todos los proyectos<small>También para otras sesiones y batutas</small></div></button>
+        </>}
+        <button className="opt" onClick={() => setEnv(!env)}><span className={'radio sq' + (env ? ' on' : '')} /><div>Escribirlo en el .env<small title={`${i.carpeta}/.env`}>En la carpeta {String(i.carpeta || '').split('/').filter(Boolean).pop()}, fuera de git</small></div></button>
+        <div className="t3" style={{ fontSize: 12, marginTop: 4 }}>La IA no verá el valor: se guarda cifrado en esta máquina.</div>
+        <div className="btns">
+          <button className="btn go" disabled={busy || !valor} onClick={guardar}>Guardar</button>
+          <button className="btn no" disabled={busy} onClick={() => decide({ behavior: 'deny' })}>No dar</button>
+        </div>
+      </>}
     </div>
   );
 }
