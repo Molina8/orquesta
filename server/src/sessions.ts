@@ -781,7 +781,7 @@ export function start() {
         if (b !== s.borrador) ponerBorrador(s, b);
       }
     } catch (e: any) { console.error('borrador', e.message); } finally { leyendo = false; }
-  }, 500);
+  }, 250);
 
   let tick = 0;
   const reconcile = async () => {

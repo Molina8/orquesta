@@ -80,27 +80,60 @@ export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(h
 // ---------- texto en curso: lo que Claude Code va escribiendo antes de que llegue al transcript ----------
 // El transcript (.jsonl) solo recibe cada bloque de texto cuando termina; la TUI, en cambio, lo pinta según llega.
 // Se lee de la pantalla como borrador y se sustituye por el mensaje de verdad en cuanto aparece en el transcript.
+const TABLA = /^\s*[┌│├└]/;
 const esSeparador = (l: string) => { const t = l.trim(); return t.length >= 20 && (t.match(/─/g)?.length || 0) >= t.length * 0.7; };
 /** Líneas de la conversación (encima de la caja de escribir), sin el borde de un panel dividido, y el ancho útil. */
 function conversacion(screen: string): { lineas: string[]; ancho: number } | null {
-  const ls = screen.split('\n').map((l) => l.replace(/\s*│\s*$/, '').replace(/\s+$/, ''));
+  const crudas = screen.split('\n').map((l) => l.replace(/\s+$/, ''));
   let caja = -1;
-  for (let i = ls.length - 2; i >= 0; i--) if (esSeparador(ls[i]) && /^❯/.test(ls[i + 1])) { caja = i; break; }
+  for (let i = crudas.length - 2; i >= 0; i--) if (esSeparador(crudas[i]) && /^❯/.test(crudas[i + 1])) { caja = i; break; }
   if (caja < 0) return null;
-  return { lineas: ls.slice(0, caja), ancho: ls[caja].length };
+  const arriba = crudas.slice(0, caja).map((l) => [...l]);
+  // Panel lateral de Claude Code (cambios, tareas…): una «│» en la misma columna en casi todas las líneas. Se corta ahí.
+  const cuenta = new Map<number, number>();
+  for (const l of arriba) l.forEach((ch, i) => { if (ch === '│' && i >= 30) cuenta.set(i, (cuenta.get(i) || 0) + 1); });
+  const [col, n] = [...cuenta].sort((a, b) => b[1] - a[1])[0] || [0, 0];
+  const panel = n >= 3 && n >= arriba.filter((l) => l.length > col).length * 0.6 ? col : 0;
+  // Sin panel claro, se quita igualmente un borde «│» suelto al final (pero no el cierre de una fila de tabla).
+  const lineas = arriba.map((l) => { const t = (panel ? l.slice(0, panel) : l).join('').replace(/\s+$/, ''); return panel || TABLA.test(t) ? t : t.replace(/\s*│$/, ''); });
+  return { lineas, ancho: panel || [...crudas[caja]].length };
+}
+/** Tabla pintada con caracteres de caja → tabla de markdown (las celdas partidas en varias líneas se juntan). */
+function tablaMarkdown(ls: string[]): string[] {
+  const filas: string[][] = [];
+  let actual: string[] | null = null, cabecera = -1;
+  for (const l of ls) {
+    const t = l.trim();
+    if (/^[┌└]/.test(t)) { actual = null; continue; }
+    if (t.startsWith('├')) { if (cabecera < 0) cabecera = filas.length; actual = null; continue; }
+    const celdas = t.split('│').slice(1, -1).map((c) => c.trim());
+    if (!actual) { actual = celdas; filas.push(actual); } else celdas.forEach((c, i) => { if (c) actual![i] = actual![i] ? actual![i] + ' ' + c : c; });
+  }
+  if (!filas.length) return [];
+  const fila = (cs: string[]) => '|' + cs.map((c) => (c ? ` ${c} ` : ' ')).join('|') + '|';
+  return [fila(filas[0]), '|' + filas[0].map(() => ' --- ').join('|') + '|', ...filas.slice(1).map(fila)];
 }
 /** Junta las líneas que la terminal cortó: una línea siguió en la de abajo si su primera palabra no cabía. */
 function desenvolver(lineas: string[], ancho: number): string {
   const out: string[] = [];
   let prevAncho = 0; // ancho de la línea anterior tal cual se pintó (con sangría)
+  let tabla: string[] = [];
+  const cerrarTabla = () => { if (tabla.length) { out.push(...tablaMarkdown(tabla)); tabla = []; prevAncho = 0; } };
   for (const l of lineas) {
+    if (TABLA.test(l)) { tabla.push(l); continue; }
+    cerrarTabla();
+    if (out.length && out[out.length - 1].startsWith('|') && l.trim()) out.push(''); // la tabla necesita su línea en blanco
+    if (/^ {16,}\S/.test(l) && !/^ {16,}\S.{60}/.test(l)) continue; // aviso alineado a la derecha («✔ Update installed…»)
     const texto = l.replace(/^ {2}/, '');
     const primera = texto.trim().split(/\s/)[0] || '';
-    const seguia = out.length && out[out.length - 1] !== '' && texto.trim() && /^ /.test(l) && prevAncho + 1 + [...primera].length > ancho;
+    // Claude Code corta un par de columnas antes del borde: se deja esa holgura. Una viñeta nueva nunca es continuación.
+    const vineta = /^\s*([-*•]|\d+[.)])\s/.test(texto);
+    const seguia = out.length && out[out.length - 1] !== '' && texto.trim() && /^ /.test(l) && !vineta && prevAncho + 1 + [...primera].length > ancho - 3;
     if (seguia) out[out.length - 1] += ' ' + texto.trim();
     else out.push(texto.trim() ? texto : '');
     prevAncho = [...l].length;
   }
+  cerrarTabla();
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 /** Recorta el bloque en la primera señal de que ya no es texto: una herramienta, el indicador de trabajo o un aviso. */

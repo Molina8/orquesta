@@ -408,8 +408,12 @@ button.chip:hover { background: var(--s2); }
   .modal-scrim { align-items: end; padding: 0; }
   .modal { width: 100%; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + var(--safe-b)); max-height: 92vh; }
   .menu { max-width: calc(100vw - 20px); }
-  .toast-box { left: 16px; right: 16px; bottom: calc(90px + var(--safe-b)); max-width: none; }
+  /* Arriba, bajo la cabecera: abajo tapaban la caja de escribir y el botón de adjuntar. */
+  .toast-box { left: 12px; right: 12px; top: calc(var(--safe-t) + 62px); bottom: auto; max-width: none; pointer-events: none; }
+  .toast-box .toast { pointer-events: auto; animation: toast-baja .22s ease-out; }
 }
+html.ios-app .toast-box { top: calc(var(--safe-t) + 92px); }
+@keyframes toast-baja { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Fase 1: piezas añadidas ---------- */
 .btn.danger { background: var(--err); color: #fff; border-color: transparent; }
@@ -1068,6 +1072,15 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
   .bt-encargo { flex-direction: column; align-items: stretch; }
 }
 
-/* Texto en curso: lo que Claude va escribiendo, con un cursor que parpadea pegado al final del último párrafo. */
-.borrador .a > div > :is(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after, .borrador .a > div > :is(ul, ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 7px; height: 1.05em; margin-left: 3px; vertical-align: -2px; border-radius: 1px; background: var(--t2); animation: cursor-esc 1s steps(2, start) infinite; }
-@keyframes cursor-esc { to { visibility: hidden; } }
+
+/* Batutas en el móvil: filas más grandes, para tocarlas a gusto y ver bien a cada una. */
+.m-bots .bt-row { grid-template-columns: 58px minmax(0, 1fr) auto auto; column-gap: 14px; padding: 11px 8px; }
+.m-bots .bt-mini { width: 58px; height: 58px; }
+.m-bots .bt-mini .mu { --s: 56px !important; }
+.m-bots .bt-row .rt { font-size: 16.5px; line-height: 1.35; }
+.m-bots .bt-row .rs { font-size: 14px; line-height: 1.4; }
+.m-bots .bt-row .rtime { font-size: 12.5px; }
+.m-bots .bt-nueva { width: 44px; height: 44px; }
+.m-bots .bt-fijadas { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.m-bots .bt-tile .mu { --s: 68px !important; }
+.m-bots .bt-tile .bn { font-size: 14px; }
