@@ -166,7 +166,12 @@ export function textoEnCurso(screen: string): string | null {
 export function colaEnCurso(screen: string): string | null {
   const c = conversacion(screen);
   if (!c || c.lineas.some((l) => /^[●❯] /.test(l))) return null;
-  const desde = c.lineas.findIndex((l) => /^ {2}\S/.test(l));
+  // Si arriba queda media tabla (su cabecera ya se fue), se empieza tras ella: rehecha sin cabecera saldría distinta.
+  let desde = c.lineas.findIndex((l) => /^ {2}\S/.test(l));
+  if (desde >= 0 && TABLA.test(c.lineas[desde]) && !/^\s*┌/.test(c.lineas[desde])) {
+    while (desde < c.lineas.length && (TABLA.test(c.lineas[desde]) || !c.lineas[desde].trim())) desde++;
+    if (desde >= c.lineas.length || !/^ {2}\S/.test(c.lineas[desde])) return null;
+  }
   if (desde < 0) return null;
   const t = desenvolver(cuerpo(c.lineas.slice(desde)), c.ancho);
   return t || null;
@@ -177,7 +182,12 @@ export function coserBorrador(antes: string | null, entero: string | null, cola?
   const cabeza = cola.split('\n')[0].slice(0, 60);
   if (cabeza.length < 8) return antes;
   const i = antes.lastIndexOf(cabeza);
-  return i < 0 ? antes : antes.slice(0, i) + cola;
+  if (i < 0) return antes;
+  // La cola solo puede alargar lo leído (o acabar la última línea, que se estaba escribiendo); si contradice algo
+  // anterior, se queda lo que había: cambiar lo ya mostrado hace que la web lo vuelva a escribir.
+  const viejo = antes.slice(i);
+  let k = 0; while (k < viejo.length && k < cola.length && viejo[k] === cola[k]) k++;
+  return k > viejo.lastIndexOf('\n') ? antes.slice(0, i) + cola : antes;
 }
 const plano = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** ¿Este borrador ya está en alguno de estos mensajes del transcript? (Allí lleva markdown; aquí, ya pintado.) */

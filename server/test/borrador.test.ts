@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { textoEnCurso, coserBorrador, yaEscrito } from '../src/tmux.ts';
+import { textoEnCurso, colaEnCurso, coserBorrador, yaEscrito } from '../src/tmux.ts';
 
 // Capturas reales de Claude Code 2.1 (tmux de 160 columnas) a mitad de respuesta.
 const pantalla = (f: string) => fs.readFileSync(path.join(import.meta.dirname, 'pantallas', f), 'utf8');
@@ -91,4 +91,32 @@ test('une aunque Claude corte un poco antes del borde, sin juntar viñetas ni av
   const t = textoEnCurso(s)!;
   assert.ok(t.endsWith('con menos dinero.\n- Una viñeta corta\n- Otra viñeta'), t);
   assert.ok(!t.includes('Update installed'));
+});
+
+// Con una respuesta más alta que la pantalla, lo de arriba se va yendo. Si arriba queda media tabla, la cola no puede
+// inventarse una cabecera: el texto ya leído no debe cambiar al bajar la pantalla (la web lo volvería a escribir).
+test('al desplazarse la pantalla, lo ya leído no cambia aunque arriba quede media tabla', () => {
+  const sc = pantalla('tabla-larga.txt');
+  const entero = textoEnCurso(sc)!;
+  assert.match(entero, /\| --- \|/);
+  const ls = sc.split('\n');
+  for (let k = 2; k < ls.length - 4; k++) {
+    const cola = colaEnCurso(ls.slice(k).join('\n'));
+    assert.equal(coserBorrador(entero, null, cola), entero, `desplazada ${k} líneas: «${ls[k].slice(0, 40)}»`);
+  }
+});
+
+test('lo que llega por la cola se añade detrás de lo que ya había, también tras una tabla', () => {
+  const sc = pantalla('tabla-larga.txt');
+  const entero = textoEnCurso(sc)!;
+  const ls = sc.split('\n');
+  const antes = entero.slice(0, entero.lastIndexOf('\n| Relación'));
+  for (const k of [10, 20, 30]) assert.equal(coserBorrador(antes, null, colaEnCurso(ls.slice(k).join('\n'))), entero, `desplazada ${k}`);
+});
+
+test('una cola que contradice lo ya leído no lo cambia', () => {
+  const antes = 'Primer párrafo largo con bastante texto.\n\nSegundo párrafo que ya se ha leído entero y bien.';
+  assert.equal(coserBorrador(antes, null, 'Segundo párrafo que ya se ha leído entero y bien.\n\nY sigue.'), antes + '\n\nY sigue.');
+  const leido = antes + '\n\nTercer párrafo, también leído.';
+  assert.equal(coserBorrador(leido, null, 'Segundo párrafo que ya se ha leído entero y bien.\n| --- |\n\nTercer párrafo, también leído.'), leido);
 });
