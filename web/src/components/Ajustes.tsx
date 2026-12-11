@@ -27,7 +27,7 @@ const GRUPOS: [string, Item[]][] = [
     { id: 'agente-personal', icon: 'user', label: 'Agente personal', lead: 'Asistentes como Meta Muse o Instinct que te encargan trabajo desde fuera, con un conector MCP.', buscar: 'muse instinct puerta túnel ngrok cloudflare conector proyectos permitidos plan' },
   ]],
   ['Máquina', [
-    { id: 'limites', icon: 'cpu', label: 'Recursos y límites', lead: 'Cuántas sesiones trabajan a la vez y cuánta memoria pueden usar.', buscar: 'sesiones hijas a la vez freno memoria ram dormir reposo parar todo pánico' },
+    { id: 'limites', icon: 'cpu', label: 'Recursos y límites', lead: 'Cuántas sesiones trabajan a la vez y cuánta memoria pueden usar.', buscar: 'sesiones hijas a la vez freno memoria ram dormir reposo parar todo pánico gestor congelar' },
     { id: 'monitor', icon: 'chart', label: 'Monitor', lead: 'Cómo va la máquina y cuánto gasta cada sesión.', buscar: 'cpu memoria disco gráfica historial sesiones uso claude' },
     { id: 'maquinas', icon: 'server', label: 'Otras máquinas', lead: 'Otras Orquestas a las que te puedes cambiar desde el selector.', buscar: 'servidores ssh url añadir quitar' },
   ]],

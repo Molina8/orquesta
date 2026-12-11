@@ -6,6 +6,7 @@ import { CFG, DATA, HOME } from './config.ts';
 import { aSalvar, cargarHistorial, esRango, guardarHistorial, nivelRam, puntosDe, RANGOS, type Nivel, type Point } from './freno.ts';
 import { systemStats } from './system.ts';
 import type { Raiz } from './procesos.ts';
+import { estadoGestor, frenoGestor } from './gestor.ts';
 import { tmux } from './tmux.ts';
 import * as S from './sessions.ts';
 
@@ -148,6 +149,7 @@ function watch(st: ReturnType<typeof systemStats>) {
     else if (nivel === 'parada' && now >= respiro) {
       if (!S.brake.hard || S.brake.reason === PANICO) S.setBrake(true, razonParada(), { hard: true, keep: S.brake.keep });
     } else if (nivel === 'freno' && now >= respiro) S.setBrake(true, `La RAM ha pasado del ${l.frenoRam} %: las sesiones nuevas se crean en pausa hasta que baje del ${l.frenoRam - 5} %.`);
+    else if (frenoGestor() && now >= respiro) S.setBrake(true, frenoGestor()!);
     else if (S.brake.on) S.setBrake(false);
   }
   if (l.dormirHoras > 0) {
@@ -169,7 +171,7 @@ async function pararPorRam() {
   S.setBrake(true, razonParada(), { hard: true, keep });
   console.log('parada por RAM', keep ? `(sigue ${S.sessions.get(keep)?.row.name})` : '');
   for (const s of todas) {
-    if (s.id === keep || !s.alive) continue;
+    if (s.id === keep || !s.alive || s.congelada) continue; // congelada por el gestor: ya está quieta, no hace falta soltarla para pararla
     if (s.status === 'working' || s.status === 'needs_you') await S.interrupt(s).catch(() => {});
     else if (s.status === 'idle' && !s.pending.size && !s.bgTasks && !s.queue.length) await S.sleepSession(s).catch(() => {});
   }
@@ -181,6 +183,7 @@ export async function panic(closeAll: boolean) {
   S.setBrake(true, PANICO, { hard: true });
   for (const s of S.sessions.values()) {
     if (closeAll && s.alive) await S.kill(s);
+    else if (s.congelada) continue; // ya está quieta
     else if (s.status === 'working' || s.status === 'needs_you') await S.interrupt(s);
   }
 }
@@ -192,7 +195,7 @@ export function serverReport(rango?: unknown) {
   return {
     now: short[short.length - 1] || null,
     ...(esRango(rango) ? { rango, desde: Date.now() - RANGOS[rango], history: puntosDe(rango, short, long) } : {}),
-    sessions: current.sessions, others: current.others, disk: disk('/'), brake: S.brake, limits: limits(),
+    sessions: current.sessions, others: current.others, disk: disk('/'), brake: S.brake, limits: limits(), gestor: estadoGestor(),
   };
 }
 

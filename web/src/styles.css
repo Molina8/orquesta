@@ -547,6 +547,20 @@ button.ul-row:hover { background: var(--s1); }
 .limits { display: flex; flex-direction: column; gap: 2px; }
 .limit { display: flex; align-items: center; gap: 14px; padding: 10px 2px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .limit .lb { font-size: 13.5px; } .limit .lh { font-size: 12px; color: var(--t3); }
+.gestor { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.gs-top { display: flex; align-items: center; gap: 12px; }
+.gs-nivel { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border: 1px solid; border-radius: 999px; flex: none; }
+.gs-nivel i { width: 7px; height: 7px; border-radius: 50%; }
+.gs-sen { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--t2); } .gs-sen b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gs-cong { display: flex; flex-direction: column; gap: 4px; }
+.gs-c { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 10px; border-radius: 9px; background: var(--att-bg); border: 1px solid var(--att-border); }
+.gs-c svg { color: var(--att); flex: none; } .gs-c .gs-n { font-weight: 500; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .gs-c .btn { padding: 4px 10px; font-size: 12.5px; }
+.gs-reg { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 10px; }
+.gs-reg > div { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: var(--t2); }
+.gs-reg > div svg { flex: none; margin-top: 2px; color: var(--t3); } .gs-reg b { color: var(--text); font-weight: 500; }
+.gs-h { font-variant-numeric: tabular-nums; flex: none; width: 38px; }
+.gs-link { color: var(--t2); text-decoration: underline; font-size: inherit; } .gs-link:hover { color: var(--text); }
+@media (max-width: 820px) { .gs-top { align-items: flex-start; flex-direction: column; gap: 8px; } }
 .av-mem { display: flex; height: 14px; border-radius: 7px; overflow: hidden; border: 1px solid var(--border); background: transparent; }
 .av-mem i { display: block; height: 100%; }
 .av-ley { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12.5px; }

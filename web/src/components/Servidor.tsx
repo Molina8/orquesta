@@ -6,12 +6,17 @@ import { api, go, setUpdate, toast, useStore, type Update } from '../store';
 import { ago, bytes, claudeUsage, dur, hhmm, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
 import { VerAvanzado } from './Avanzado';
+import { abrirAjustes } from '../ajustes-estado';
 
 type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
 type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
 type Other = { pid: number; rss: number; cpu: number; cwd: string | null; since: number };
 type Limits = { maxActivas: number; frenoRam: number; paradaRam: number; dormirHoras: number; memoriaSesion: number };
-type Report = { now: Point | null; rango?: Rango; desde?: number; history?: Point[]; sessions: Use[]; others: Other[]; disk: { total: number; free: number } | null; brake: { on: boolean; reason: string; hard?: boolean }; limits: Limits; avisos: Record<Aviso, boolean> };
+type Nivel = 'holgado' | 'normal' | 'tenso' | 'critico';
+type Modo = 'prudente' | 'equilibrado' | 'firme';
+type Gestor = { activo: boolean; modo: Modo; nivel: Nivel; senales: { disponible: number; psiSome10: number; psiSome60: number; psiFull10: number; swapIn: number } | null;
+  congeladas: { id: string; nombre: string; desde: number; motivo: string }[]; registro: { at: number; tipo: string; id?: string; nombre?: string; texto: string }[] };
+type Report = { gestor?: Gestor; now: Point | null; rango?: Rango; desde?: number; history?: Point[]; sessions: Use[]; others: Other[]; disk: { total: number; free: number } | null; brake: { on: boolean; reason: string; hard?: boolean }; limits: Limits; avisos: Record<Aviso, boolean> };
 type Aviso = 'termino' | 'fallo' | 'servidor' | 'uso';
 const AVISOS: [Aviso, string, string][] = [
   ['termino', 'Cuando una sesión termina', 'Con el resumen de lo que ha hecho'],
@@ -69,6 +74,7 @@ export function Monitor() {
       <Chart title="Memoria" pts={pts} span={span} k="ram" color="var(--queue)" limits={r ? [{ v: r.limits.frenoRam, label: 'pausa' }, { v: r.limits.paradaRam, label: 'parada' }] : []} />
     </div>
     {span && pts.length > 1 && pts[0].at - span.t0 > (span.t1 - span.t0) * 0.05 && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>Hay datos desde las {hhmm(pts[0].at)}: el historial se va llenando con una media por minuto y ya no se pierde al reiniciar.</div>}
+    {r?.gestor && <GestorCard g={r.gestor} load={load} />}
     <VerAvanzado />
 
     <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Sesiones de Orquesta</h2>
@@ -98,6 +104,53 @@ export function Monitor() {
   </>;
 }
 
+const NIVELES: Record<Nivel, [string, string]> = {
+  holgado: ['Holgado', 'var(--ok)'], normal: ['Normal', 'var(--work)'], tenso: ['Tenso', 'var(--att)'], critico: ['Crítico', 'var(--err)'],
+};
+const QUE_HACE: Record<Nivel, string> = {
+  holgado: 'Hay memoria de sobra: no toca nada.',
+  normal: 'Duerme las sesiones que llevan horas en reposo sin mirarlas, y descongela de una en una si había alguna.',
+  tenso: 'Duerme las sesiones en reposo que más ocupan y pausa las nuevas hasta recuperar margen.',
+  critico: 'Además congela sesiones que trabajan (primero las hijas), siempre dejando en marcha la tuya más reciente.',
+};
+const ICONO_REG: Record<string, string> = { dormir: 'moon', congelar: 'pause', descongelar: 'play', nivel: 'chart', error: 'alert' };
+
+/** El gestor de memoria: en qué nivel ve la máquina, qué tiene congelado y qué ha ido decidiendo. */
+function GestorCard({ g, load }: { g: Gestor; load: () => void }) {
+  const [todo, setTodo] = useState(false);
+  const [n, color] = NIVELES[g.nivel];
+  const s = g.senales;
+  return <>
+    <div className="page-h" style={{ marginTop: 26, marginBottom: 8 }}><h2 className="sub-h">Gestor de memoria</h2>
+      <span className="t3" style={{ fontSize: 12.5 }}>{g.activo ? `Modo ${g.modo} · cada 30 s` : 'Apagado'} · <button className="gs-link" onClick={() => abrirAjustes('limites')}>cambiar</button></span></div>
+    <div className="gestor">
+      <div className="gs-top">
+        <span className="gs-nivel" style={{ color, borderColor: color }}><i style={{ background: color }} />{n}</span>
+        <span className="t2" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{g.activo ? QUE_HACE[g.nivel] : 'No toca nada; solo quedan los límites de pausa y parada.'}</span>
+      </div>
+      {s && <div className="gs-sen">
+        <span title="Memoria que los programas pueden usar sin quitársela a nadie"><b>{Math.round(s.disponible)} %</b> disponible</span>
+        <span title="% del tiempo que algún programa ha esperado por memoria en los últimos 10 s (y 60 s)"><b>{s.psiSome10.toFixed(0)} %</b> esperando memoria{s.psiSome60 >= 1 ? ` (${s.psiSome60.toFixed(0)} % en 1 min)` : ''}</span>
+        <span title="Lo que se está trayendo del swap: si es alto, todo va lento"><b>{s.swapIn} MB/s</b> desde el swap</span>
+      </div>}
+      {g.congeladas.length > 0 && <div className="gs-cong">
+        {g.congeladas.map((c) => <div key={c.id} className="gs-c">
+          <Icon n="pause" size={13} /><button className="gs-n" onClick={() => go(`s/${c.id}`)}>{c.nombre}</button>
+          <span className="t3">desde las {hhmm(c.desde)}</span>
+          <button className="btn" onClick={() => api(`/api/sessions/${c.id}/descongelar`, { body: {} }).then(load)}>Descongelar</button>
+        </div>)}
+      </div>}
+      {g.registro.length > 0 ? <div className="gs-reg">
+        {g.registro.slice(0, todo ? undefined : 5).map((e, i) => <div key={i}>
+          <span className="t3 gs-h">{hhmm(e.at)}</span><Icon n={ICONO_REG[e.tipo] || 'info'} size={13} />
+          <span>{e.nombre && <b>{e.nombre}</b>}{e.nombre ? ' · ' : ''}{e.texto}</span>
+        </div>)}
+        {g.registro.length > 5 && <button className="av-mas" onClick={() => setTodo(!todo)}>{todo ? 'Ver menos' : `Ver las ${g.registro.length} últimas decisiones`}</button>}
+      </div> : <div className="t3" style={{ fontSize: 12.5 }}>Todavía no ha tenido que hacer nada.</div>}
+    </div>
+  </>;
+}
+
 /** Recursos y límites: cuántas trabajan a la vez, el freno de memoria y el botón de pánico. */
 export function Limites() {
   const { r, load } = useReport();
@@ -107,6 +160,19 @@ export function Limites() {
     <div className="limits">
       <Limit label="Sesiones hijas trabajando a la vez" hint="Las demás esperan en cola" value={r.limits.maxActivas} opts={[2, 3, 4, 6, 8]} fmt={(v) => String(v)} set={(v) => setLimit('maxActivas', v)} />
     </div>
+    <h2 className="aj-g">Gestor de memoria</h2>
+    {r.gestor && <div className="limits">
+      <div className="limit">
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">Gestionar la memoria solo</div><div className="lh">Cada 30 s mira cómo respira la máquina y duerme, congela o descongela sesiones de Orquesta. Lo de fuera (otras apps, Docker) no lo toca</div></div>
+        <button className={'switch' + (r.gestor.activo ? ' on' : '')} role="switch" aria-checked={r.gestor.activo} aria-label="Gestionar la memoria solo"
+          onClick={() => api('/api/gestor', { method: 'PATCH', body: { activo: !r.gestor!.activo } }).then(load).catch((e) => toast(e.message, 'err'))}><i /></button>
+      </div>
+      {r.gestor.activo && <div className="limit">
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">Cuándo actúa</div><div className="lh">{r.gestor.modo === 'prudente' ? 'Pronto: duerme lo que lleva 1 h en reposo y aprieta antes' : r.gestor.modo === 'firme' ? 'Tarde: deja más rato las sesiones (4 h) y aprieta solo al final' : 'En medio: 2 h en reposo y aprieta cuando la memoria va justa'}</div></div>
+        <div className="seg">{(['prudente', 'equilibrado', 'firme'] as Modo[]).map((m) => <button key={m} className={r.gestor!.modo === m ? 'on' : ''}
+          onClick={() => api('/api/gestor', { method: 'PATCH', body: { modo: m } }).then(load).catch((e) => toast(e.message, 'err'))}>{m[0].toUpperCase() + m.slice(1)}</button>)}</div>
+      </div>}
+    </div>}
     <h2 className="aj-g">Memoria</h2>
     <div className="limits">
       <Limit label="Pausar sesiones nuevas" hint="Las nuevas se crean en pausa y empiezan al bajar" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
