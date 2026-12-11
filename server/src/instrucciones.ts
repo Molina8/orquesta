@@ -10,12 +10,13 @@ export const leerTextos = (): Textos => ({ convenciones: leer(CONVENTIONS), repa
 
 /**
  * Convenciones para todas. Las sesiones raíz saben que pueden repartir si el encargo lo pide (no hay que elegirlo al crearlas);
- * la directora explícita (recetas) recibe el papel completo; las hijas no reparten y saben quién las creó.
+ * la directora explícita (recetas) recibe el papel completo; las hijas no reparten y saben quién las creó; el chat de una batuta
+ * delega el código (lo dice su propio texto) en lugar del «por defecto, hazlo tú».
  */
-export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null; batuta?: string | null }, t: Textos = leerTextos()) {
+export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null; batuta?: string | null; /** Chat de una batuta: su texto ya dice que el código se delega. */ delega?: boolean }, t: Textos = leerTextos()) {
   const parts = [t.convenciones];
   if (o.role === 'directora') parts.push(t.directora);
-  else if (!o.padre) parts.push(t.reparto);
+  else if (!o.padre && !o.delega) parts.push(t.reparto);
   if (o.padre) parts.push(`# Eres una sesión hija\n\nTe ha creado la sesión «${o.padre}» para una tarea concreta. Céntrate en ella y no amplíes el alcance. Tu último mensaje llega a la directora tal cual: termina con un **Resumen:** claro de lo que has hecho, dónde y lo que queda.`);
   const r = o.rama;
   if (r) parts.push(`# Trabajas en una rama propia, con pull request

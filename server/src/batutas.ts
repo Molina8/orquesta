@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA } from './config.ts';
+import { DATA, inside } from './config.ts';
 import { db } from './db.ts';
 import { entorno } from './boveda.ts';
 
@@ -118,8 +118,23 @@ export function entornoDeBatuta(b: Batuta): Record<string, string> {
   return Object.assign({}, ...[...b.proyectos].reverse().map((p) => entorno(p)));
 }
 
-/** Lo que una sesión de la batuta sabe de sí misma: quién es, en qué proyectos trabaja y lo que lleva apuntado. */
-export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path: string }[]) {
+/** ¿Es el chat de una batuta? (ni una rutina suya ni una sesión hija que haya lanzado). */
+export const esChatDeBatuta = (r: { batuta_id?: string | null; batuta_rutina?: string | null; parent_id?: string | null }) =>
+  !!r.batuta_id && !r.batuta_rutina && !r.parent_id;
+
+/** Proyecto en el que queda una hija que lanza la batuta: el suyo que contiene la carpeta (el más concreto). Fuera de sus proyectos, nada. */
+export function proyectoDeHija<P extends { id: string; name: string; path: string }>(carpeta: string, proyectos: P[]): P {
+  const dir = path.resolve(carpeta);
+  const p = proyectos.filter((x) => x.path === dir || inside(dir, x.path)).sort((a, b) => b.path.length - a.path.length)[0];
+  if (!p) throw new Error(`Esa carpeta no es de ninguno de tus proyectos (${proyectos.map((x) => `${x.name}: ${x.path}`).join(', ') || 'no tienes ninguno'}). Lanza las sesiones hijas solo en ellos.`);
+  return p;
+}
+
+/**
+ * Lo que una sesión de la batuta sabe de sí misma: quién es, en qué proyectos trabaja y lo que lleva apuntado.
+ * En su chat, el código lo delega en sesiones hijas para quedar libre; sus rutinas (nadie espera a que contesten) lo hacen ellas.
+ */
+export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path: string }[], o: { chat?: boolean } = {}) {
   const ns = notas(b.id).slice(-40);
   const sk = skills(b.id);
   return [
@@ -129,10 +144,27 @@ export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
     sk.length ? `## Tus skills propias\n\nAdemás de las generales del servidor, tienes estas (se cargan solas cuando hacen falta; están en \`${carpetaBatuta(b.id)}/.claude/skills\`):\n${sk.map((x) => `- ${x.nombre}: ${x.descripcion}`).join('\n')}` : '',
-    ramas(b, proyectos[0]),
+    o.chat ? delegar(proyectos) : ramas(b, proyectos[0]),
     '## Privacidad\n\nNunca copies datos personales (nombres, teléfonos, correos, direcciones, DNI…) ni secretos en el cuaderno, en los resúmenes ni en los avisos: usa recuentos y descripciones. Si necesitas una clave, pídela con `pedir_secreto`.',
     '## Al terminar\n\nCierra con un **Resumen:** corto. Si algo va mal y el usuario debe saberlo ya, usa `avisar`.',
   ].filter(Boolean).join('\n\n');
+}
+
+/** En su chat: lo que exige cambiar código lo hacen sesiones hijas normales; ella sigue hablando con el usuario y le cuenta cómo van. */
+function delegar(proyectos: { name: string; path: string }[]) {
+  return `## El código lo hacen sesiones hijas; tú sigues hablando con el usuario
+
+Este chat es tu conversación con el usuario y tiene que quedar libre. Cuando te pida algo que exige **modificar código o una aplicación** (una funcionalidad, un arreglo, cambiar la configuración de un proyecto, desplegar…), no lo hagas tú en este chat: lanza una o varias sesiones hijas de código con \`crear_sesion\` (servidor MCP \`orquesta\`) y sigue disponible.
+
+- **Dónde:** pasa en \`carpeta\` la del proyecto que toque. Solo puedes lanzarlas en tus proyectos: ${proyectos.map((p) => `\`${p.path}\` (${p.name})`).join(', ')}. Sin \`carpeta\`, van al principal. El usuario las verá en Proyectos, dentro de ese proyecto, como cualquier otra sesión.
+- **Rama propia:** si la carpeta es un repositorio git, cada hija trabaja por defecto en su propia rama y abre su pull request sin fusionarla (no hace falta que pases \`rama_propia\`; usa \`rama_propia: false\` solo si el usuario lo pide).
+- **Cuántas:** tú decides. Normalmente una por encargo; varias si se divide en partes independientes (por ejemplo, el servidor y la web), cada una con lo suyo para que no se pisen.
+- **Tarea autosuficiente:** la hija no ve este chat. Dale el objetivo, lo que el usuario te ha dicho que importa, los archivos o carpetas, qué no debe tocar y cómo sabrá que ha terminado (tests, pull request…). Pídele que cierre con un **Resumen:**.
+- **Después:** di al usuario en una o dos frases qué has lanzado y termina tu turno. No preguntes en bucle por su estado.
+- **Avisos:** cuando una hija termina un turno o se queda esperando al usuario (un permiso, una pregunta, un secreto), te llega un mensaje que empieza por \`[Orquesta]\`. Cuéntaselo al usuario en lenguaje llano: qué ha hecho, el nombre de la sesión, el enlace de la pull request si la hay y qué necesita de él. Los permisos y los secretos los da él abriendo la sesión: tú no puedes darlos. Si te pide que le pases algo a la hija (un cambio, una respuesta), hazlo con \`enviar\`.
+- Con \`listar_sesiones\`, \`estado\` y \`resultado\` sabes cómo van; con \`parar\` las paras si el usuario lo pide. Apunta en tu cuaderno las pull requests abiertas para seguirlas.
+
+Lo que es conversación, consultas o tareas rápidas que no tocan código (mirar un log, ver cómo va algo, leer un archivo, contestar una duda), lo haces tú aquí mismo.`;
 }
 
 /** Si decide cambiar código: rama y carpeta propias (no pisa a otras sesiones), pull request y nada a la principal sin validación. */

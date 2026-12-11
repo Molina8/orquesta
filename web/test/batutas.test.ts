@@ -62,3 +62,69 @@ test('ordenEntre: un número entre los vecinos, o más allá si es el primero o 
   assert.equal(ordenEntre(10, undefined), 11);
   assert.ok(ordenEntre(undefined, undefined) > 0);
 });
+
+import { hijasEnMarcha, trabajosDeBatuta } from '../src/batutas-util.ts';
+
+test('hijasEnMarcha: las hijas del chat que siguen en marcha o tienen algo para ti, lo urgente primero', () => {
+  const h = (id: string, o: Partial<Session>) => ses({ id, parentId: 'chat', batutaId: null, ...o });
+  const l = hijasEnMarcha([
+    h('trabaja', { status: 'working', lastActivity: 9 }),
+    h('reposo', { status: 'idle', stoppedAt: 2, seenAt: 5 }),
+    h('cerrada', { status: 'ended' }),
+    h('necesita', { status: 'needs_you', lastActivity: 1 }),
+    h('lista', { status: 'idle', stoppedAt: 10, seenAt: 5 }),
+    h('cola', { status: 'queued' }),
+    ses({ id: 'ajena', parentId: 'otro', status: 'working' }),
+    h('fallo-visto', { lastActivity: 3, seenAt: 5 }),
+    h('fallo', { lastActivity: 8, seenAt: 5 }),
+  ], 'chat', { 'fallo-visto': [{ id: '1', ts: 1, kind: 'event', event: 'error', text: 'x' }], fallo: [{ id: '1', ts: 1, kind: 'event', event: 'error', text: 'x' }] } as any);
+  assert.deepEqual(l.map((x) => [x.s.id, x.ind]), [['necesita', 'needs'], ['fallo', 'fail'], ['trabaja', 'working'], ['cola', 'queued'], ['lista', 'done']]);
+});
+
+test('trabajosDeBatuta: el muñeco cuenta también lo que hacen las hijas que lanzó desde su chat', () => {
+  const chat = ses({ id: 'chat', status: 'idle' });
+  const hija = ses({ id: 'h', parentId: 'chat', batutaId: null, status: 'needs_you' });
+  const t = trabajosDeBatuta([chat, hija, ses({ id: 'z', batutaId: null, parentId: null, status: 'needs_you' })], 'b1');
+  assert.deepEqual(t.map((s) => s.id).sort(), ['chat', 'h']);
+  assert.equal(estadoBatuta(t, {}).estado, 'necesita');
+});
+
+import { abrirAlLado, autoAbrirEncargos, encargosBatuta, panelPara } from '../src/batutas-util.ts';
+
+test('encargosBatuta: por estado, como la pestaña Estado; las terminadas, en gris un día y luego fuera', () => {
+  const ahora = 100 * 3600e3;
+  const h = (id: string, o: Partial<Session>) => ses({ id, parentId: 'chat', batutaId: null, lastActivity: ahora - 60e3, ...o });
+  const g = encargosBatuta([
+    h('trabaja', { status: 'working' }),
+    h('necesita', { status: 'needs_you' }),
+    h('lista', { status: 'idle', stoppedAt: ahora - 10, seenAt: ahora - 100 }),
+    h('cerrada-hoy', { status: 'ended', lastActivity: ahora - 3 * 3600e3 }),
+    h('vista-hoy', { status: 'idle', stoppedAt: ahora - 200, seenAt: ahora - 100 }),
+    h('cerrada-vieja', { status: 'ended', lastActivity: ahora - 25 * 3600e3 }),
+    ses({ id: 'ajena', parentId: 'otro', status: 'working' }),
+  ], 'chat', {}, ahora);
+  assert.deepEqual(g.map((x) => [x.titulo, x.hijas.map((y) => y.s.id)]), [
+    ['Te necesita', ['necesita']], ['Trabajando', ['trabaja']], ['Por revisar', ['lista']], ['Terminadas', ['vista-hoy', 'cerrada-hoy']],
+  ]);
+});
+
+test('autoAbrirEncargos: solo la primera vez que hay hijas, y nunca en el móvil', () => {
+  assert.equal(autoAbrirEncargos({ hijas: 1, decidido: false, movil: false }), true);
+  assert.equal(autoAbrirEncargos({ hijas: 0, decidido: false, movil: false }), false);
+  assert.equal(autoAbrirEncargos({ hijas: 2, decidido: true, movil: false }), false, 'después recuerda lo que eligió');
+  assert.equal(autoAbrirEncargos({ hijas: 2, decidido: false, movil: true }), false);
+});
+
+test('abrirAlLado: la hija entra en la vista dividida junto al chat, sin repetirse y como mucho tres', () => {
+  assert.deepEqual(abrirAlLado([], 'h1'), ['h1']);
+  assert.deepEqual(abrirAlLado(['h1'], 'h1'), ['h1']);
+  assert.deepEqual(abrirAlLado(['a', 'b', 'c'], 'h1'), ['b', 'c', 'h1']);
+});
+
+test('panelPara: el panel de encargos solo existe en el chat de una batuta', () => {
+  assert.equal(panelPara('encargos', ses({ batutaId: 'b1' })), 'encargos');
+  assert.equal(panelPara('encargos', ses({ batutaId: 'b1', rutina: 't1' })), null);
+  assert.equal(panelPara('encargos', ses({ batutaId: null })), null);
+  assert.equal(panelPara('cambios', ses({ batutaId: null })), 'cambios');
+  assert.equal(panelPara(null, ses({})), null);
+});

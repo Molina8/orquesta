@@ -13,14 +13,15 @@ import { getDraft, setDraft } from '../drafts';
 import { openViewer } from './Media';
 import { Markdown } from './Markdown';
 import { EVENTO_VISTA, PREVIEW_KEY } from '../enlaces';
+import { EncargosPanel, encargosDecidido } from './Batutas';
 
-type PanelKind = 'terminal' | 'cambios' | 'archivos' | 'web';
+export type PanelKind = 'terminal' | 'cambios' | 'archivos' | 'web' | 'encargos';
 
 export function Panel({ s, kind, filePath, onClose }: { s: Session; kind: PanelKind; filePath?: string | null; onClose: () => void }) {
   const prefs = usePrefs();
   const head = (title: string, sub: string, tools?: React.ReactNode) => (
     <div className="ph-head">
-      <Icon n={kind === 'terminal' ? 'terminal' : kind === 'cambios' ? 'branch' : kind === 'web' ? 'globe' : 'folder'} className="t2" />
+      <Icon n={kind === 'terminal' ? 'terminal' : kind === 'cambios' ? 'branch' : kind === 'web' ? 'globe' : kind === 'encargos' ? 'bot' : 'folder'} className="t2" />
       <div style={{ minWidth: 0 }}><div className="ph-t">{title}</div><div className="ph-s">{sub}</div></div>
       <div className="tools">{tools}
         <button className="tb-btn" onClick={() => setPrefs({ panelWide: !prefs.panelWide })} title={prefs.panelWide ? 'Estrechar' : 'Ensanchar'}><Icon n="expand" /></button>
@@ -34,6 +35,7 @@ export function Panel({ s, kind, filePath, onClose }: { s: Session; kind: PanelK
       {kind === 'cambios' && <ChangesPanel s={s} head={head} />}
       {kind === 'archivos' && <FilesPanel s={s} head={head} filePath={filePath} />}
       {kind === 'web' && <WebPanel s={s} head={head} />}
+      {kind === 'encargos' && <EncargosPanel s={s} head={head} />}
     </aside>
   );
 }
@@ -323,5 +325,11 @@ function WebPanel({ s, head }: { s: Session; head: Head }) {
 
 export function usePanel() {
   const prefs = usePrefs();
-  return { panel: prefs.panel, toggle: (k: PanelKind) => setPrefs({ panel: prefs.panel === k ? null : k }), close: () => setPrefs({ panel: null }) };
+  // Abrir o cerrar tú el de encargos cuenta como decisión: ya no se abre solo.
+  const decide = (k: PanelKind | null) => { if (k === 'encargos' || prefs.panel === 'encargos') encargosDecidido(); };
+  return {
+    panel: prefs.panel,
+    toggle: (k: PanelKind) => { decide(k); setPrefs({ panel: prefs.panel === k ? null : k }); },
+    close: () => { decide(null); setPrefs({ panel: null }); },
+  };
 }

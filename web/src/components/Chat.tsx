@@ -2,7 +2,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { act, agentName, api, cargarAnteriores, go, useStore, type Item, type Session } from '../store';
-import { BatutaVacia } from './Batutas';
+import { BatutaVacia, EncargosBatuta } from './Batutas';
 import { kTok } from './CambiarAgente';
 import { STATUS_TEXT, etiquetaTarea, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
 import { Markdown } from './Markdown';
@@ -80,6 +80,7 @@ export function Chat({ s, onPath }: Props) {
   return (
     <>
       <TaskBar items={items || []} working={working} />
+      {s.batutaId && !s.rutina && <EncargosBatuta s={s} />}
       <div className="chat" ref={ref} onScroll={onScroll}
         onWheel={(e) => { if (e.deltaY < 0) soltar(); }}
         onTouchStart={(e) => { toque.current = e.touches[0].clientY; }}
@@ -179,7 +180,7 @@ const BlockView = memo(function BlockView({ b, s, onPath, vivo }: { b: Block; s:
     case 'plan': return <div className="recap"><div className="rh">Plan</div><Markdown text={b.item.input?.plan || ''} cwd={s.cwd} /></div>;
     case 'event': return <EventRow it={b.item} />;
     case 'child': return <ChildCard it={b.item} />;
-    case 'report': return <ReportRow it={b.item} />;
+    case 'report': return <ReportRow it={b.item} s={s} />;
     case 'meta': return <div className="meta">Trabajó {dur(b.ms)}{b.model ? ` · ${modelName(b.model)}` : ''} · {hhmm(b.at)}</div>;
   }
 });
@@ -331,8 +332,8 @@ function ChildCard({ it }: { it: Item }) {
   );
 }
 
-/** Mensaje automático de Orquesta a la directora: una hija ha terminado. */
-function ReportRow({ it }: { it: Item }) {
+/** Mensaje automático de Orquesta a la directora (o a la batuta): una hija ha terminado o se ha quedado esperándote. */
+function ReportRow({ it, s }: { it: Item; s: Session }) {
   const [open, setOpen] = useState(false);
   // Si llegan varios avisos mientras la directora trabaja, Claude Code los junta en un solo mensaje.
   const parts = (it.text || '').split(/(?=\[Orquesta\] )/).map((t) => ({ m: t.match(/«(.+?)» \(([0-9a-f]{8})\)/), body: t.split('\n\n').slice(1).join('\n\n').trim() }));
@@ -340,12 +341,15 @@ function ReportRow({ it }: { it: Item }) {
   const first = parts[0]?.m;
   const child = useStore((st) => st.sessions.find((x) => first && x.id.startsWith(first[2])));
   const body = parts.map((p) => (parts.length > 1 ? `**${p.m?.[1] || 'Hija'}**\n\n` : '') + p.body).join('\n\n---\n\n');
+  const espera = /^\[Orquesta\] [^\n]* te necesita/.test(it.text || '');
+  const quien = s.batutaId ? 'a la batuta' : 'a la directora';
+  const desc = espera ? `te necesita: se lo ha contado ${quien}` : names.length > 1 ? `han terminado y le han pasado el resultado ${quien}` : `ha terminado y le ha pasado el resultado ${quien}`;
   return (
     <div className={'act-wrap' + (open ? ' open' : '')} data-turn={it.id}>
-      <button className="act agent" onClick={() => setOpen(!open)}>
-        <span className="lead"><Icon n="checkc" /></span>
+      <button className="act agent aviso" onClick={() => setOpen(!open)}>
+        <span className="lead">{espera ? <i className="pt pregunta" /> : <Icon n="checkc" />}</span>
         <span className="who">{names.length ? names.join(' y ') : 'Una hija'}</span>
-        <span className="desc">{names.length > 1 ? 'han terminado y le han pasado el resultado a la directora' : 'ha terminado y le ha pasado el resultado a la directora'}</span>
+        <span className="desc">{desc}</span>
         <span className="res">{child && names.length === 1 && <span className="lnk" role="link" onClick={(e) => { e.stopPropagation(); go(`s/${child.id}`); }}>Abrir</span>}</span>
         <span className="chev"><Icon n="right" /></span>
       </button>
