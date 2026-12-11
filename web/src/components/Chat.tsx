@@ -10,6 +10,7 @@ import { RamaBar } from './Panels';
 import { Thumbs } from './Media';
 import { PendingCard, pendingHeadline } from './Pending';
 import { SessionIcon, Status } from './ui';
+import { corteBorrador, seguirBorrador } from '../borrador';
 
 type Props = { s: Session; onPath: (p: string) => void };
 
@@ -93,22 +94,22 @@ export function Chat({ s, onPath }: Props) {
 function Borrador({ text, s, onPath }: { text: string; s: Session; onPath: (p: string) => void }) {
   // Al abrir un chat a medias se ve de golpe lo que ya había; a partir de ahí, fluye.
   const r = useRef({ text, n: text.length });
-  const [hasta, setHasta] = useState(text.length);
+  const [hasta, setHasta] = useState(() => corteBorrador(text, text.length));
   useEffect(() => {
     const st = r.current;
-    if (!text.startsWith(st.text.slice(0, Math.floor(st.n)))) { // se ha reescrito: se conserva lo común
-      let k = 0; while (k < st.n && k < text.length && text[k] === st.text[k]) k++;
-      st.n = k;
-    }
+    // Lo ya enseñado no se vuelve a escribir: si la lectura nueva cambia algo, se corrige en el sitio.
+    if (!text.startsWith(st.text.slice(0, Math.floor(st.n)))) st.n = seguirBorrador(st.text, st.n, text);
     st.text = text;
+    const ya = corteBorrador(text, st.n);
+    setHasta((h) => (h === ya ? h : ya));
     let raf = 0, antes = performance.now();
     const paso = (ahora: number) => {
       const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
       const falta = st.text.length - st.n;
       if (falta <= 0) return;
       st.n = Math.min(st.text.length, st.n + Math.max(45, falta * 2.5) * dt); // caracteres por segundo
-      // Solo palabras enteras: se corta en el último espacio o salto que ya se ha alcanzado.
-      const n = Math.floor(st.n), corte = n >= st.text.length ? n : Math.max(0, st.text.slice(0, n).search(/\s\S*$/));
+      // Solo palabras enteras y tablas enteras.
+      const corte = corteBorrador(st.text, st.n);
       setHasta((h) => (h === corte ? h : corte));
       raf = requestAnimationFrame(paso);
     };
