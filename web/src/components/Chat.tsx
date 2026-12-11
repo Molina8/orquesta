@@ -10,7 +10,7 @@ import { RamaBar } from './Panels';
 import { Thumbs } from './Media';
 import { PendingCard, pendingHeadline } from './Pending';
 import { SessionIcon, Status } from './ui';
-import { corteBorrador, seguirBorrador } from '../borrador';
+import { contarPlano, corteBorrador, posicionEquivalente, seguirBorrador, velocidad } from '../borrador';
 
 type Props = { s: Session; onPath: (p: string) => void };
 
@@ -45,22 +45,47 @@ export function Chat({ s, onPath }: Props) {
     ro.observe(el.firstElementChild as Element);
     return () => ro.disconnect();
   }, [s.id, items === undefined]);
+  // Si subes (rueda, dedo o teclado) mientras escribe, la vista se queda donde la dejas: no te devuelve abajo.
+  // Vuelve a seguir el texto cuando bajas hasta el final o pulsas «Ir al final».
+  const subio = useRef(0);
+  const yendo = useRef(false);
+  const soltar = () => { subio.current = Date.now(); yendo.current = false; stick.current = false; };
+  const toque = useRef(0);
   const onScroll = () => {
-    const el = ref.current!; const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    const el = ref.current!; const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (yendo.current) { if (gap < 2) yendo.current = false; else return; }
+    // Justo después de subir a mano solo cuenta como «abajo» estar abajo del todo (si no, te devolvería al final).
+    const atBottom = gap < (Date.now() - subio.current < 400 ? 2 : 60);
     stick.current = atBottom; setAway(!atBottom);
     if (el.scrollTop < 300) anteriores();
   };
-  const toBottom = () => { const el = ref.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); stick.current = true; setAway(false); };
+  const toBottom = () => { const el = ref.current!; yendo.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); stick.current = true; setAway(false); };
 
   const working = s.status === 'working' || s.status === 'starting';
   const borrador = useStore((st) => st.borradores[s.id]);
-  const lastIsLive = (() => { const b = blocks[blocks.length - 1]; return b?.t === 'group' && b.g.live; })();
+  const ultimo = blocks[blocks.length - 1];
+  const lastIsLive = ultimo?.t === 'group' && ultimo.g.live;
+  // Los agentes ACP escriben directamente en el mensaje: mientras trabaja, el último texto puede seguir creciendo.
+  const acp = (s.agent || 'claude') !== 'claude';
+  const escribeEnMensaje = working && acp && ultimo?.t === 'text';
+  // El mensaje que sustituye al borrador sigue desde donde iba este (se calcula una vez, al aparecer).
+  const desdes = useRef(new Map<string, number | undefined>());
+  const vivoUltimo = (() => {
+    if (ultimo?.t !== 'text') return undefined;
+    const id = ultimo.item.id;
+    if (!desdes.current.has(id)) desdes.current.set(id, desdeBorrador(s.id, ultimo.item.text || ''));
+    return { sigue: escribeEnMensaje, desde: desdes.current.get(id) };
+  })();
 
   return (
     <>
       <TaskBar items={items || []} working={working} />
       {s.batutaId && !s.rutina && <EncargosBatuta s={s} />}
-      <div className="chat" ref={ref} onScroll={onScroll}>
+      <div className="chat" ref={ref} onScroll={onScroll}
+        onWheel={(e) => { if (e.deltaY < 0) soltar(); }}
+        onTouchStart={(e) => { toque.current = e.touches[0].clientY; }}
+        onTouchMove={(e) => { if (e.touches[0].clientY > toque.current + 4) soltar(); }}
+        onKeyDown={(e) => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) soltar(); }}>
         <div className="col">
           {items === undefined && <div className="chat-empty"><span className="st starting" /></div>}
           {antes > 0 && <button className="ev mas-antiguos" onClick={anteriores} disabled={subiendo}><Icon n="up" size={14} />{subiendo ? 'Cargando mensajes anteriores…' : `Ver mensajes anteriores (${antes})`}</button>}
@@ -70,7 +95,7 @@ export function Chat({ s, onPath }: Props) {
               <div style={{ fontSize: 13 }}>{s.cwd.replace(/^\/home\/[^/]+/, '~')}</div></div>
           )}
           {s.continuaDe && <Anterior id={s.continuaDe} s={s} onPath={onPath} />}
-          {blocks.map((b) => <BlockView key={blockKey(b)} b={b} s={s} onPath={onPath} />)}
+          {blocks.map((b) => <BlockView key={blockKey(b)} b={b} s={s} onPath={onPath} vivo={b === ultimo ? vivoUltimo : undefined} />)}
           {outbox.map((o) => (
             <div key={o.key} style={{ display: 'contents' }}>
               <div className="u queued">{o.images.length > 0 && <Thumbs urls={o.images} small />}{o.text}</div>
@@ -78,8 +103,8 @@ export function Chat({ s, onPath }: Props) {
             </div>
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}
-          {working && borrador && !s.pending.length && <Borrador text={borrador} s={s} onPath={onPath} />}
-          {working && !borrador && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
+          {working && borrador && !s.pending.length && <TextoVivo key="borrador" text={borrador} s={s} onPath={onPath} sigue borrador />}
+          {working && !borrador && !s.pending.length && !lastIsLive && !escribeEnMensaje && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
           {s.status === 'idle' && s.bgTasks > 0 && <TareasFondo s={s} />}
           {s.rama && s.status !== 'working' && !s.pending.length && <RamaBar s={s} refresh={null} soloCierre />}
         </div>
@@ -90,51 +115,66 @@ export function Chat({ s, onPath }: Props) {
   );
 }
 
-/** Lo que Claude está escribiendo ahora mismo. El servidor lo lee de su terminal cada cuarto de segundo; aquí se
- *  desvela palabra a palabra a ritmo constante (acelera si se queda atrás), y el mensaje de verdad lo sustituye al llegar. */
-function Borrador({ text, s, onPath }: { text: string; s: Session; onPath: (p: string) => void }) {
-  // Al abrir un chat a medias se ve de golpe lo que ya había; a partir de ahí, fluye.
-  const r = useRef({ text, n: text.length });
-  const [hasta, setHasta] = useState(() => corteBorrador(text, text.length));
+/** Por dónde iba el borrador de cada sesión: el mensaje de verdad que lo sustituye sigue desde ahí, sin repetir ni saltar. */
+const progresoBorrador = new Map<string, { texto: string; hasta: number; at: number }>();
+const plano = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** Si este mensaje es el que sustituye al borrador que se estaba enseñando, desde dónde seguir desvelándolo. */
+function desdeBorrador(id: string, text: string): number | undefined {
+  const p = progresoBorrador.get(id);
+  progresoBorrador.delete(id);
+  if (!p || Date.now() - p.at > 3000 || !plano(text).includes(plano(p.texto).slice(0, 60))) return undefined;
+  const n = posicionEquivalente(text, contarPlano(p.texto, p.hasta));
+  return n < text.length ? n : undefined;
+}
+const sinMovimiento = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Texto que se está escribiendo. Llega a saltos (la terminal se lee cada cuarto de segundo; los agentes ACP mandan
+ *  trozos) y aquí se desvela a ritmo constante, palabra a palabra, acelerando si se queda atrás.
+ *  `sigue`: aún puede llegar más. `desde`: cuánto enseñar ya al aparecer (por defecto, todo lo que haya). */
+function TextoVivo({ text, s, onPath, sigue, desde, borrador }: { text: string; s: Session; onPath: (p: string) => void; sigue: boolean; desde?: number; borrador?: boolean }) {
+  const r = useRef({ text, n: sinMovimiento() ? text.length : desde ?? text.length });
+  const [hasta, setHasta] = useState(() => corteBorrador(text, r.current.n));
   useEffect(() => {
     const st = r.current;
     // Lo ya enseñado no se vuelve a escribir: si la lectura nueva cambia algo, se corrige en el sitio.
     if (!text.startsWith(st.text.slice(0, Math.floor(st.n)))) st.n = seguirBorrador(st.text, st.n, text);
     st.text = text;
-    const ya = corteBorrador(text, st.n);
-    setHasta((h) => (h === ya ? h : ya));
+    if (sinMovimiento()) st.n = text.length;
+    const poner = (c: number) => { setHasta((h) => (h === c ? h : c)); if (borrador) progresoBorrador.set(s.id, { texto: st.text, hasta: c, at: Date.now() }); };
+    poner(corteBorrador(text, st.n));
     let raf = 0, antes = performance.now();
     const paso = (ahora: number) => {
       const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
       const falta = st.text.length - st.n;
       if (falta <= 0) return;
-      st.n = Math.min(st.text.length, st.n + Math.max(45, falta * 2.5) * dt); // caracteres por segundo
-      // Solo palabras enteras y tablas enteras.
-      const corte = corteBorrador(st.text, st.n);
-      setHasta((h) => (h === corte ? h : corte));
+      st.n = Math.min(st.text.length, st.n + velocidad(falta, !sigue) * dt);
+      poner(corteBorrador(st.text, st.n)); // solo palabras enteras y tablas enteras
       raf = requestAnimationFrame(paso);
     };
     raf = requestAnimationFrame(paso);
     return () => cancelAnimationFrame(raf);
-  }, [text]);
-  return <div className="borrador"><Markdown text={text.slice(0, hasta)} onPath={onPath} cwd={s.cwd} /></div>;
+  }, [text, sigue]);
+  const vivo = sigue || hasta < text.length;
+  return <TextoMensaje text={text.slice(0, hasta)} s={s} onPath={onPath} vivo={vivo} />;
+}
+
+/** Un mensaje de texto. El resumen final que piden las convenciones («**Resumen:** …») se muestra destacado. */
+function TextoMensaje({ text: t, s, onPath, vivo }: { text: string; s: Session; onPath: (p: string) => void; vivo?: boolean }) {
+  const m = t.match(/(^|\n)\s*(?:\*\*Resumen:?\*\*:?|Resumen:)\s*/);
+  if (!m || m.index === undefined) return <Markdown text={t} onPath={onPath} cwd={s.cwd} vivo={vivo} />;
+  const before = t.slice(0, m.index).trim(), after = t.slice(m.index + m[0].length).trim();
+  return <>{before && <Markdown text={before} onPath={onPath} cwd={s.cwd} />}
+    <div className="recap"><div className="rh">Resumen</div><Markdown text={after} onPath={onPath} cwd={s.cwd} vivo={vivo} /></div></>;
 }
 
 const blockKey = (b: Block) => (b.t === 'group' ? 'g' + b.g.key : b.t === 'meta' ? b.key : b.t + b.item.id);
 
-const BlockView = memo(function BlockView({ b, s, onPath }: { b: Block; s: Session; onPath: (p: string) => void }) {
+/** `vivo`: es el último mensaje y se puede estar escribiendo todavía (o acaba de sustituir al borrador). */
+const BlockView = memo(function BlockView({ b, s, onPath, vivo }: { b: Block; s: Session; onPath: (p: string) => void; vivo?: { sigue: boolean; desde?: number } }) {
   switch (b.t) {
     case 'user': if (b.item.text?.startsWith(MARCA_RELEVO)) return <RelevoCard text={b.item.text} s={s} />;
       return <div className="u" data-turn={b.item.id}>{(b.item.images?.length || 0) > 0 && <Thumbs urls={b.item.images!} tall />}{b.item.text}</div>;
-    case 'text': {
-      // El resumen final que piden las convenciones ("**Resumen:** …") se muestra destacado.
-      const t = b.item.text || '';
-      const m = t.match(/(^|\n)\s*(?:\*\*Resumen:?\*\*:?|Resumen:)\s*/);
-      if (!m || m.index === undefined) return <Markdown text={t} onPath={onPath} cwd={s.cwd} />;
-      const before = t.slice(0, m.index).trim(), after = t.slice(m.index + m[0].length).trim();
-      return <>{before && <Markdown text={before} onPath={onPath} cwd={s.cwd} />}
-        <div className="recap"><div className="rh">Resumen</div><Markdown text={after} onPath={onPath} cwd={s.cwd} /></div></>;
-    }
+    case 'text': return <TextoVivo text={b.item.text || ''} s={s} onPath={onPath} sigue={!!vivo?.sigue} desde={vivo?.desde} />;
     case 'group': return <Activity g={b.g} onPath={onPath} />;
     case 'agent': return <AgentRow it={b.item} />;
     case 'plan': return <div className="recap"><div className="rh">Plan</div><Markdown text={b.item.input?.plan || ''} cwd={s.cwd} /></div>;

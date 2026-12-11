@@ -8,16 +8,16 @@ import { Modal, ask } from './ui';
 export type Secreto = { id: string; nombre: string; proyecto: string | null; nota?: string; creado: number };
 
 /** Campo para escribir un secreto: oculto, sin autocompletar, sin corrector y sin que lo recojan los gestores de contraseñas. */
-export function CampoSecreto({ value, onChange, onEnter, autoFocus, placeholder }: { value: string; onChange: (v: string) => void; onEnter?: () => void; autoFocus?: boolean; placeholder?: string }) {
+export function CampoSecreto({ value, onChange, onEnter, autoFocus, placeholder, disabled, invalido }: { value: string; onChange: (v: string) => void; onEnter?: () => void; autoFocus?: boolean; placeholder?: string; disabled?: boolean; invalido?: boolean }) {
   const [ver, setVer] = useState(false);
   return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <input className="input" style={{ flex: 1, fontFamily: 'var(--mono, monospace)' }} type={ver ? 'text' : 'password'} value={value}
+    <div className={'campo-sec' + (invalido ? ' mal' : '')}>
+      <input className="input" type={ver ? 'text' : 'password'} value={value} disabled={disabled} aria-invalid={invalido || undefined}
         onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); } }}
         autoFocus={autoFocus} placeholder={placeholder || 'Pega aquí el secreto'} name="orq-secreto" autoComplete="off" autoCorrect="off" autoCapitalize="off"
         spellCheck={false} data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
-      <button type="button" className="btn icon" title={ver ? 'Ocultar' : 'Mostrar'} aria-label={ver ? 'Ocultar' : 'Mostrar'} onClick={() => setVer(!ver)}>
-        <Icon n={ver ? 'eyeoff' : 'eye'} size={14} />
+      <button type="button" className="ver" title={ver ? 'Ocultar' : 'Mostrar'} aria-label={ver ? 'Ocultar el secreto' : 'Mostrar el secreto'} aria-pressed={ver} onClick={() => setVer(!ver)}>
+        <Icon n={ver ? 'eyeoff' : 'eye'} size={15} />
       </button>
     </div>
   );

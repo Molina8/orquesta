@@ -373,3 +373,11 @@ export function extraerSecreto(texto: string): { nombre: string; valor: string }
   return null;
 }
 export const pareceSecreto = (texto: string) => extraerSecreto(texto)?.nombre ?? null;
+
+/** «Dónde se consigue» un secreto: si trae una dirección https, se enlaza y se enseña corta (sin https ni www). */
+export function dondeConseguir(donde: string): { antes: string; url: string | null; texto: string; despues: string } {
+  const m = donde.match(/https:\/\/[^\s<>"']+[^\s<>"'.,;:)]/);
+  if (!m || m.index === undefined) return { antes: donde, url: null, texto: '', despues: '' };
+  const texto = m[0].replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '');
+  return { antes: donde.slice(0, m.index), url: m[0], texto, despues: donde.slice(m.index + m[0].length) };
+}
