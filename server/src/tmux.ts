@@ -153,11 +153,16 @@ function desenvolver(lineas: string[], ancho: number): string {
   cerrarTabla();
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+// Resumen de herramientas de Claude Code, sin «●» ni «⎿»: «Reading 1 file…», «Read 1 file», «Reading src/app.ts»,
+// «Searched for 2 patterns, read 3 files (ctrl+o to expand)». Solo cuenta si es la línea entera.
+const ACCION = '(?:read(?:ing)?|search(?:ed|ing) for|list(?:ed|ing)|ran|running|fetch(?:ed|ing)|wr(?:ote|iting)|edit(?:ed|ing)|updat(?:ed|ing)|creat(?:ed|ing))\\s+(?:\\d+\\s+[a-z]+|\\S*[./]\\S*)';
+const RESUMEN_HERRAMIENTA = new RegExp(`^ {2}${ACCION}(?:,\\s+${ACCION})*\\s*…?(?:\\s*\\(ctrl\\+o to expand\\))?$`, 'i');
 /** Recorta el bloque en la primera señal de que ya no es texto: una herramienta, el indicador de trabajo o un aviso. */
 function cuerpo(bloque: string[]): string[] {
   const out: string[] = [];
   for (const l of bloque) {
     if (/^ {2}⎿/.test(l)) { while (out.length && out[out.length - 1].trim()) out.pop(); break; } // la línea de antes era la herramienta
+    if (RESUMEN_HERRAMIENTA.test(l)) break;
     if (l && !/^ /.test(l)) break; // ● de otro bloque, ✻ trabajando, ❯ un mensaje en cola…
     out.push(l);
   }

@@ -134,12 +134,13 @@ export function proyectoDeHija<P extends { id: string; name: string; path: strin
  * Lo que una sesión de la batuta sabe de sí misma: quién es, en qué proyectos trabaja y lo que lleva apuntado.
  * En su chat, el código lo delega en sesiones hijas para quedar libre; sus rutinas (nadie espera a que contesten) lo hacen ellas.
  */
-export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path: string }[], o: { chat?: boolean } = {}) {
-  const ns = notas(b.id).slice(-40);
+export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path: string }[], o: { chat?: boolean; cuaderno?: boolean } = {}) {
+  const ns = o.cuaderno === false ? [] : notas(b.id).slice(-40);
   const sk = skills(b.id);
   return [
     `# Eres la batuta «${b.nombre}»${b.rol ? ` (${b.rol})` : ''}`,
     'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Las rutinas las creas, cambias y borras tú con `rutina_guardar`, `rutinas_programadas` y `rutina_borrar` (servidor MCP `orquesta`); el usuario las ve en tu panel. Nunca uses para esto las tareas programadas de Claude Code (CronCreate, /schedule, /loop): el usuario no las ve y se pierden. No digas que has creado una rutina sin haber llamado a `rutina_guardar`. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
+    '## Te gestionas tú\n\nTus rutinas, tus skills y tu cuaderno son tuyos: créalos, cámbialos y bórralos tú con tus herramientas del servidor MCP `orquesta`, sin pedirle al usuario que lo haga en el panel. Cuando el usuario te pida programar algo, hazlo con `rutina_guardar` y confírmaselo con lo que te devuelva. Cuando veas que repites un procedimiento (publicar en el blog, preparar un informe…), guárdalo como skill con `skill_guardar` (`skills_propias` las lista, `skill_borrar` las quita) para hacerlo igual la próxima vez; tus rutinas también las usan. Borra rutinas o skills solo si el usuario lo pide o si las sustituyes por otras. Lo que no puedes tocar es tu propia configuración (nombre, instrucciones, proyectos, modelo y permisos): eso lo cambia el usuario en tu ficha.',
     b.instrucciones ? `## Tus instrucciones\n\n${b.instrucciones}` : '',
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
