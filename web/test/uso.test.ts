@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeUsage, resetWhen, untilText } from '../src/util.ts';
+import { acpModes, claudeUsage, resetWhen, untilText, usoPorCuenta } from '../src/util.ts';
 
 const H = 3600e3;
 const ses = (sl: any) => ({ statusline: sl }) as any;
@@ -46,4 +46,22 @@ test('untilText resume lo que falta', () => {
   assert.equal(untilText(now + 3 * H), '3 h');
   assert.equal(untilText(now + 26 * H), '1 día');
   assert.equal(untilText(now + 60 * H), '3 días');
+});
+
+test('usoPorCuenta incluye la cuota de Antigravity cuando hay lectura', () => {
+  const now = Date.now();
+  const list = usoPorCuenta([], { antigravity: { d7: 12.5, r7: now + 48 * H, at: now - 10e3 } });
+  const agy = list.find((c) => c.clave === 'antigravity');
+  assert.ok(agy);
+  assert.equal(agy.tipo, 'ventanas');
+  assert.equal(agy.uso?.h5, undefined);
+  assert.equal(agy.uso?.d7, 12.5);
+  assert.equal(agy.uso?.r7, now + 48 * H);
+});
+
+test('acpModes añade Auto de Orquesta si el agente ACP no lo ofrece', () => {
+  const list = acpModes([{ id: 'default', label: 'Default' }, { id: 'accept-edits', label: 'Accept edits' }, { id: 'plan', label: 'Plan' }]);
+  assert.deepEqual(list.map((m) => m.id), ['default', 'accept-edits', 'plan', 'auto']);
+  const conAuto = acpModes([{ id: 'default', label: 'Default' }, { id: 'auto', label: 'Auto' }]);
+  assert.deepEqual(conAuto.map((m) => m.id), ['default', 'auto']);
 });

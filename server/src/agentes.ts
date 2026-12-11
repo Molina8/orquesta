@@ -135,6 +135,7 @@ export function agentsView() {
   };
 }
 
+export const hasAgentBin = (a: AgentId) => !!findBin(AGENTS[a].bin);
 export const agentBin = (a: AgentId) => findBin(AGENTS[a].bin) || local(AGENTS[a].bin);
 export const loginCommand = (a: AgentId) => {
   const def = AGENTS[a];

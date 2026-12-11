@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { api, go, toast, useStore, type AgentId, type Session } from '../store';
-import { claudeUsage, resetWhen, untilText } from '../util';
+import { claudeUsage, normalizarUso, resetWhen, untilText } from '../util';
 import { LoginButton, useAgents } from './Agentes';
 import { Modal } from './ui';
 
@@ -23,6 +23,7 @@ export function CambiarAgenteHost() {
 function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
   const agents = useAgents();
   const sessions = useStore((st) => st.sessions);
+  const cuotas = useStore((st) => st.cuotas);
   const actual = s.agent || 'claude';
   const [agent, setAgent] = useState<AgentId>(actual === 'claude' ? 'antigravity' : 'claude');
   const adef = agents?.agents.find((a) => a.id === agent);
@@ -42,9 +43,10 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
     api<Vista>(`/api/sessions/${s.id}/cambiar?${qs}`).then((x) => { setV(x); setModo(x.valoracion === 'no-cabe' ? 'reciente' : 'completo'); }).catch((e) => toast(e.message, 'err'));
   }, [agent, provider, mismo, adef?.installed]);
 
-  const usoClaude = actual === 'claude' && !s.provider ? claudeUsage(sessions) : null;
-  const sinCuota = usoClaude && ((usoClaude.h5 ?? 0) >= 100 || (usoClaude.d7 ?? 0) >= 100);
-  const vuelve = usoClaude ? ((usoClaude.d7 ?? 0) >= 100 ? usoClaude.r7 : usoClaude.r5) : undefined;
+  const usoActual = !s.provider ? (actual === 'claude' ? claudeUsage(sessions) : actual === 'antigravity' ? normalizarUso(cuotas.antigravity) : null) : null;
+  const sinCuota = usoActual && ((usoActual.h5 ?? 0) >= 100 || (usoActual.d7 ?? 0) >= 100);
+  const vuelve = usoActual ? ((usoActual.d7 ?? 0) >= 100 ? usoActual.r7 : usoActual.r5) : undefined;
+  const nombreActual = actual === 'antigravity' ? 'Antigravity' : 'Claude';
   const sinSesion = adef?.canLogin && adef.loggedIn === false && !provider;
 
   const cambiar = async () => {
@@ -60,7 +62,7 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
     <Modal onClose={onClose} width={520}>
       <h3>Cambiar de agente</h3>
       <div className="sub">La sesión sigue con otro agente en la misma carpeta{s.rama ? ` y rama (${s.rama.branch})` : ''}. Le pasamos el encargo, la conversación y los cambios de git, para que continúe donde se quedó.</div>
-      {sinCuota && <div className="login-need"><Icon n="alert" size={15} /><span>Claude se ha quedado sin cuota{vuelve ? `: vuelve ${resetWhen(vuelve)} (en ${untilText(vuelve)})` : ''}.</span></div>}
+      {sinCuota && <div className="login-need"><Icon n="alert" size={15} /><span>{nombreActual} se ha quedado sin cuota{vuelve ? `: vuelve ${resetWhen(vuelve)} (en ${untilText(vuelve)})` : ''}.</span></div>}
       <label>Agente</label>
       <div className="ag-pick">
         {(agents?.agents || []).map((a) => (
@@ -93,7 +95,7 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
         <Opcion on={modo === 'limpio'} onClick={() => setModo('limpio')} t="Empezar limpia" d="Solo el encargo inicial y los cambios de git" />
       </div>}
       <div className="foot">
-        {sinCuota && vuelve ? <button className="btn" onClick={onClose}>Esperar a Claude</button> : <button className="btn" onClick={onClose}>Cancelar</button>}
+        {sinCuota && vuelve ? <button className="btn" onClick={onClose}>Esperar a {nombreActual}</button> : <button className="btn" onClick={onClose}>Cancelar</button>}
         <button className="btn go" disabled={!v || busy || !!sinSesion} onClick={cambiar}>{busy ? 'Cambiando…' : `Seguir con ${adef?.label || ''}`}</button>
       </div>
     </Modal>

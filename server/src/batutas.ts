@@ -106,7 +106,7 @@ export function opcionesDeTrabajo(b: Batuta, o: { encargo?: string; nombre?: str
   return {
     projectId: b.proyectos[0], prompt: o.encargo, name: o.nombre ? (o.programada ? `${o.nombre} · ${fecha}` : o.nombre) : undefined,
     agent: b.agent || undefined, provider: b.provider || undefined, model: model || undefined, effort: effort || undefined,
-    mode: (b.agent || 'claude') === 'claude' ? b.mode : undefined, batutaId: b.id, rutina: o.rutina,
+    mode: b.mode, batutaId: b.id, rutina: o.rutina,
   };
 }
 

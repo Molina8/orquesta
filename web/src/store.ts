@@ -48,17 +48,20 @@ export type Toast = { id: number; text: string; kind?: 'err' | 'needs' | 'ok'; s
 export type SendHow = 'ahora' | 'cola' | 'parar';
 export type Outbox = Pendiente;
 
+export type AgentUsage = { h5?: number; d7?: number; r5?: number; r7?: number; at?: number };
+export type Cuotas = { antigravity?: AgentUsage };
+
 export type Update = { current: string; repo: string; checkedAt: number; latest?: string; newer?: boolean; name?: string; url?: string; notes?: string; publishedAt?: string; error?: string };
 export type ModelInfo = { alias: string; id: string | null; label: string; defaultEffort: string | null };
 type State = {
   models: ModelInfo[];
   connected: boolean; ready: boolean; machine: string; colors: string[];
-  projects: Project[]; sessions: Session[]; system: System | null;
+  projects: Project[]; sessions: Session[]; system: System | null; cuotas: Cuotas;
   items: Record<string, Item[]>; /** Cuántos mensajes más antiguos quedan por cargar en cada sesión. */ antes: Record<string, number>; toasts: Toast[]; outbox: Outbox[]; /** Lo que Claude está escribiendo y aún no es un mensaje (por sesión). */ borradores: Record<string, string>; brake: { on: boolean; reason: string; hard?: boolean };
   update: Update | null;
 };
 
-let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, antes: {}, toasts: [], outbox: [], borradores: {}, brake: { on: false, reason: '' }, update: null };
+let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, cuotas: {}, items: {}, antes: {}, toasts: [], outbox: [], borradores: {}, brake: { on: false, reason: '' }, update: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 setSessionNames((id) => state.sessions.find((s) => s.id === id || s.id.startsWith(id))?.name);
@@ -116,12 +119,13 @@ function handle(m: any) {
     case 'update': setUpdate(m.update); break;
     case 'state': {
       const prev = state.sessions;
-      set({ ready: true, machine: m.machine, colors: m.colors, projects: m.projects, sessions: m.sessions, system: m.system, brake: m.brake || state.brake });
+      set({ ready: true, machine: m.machine, colors: m.colors, projects: m.projects, sessions: m.sessions, system: m.system, cuotas: m.cuotas || state.cuotas, brake: m.brake || state.brake });
       if (m.update) setUpdate(m.update);
       if (prev.length) notifyChanges(prev, m.sessions);
       dispatchEvent(new Event('orq-batutas'));
       break;
     }
+    case 'cuotas': set({ cuotas: m.cuotas || {} }); break;
     case 'batutas': dispatchEvent(new Event('orq-batutas')); break;
     case 'projects': set({ projects: m.list }); break;
     case 'sessions': notifyChanges(state.sessions, m.list); set({ sessions: m.list }); break;

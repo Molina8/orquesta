@@ -4,6 +4,7 @@ import { branchInfo, createBranch, ramaSiSePuede, removeBranch } from './ramas.t
 import { tareasFondo, type TareaFondo } from './tareas.ts';
 import type { Contexto } from './contexto.ts';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -17,10 +18,11 @@ import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, me
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
-import { AcpAgent, type AcpInfo } from './acp.ts';
+import { AcpAgent, esPeticionSeguraAcp, resolverModoAcp, type AcpInfo } from './acp.ts';
 import { aplicarModoExterno } from './externo.ts';
 import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
+import { refrescarCuotaAntigravity } from './cuotas.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
@@ -86,7 +88,12 @@ export class Session {
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })), retenida: this.retenida && brake.hard, congelada: this.congelada,
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
-      acp: this.isAcp ? { context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model, modes: this.acpInfo?.modes || [], mode: this.acpInfo?.mode || null, name: this.acpInfo?.agent } : null,
+      acp: this.isAcp ? {
+        context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model,
+        modes: this.acpInfo?.modes || [],
+        mode: r.mode === 'auto' && this.acpInfo && !this.acpInfo.modes.some((m) => m.id === 'auto') ? 'auto' : (this.acpInfo?.mode || null),
+        name: this.acpInfo?.agent,
+      } : null,
     };
   }
 }
@@ -368,7 +375,7 @@ function acpFor(s: Session): AcpAgent {
     mcpServers: [{ name: 'orquesta', url: `${BASE}/mcp/${s.row.token}` }],
     instrucciones: () => systemPrompt(s),
     onItems: (items) => { s.save({ last_activity: Date.now() }); bus.emit('items', s.id, items); },
-    onBusy: (busy) => setStatus(s, busy ? 'working' : 'idle'),
+    onBusy: (busy) => { setStatus(s, busy ? 'working' : 'idle'); if (!busy && s.agent === 'antigravity' && !s.row.provider) refrescarCuotaAntigravity().catch(() => {}); },
     onInfo: (info) => { s.acpInfo = info; if (!s.row.provider) apuntarModelos(s.agent, info.models); if (info.ventana && !s.row.provider) apuntarVentana(s.agent, info.model, info.ventana); if (info.model && info.model !== s.row.model) s.save({ model: info.model }); changed(); },
     onPermission: (v, resolve) => addPendingAcp(s, v, resolve),
     onExit: () => { s.alive = false; if (s.status !== 'queued') setStatus(s, 'ended'); changed(); },
@@ -386,11 +393,17 @@ async function launchAcp(s: Session, resume: boolean) {
   try {
     const sid = await a.start(resume ? s.row.acp_session : null);
     if (!s.row.provider) marcarSesion(s.agent, true);
+    if (s.agent === 'antigravity' && !s.row.provider) refrescarCuotaAntigravity().catch(() => {});
     s.save({ acp_session: sid });
     // El modelo elegido al crearla (si el agente lo deja cambiar por ACP).
     if (s.row.model && a.info.models.some((m) => m.id === s.row.model) && a.info.model !== s.row.model) await a.setModel(s.row.model).catch(() => {});
     // Encargos de la puerta externa: en modo plan (o solo lectura) antes de recibir la tarea; si no se puede, no arranca.
     if (s.row.origin === 'externo' && s.row.mode) s.save({ mode: await aplicarModoExterno(a, s.row.mode, resume) });
+    else if (s.row.mode) {
+      const res = resolverModoAcp(a.info.modes, s.row.mode);
+      if (res.acpMode && a.info.mode !== res.acpMode) await a.setMode(res.acpMode).catch(() => {});
+      if (!res.autoOrquesta && res.acpMode && res.acpMode !== s.row.mode) s.save({ mode: res.acpMode });
+    }
     setStatus(s, 'idle');
   } catch (e: any) {
     a.stop();
@@ -404,6 +417,10 @@ async function launchAcp(s: Session, resume: boolean) {
 }
 
 function addPendingAcp(s: Session, v: { tool: string; input: any; title: string; always: boolean }, resolve: (d: { behavior?: string; always?: boolean }) => void) {
+  if (s.row.mode === 'auto' && esPeticionSeguraAcp(v, s.row.cwd, [ADJ_DIR, os.tmpdir()])) {
+    resolve({ behavior: 'allow' });
+    return () => {};
+  }
   const reqId = crypto.randomUUID().slice(0, 8);
   const view = { reqId, kind: 'permission', tool: v.tool, input: { ...v.input, description: v.input?.description || v.title }, suggestions: v.always ? [{ acp: true }] : [], at: Date.now() };
   s.pending.set(reqId, { view, payload: {}, acp: resolve });
@@ -628,7 +645,13 @@ function conversacionDe(row: SessionRow): string[] {
 }
 
 export async function setMode(s: Session, target: string) {
-  if (s.isAcp) { if (s.acp?.alive) await s.acp.setMode(target); s.save({ mode: target }); changed(); return; }
+  if (s.isAcp) {
+    const res = resolverModoAcp(s.acp?.info.modes || [], target);
+    if (s.acp?.alive && res.acpMode && s.acp.info.mode !== res.acpMode) await s.acp.setMode(res.acpMode);
+    s.save({ mode: res.autoOrquesta ? 'auto' : (res.acpMode || target) });
+    changed();
+    return;
+  }
   if (!s.alive) { s.save({ mode: target }); changed(); return; }
   for (let i = 0; i < 6; i++) {
     const cur = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
@@ -792,12 +815,14 @@ export function decide(s: Session, reqId: string, d: { behavior?: string; always
 }
 
 /** Aviso único al cruzar el 80 % de uso (5 h o semana); se rearma al bajar del 70 %. */
-const usageWarned = { h5: false, d7: false };
-function checkUsage(h5?: number, d7?: number) {
+const usageWarned = new Map<string, { h5: boolean; d7: boolean }>();
+export function checkUsage(h5?: number, d7?: number, agente = 'claude') {
+  const w = usageWarned.get(agente) || { h5: false, d7: false };
+  usageWarned.set(agente, w);
   for (const [k, v] of [['h5', h5], ['d7', d7]] as const) {
     if (v === undefined || v === null) continue;
-    if (v >= 80 && !usageWarned[k]) { usageWarned[k] = true; bus.emit('usage', k, v); }
-    else if (v < 70) usageWarned[k] = false;
+    if (v >= 80 && !w[k]) { w[k] = true; bus.emit('usage', k, v, agente); }
+    else if (v < 70) w[k] = false;
   }
 }
 

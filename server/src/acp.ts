@@ -3,6 +3,8 @@
 // No toca credenciales: cada agente usa su propio inicio de sesión o la clave de API que le pasamos por entorno.
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Item } from './transcript.ts';
 
@@ -349,6 +351,63 @@ export function toolView(t: any, prev?: Item): { name: string; input: any; outpu
     case 'fetch': return raw.url ? { name: 'WebFetch', input: { url: raw.url, title }, output: text } : { name: 'WebSearch', input: { query: raw.query || title, title }, output: text };
     default: return { name: title || t.kind || 'Paso', input: { ...raw, title }, output: text };
   }
+}
+
+/** Traduce un modo de Orquesta (`auto`, `acceptEdits`, `manual`, `plan`…) al modo real que entiende el agente ACP. */
+export function resolverModoAcp(modos: AcpOption[], deseado: string): { acpMode: string | null; autoOrquesta: boolean } {
+  if (!modos.length) return { acpMode: null, autoOrquesta: deseado === 'auto' };
+  const exact = modos.find((m) => m.id === deseado);
+  if (exact) return { acpMode: exact.id, autoOrquesta: false };
+  const find = (re: RegExp) => modos.find((m) => re.test(m.id))?.id || null;
+  if (deseado === 'auto') {
+    const base = find(/^accept[-_]?edits$/i) || find(/accept.?edit/i) || find(/^default$/i) || modos[0].id;
+    return { acpMode: base, autoOrquesta: true };
+  }
+  if (/^accept[-_]?edits$/i.test(deseado)) return { acpMode: find(/^accept[-_]?edits$/i) || find(/accept.?edit/i), autoOrquesta: false };
+  if (deseado === 'manual' || deseado === 'default') return { acpMode: find(/^(default|manual)$/i) || modos[0].id, autoOrquesta: false };
+  if (deseado === 'plan') return { acpMode: find(/^plan$/i) || find(/plan/i), autoOrquesta: false };
+  return { acpMode: null, autoOrquesta: false };
+}
+
+const RIESGO_BASH = [
+  /\b(sudo|su|doas|pkexec)\b/,
+  /\b(mkfs|fdisk|parted|shutdown|reboot|poweroff|halt)\b/,
+  /\bdd\s+if=/,
+  /\b(curl|wget)\b[^|\n]*\|\s*(ba|z|da)?sh\b/i,
+  /\bgit\s+(push\s+[^\n]*(-f|--force|--force-with-lease)|reset\s+--hard|clean\s+-[a-zA-Z]*f)/,
+  /\b(chmod|chown)\s+-[a-zA-Z]*R\b/,
+  /(^|\s|>)(\/etc\/|~\/\.ssh|\/root\/)/,
+];
+
+function dentroDe(file: string, base: string, cwd: string) {
+  const r = path.resolve(cwd, file);
+  const b = path.resolve(base);
+  return r === b || r.startsWith(b + path.sep);
+}
+
+/** Decide en modo `auto` si una petición de permiso ACP es segura o debe pausar y preguntar al usuario. */
+export function esPeticionSeguraAcp(v: PermissionView, cwd: string, extraDirs: string[] = [os.tmpdir()]): boolean {
+  if (['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'].includes(v.tool)) return true;
+  if (v.tool === 'Edit' || v.tool === 'Write' || v.tool === 'MultiEdit') {
+    const file = String(v.input?.file_path || v.input?.path || '').trim();
+    if (!file) return false;
+    return dentroDe(file, cwd, cwd) || extraDirs.some((d) => dentroDe(file, d, cwd));
+  }
+  if (v.tool === 'Bash') {
+    const cmd = String(v.input?.command || '').trim();
+    if (!cmd || RIESGO_BASH.some((re) => re.test(cmd))) return false;
+    if (/\brm\b/.test(cmd) && /(\s-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\b/.test(cmd)) {
+      if (/(^|\s)(~|\$HOME|\$\{HOME\}|\.\.|\*)(\s|\/|$)/.test(cmd)) return false;
+      const abs = cmd.match(/(?:^|\s)(\/[^\s;|&"'`]*)/g) || [];
+      const subDe = (p: string, base: string) => path.resolve(cwd, p).startsWith(path.resolve(base) + path.sep);
+      for (const raw of abs) {
+        const p = raw.trim();
+        if (!subDe(p, cwd) && !extraDirs.some((d) => subDe(p, d))) return false;
+      }
+    }
+    return true;
+  }
+  return v.tool.startsWith('mcp__orquesta');
 }
 
 /**
