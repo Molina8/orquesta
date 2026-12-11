@@ -52,6 +52,7 @@ export function Chat({ s, onPath }: Props) {
   const toBottom = () => { const el = ref.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); stick.current = true; setAway(false); };
 
   const working = s.status === 'working' || s.status === 'starting';
+  const borrador = useStore((st) => st.borradores[s.id]);
   const lastIsLive = (() => { const b = blocks[blocks.length - 1]; return b?.t === 'group' && b.g.live; })();
 
   return (
@@ -75,7 +76,8 @@ export function Chat({ s, onPath }: Props) {
             </div>
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}
-          {working && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
+          {working && borrador && !s.pending.length && <Borrador text={borrador} s={s} onPath={onPath} />}
+          {working && !borrador && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
           {s.status === 'idle' && s.bgTasks > 0 && <TareasFondo s={s} />}
           {s.rama && s.status !== 'working' && !s.pending.length && <RamaBar s={s} refresh={null} soloCierre />}
         </div>
@@ -84,6 +86,21 @@ export function Chat({ s, onPath }: Props) {
       {away && <div style={{ position: 'relative' }}><button className="jump" onClick={toBottom}><Icon n="arrowdown" size={13} />Ir al final</button></div>}
     </>
   );
+}
+
+/** Lo que Claude está escribiendo ahora mismo, como en la terminal. El servidor lo lee a saltos (cada medio segundo):
+ *  aquí se va desvelando poco a poco hasta alcanzarlo, y cuando llega el mensaje de verdad, lo sustituye. */
+function Borrador({ text, s, onPath }: { text: string; s: Session; onPath: (p: string) => void }) {
+  const [n, setN] = useState(text.length);
+  const visto = useRef(text);
+  useEffect(() => {
+    // Si no es continuación de lo que ya se veía (se ha reescrito o es otro bloque), se enseña tal cual.
+    if (!text.startsWith(visto.current.slice(0, n))) { visto.current = text; setN(text.length); return; }
+    visto.current = text;
+    const t = setInterval(() => setN((k) => { if (k >= text.length) { clearInterval(t); return k; } return Math.min(text.length, k + Math.max(2, Math.ceil((text.length - k) / 12))); }), 35);
+    return () => clearInterval(t);
+  }, [text]);
+  return <div className="borrador"><Markdown text={text.slice(0, n)} onPath={onPath} cwd={s.cwd} /></div>;
 }
 
 const blockKey = (b: Block) => (b.t === 'group' ? 'g' + b.g.key : b.t === 'meta' ? b.key : b.t + b.item.id);

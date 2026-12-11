@@ -424,6 +424,7 @@ S.bus.on('batutas', pushBatutas);
 
 S.bus.on('sessions', (list) => all({ t: 'sessions', list }));
 S.bus.on('items', (id: string, items) => { for (const c of clients) if (c.subs?.has(id)) send(c, { t: 'items', id, items }); });
+S.bus.on('borrador', (id: string, text: string | null) => { for (const c of clients) if (c.subs?.has(id)) send(c, { t: 'borrador', id, text }); });
 S.bus.on('notice', (s: S.Session, text: string) => all({ t: 'notice', id: s.id, text }));
 
 // ---------- avisos al móvil ----------
@@ -484,7 +485,7 @@ wss.on('connection', (ws: Client) => {
     let msg: any; try { msg = JSON.parse(String(raw)); } catch { return; }
     if (msg.t === 'sub' && Array.isArray(msg.ids)) {
       const next = new Set<string>(msg.ids);
-      for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) send(ws, { t: 'snapshot', id, ...S.tramo(S.sessionItems(s)) }); }
+      for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) { send(ws, { t: 'snapshot', id, ...S.tramo(S.sessionItems(s)) }); if (s.borrador) send(ws, { t: 'borrador', id, text: s.borrador }); } }
       ws.subs = next;
     }
     if (msg.t === 'ping') send(ws, { t: 'pong' });

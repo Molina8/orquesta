@@ -12,7 +12,7 @@ import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
-import { capture, dialogoDePermiso, isBusy, keys, teclasPara, liveSessions, modeFromScreen, paste, sleep, tmux } from './tmux.ts';
+import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
@@ -48,6 +48,8 @@ export class Session {
   busySince = 0;
   /** Vueltas seguidas que se ve un diálogo de permiso en la terminal sin tarjeta en Orquesta. */
   dialogoVisto = 0;
+  /** Lo que Claude Code está escribiendo y aún no está en el transcript (leído de su pantalla). */
+  borrador: string | null = null;
   /** Agente ACP (Antigravity, Codex, OpenCode…), si la sesión no es de Claude Code. */
   acp: AcpAgent | null = null;
   acpInfo: AcpInfo | null = null;
@@ -748,6 +750,8 @@ export function start() {
           if (f) { s.transcript.file = f; s.save({ transcript_path: f }); }
         }
         const items = await s.transcript.read();
+        // El mensaje de verdad sustituye al borrador en el mismo instante: nunca se ven los dos.
+        if (s.borrador && items.some((i) => i.kind === 'assistant' && i.text && yaEscrito(s.borrador!, [i.text]))) ponerBorrador(s, null);
         if (items.length) {
           // Lo que pide Orquesta por su cuenta (/context) no cuenta como actividad de la sesión.
           if (items.some((i) => !i.hidden)) s.save({ last_activity: Date.now() });
@@ -760,6 +764,24 @@ export function start() {
       } catch (e: any) { console.error('transcript', s.id.slice(0, 8), e.message); }
     }
   }, 300);
+
+  // Texto en curso: mientras trabaja, lo que Claude Code va pintando se enseña ya, como en la terminal.
+  let leyendo = false;
+  setInterval(async () => {
+    if (leyendo) return;
+    leyendo = true;
+    try {
+      for (const s of sessions.values()) {
+        if (s.isAcp) continue;
+        if (s.status !== 'working' || !s.alive) { if (s.borrador) ponerBorrador(s, null); continue; }
+        const screen = await capture(s.row.tmux_name).catch(() => '');
+        if (!screen) continue;
+        let b = coserBorrador(s.borrador, textoEnCurso(screen), colaEnCurso(screen));
+        if (b && yaEscrito(b, textosDelTurno(s))) b = null;
+        if (b !== s.borrador) ponerBorrador(s, b);
+      }
+    } catch (e: any) { console.error('borrador', e.message); } finally { leyendo = false; }
+  }, 500);
 
   let tick = 0;
   const reconcile = async () => {
@@ -791,6 +813,18 @@ export function start() {
   };
   reconcile();
   setInterval(() => reconcile().catch((e) => console.error('reconcile', e.message)), 2000);
+}
+
+function ponerBorrador(s: Session, texto: string | null) {
+  s.borrador = texto;
+  bus.emit('borrador', s.id, texto);
+}
+/** Textos de Claude desde el último mensaje del usuario: lo que ya está escrito de verdad en este turno. */
+function textosDelTurno(s: Session): string[] {
+  const its = s.transcript.visible;
+  const out: string[] = [];
+  for (let i = its.length - 1; i >= 0 && its[i].kind !== 'user'; i--) if (its[i].kind === 'assistant' && its[i].text) out.push(its[i].text!);
+  return out;
 }
 
 export const sessionItems = (s: Session): Item[] => (s.isAcp ? acpFor(s).items.filter((i) => !i.hidden) : s.transcript.visible);
