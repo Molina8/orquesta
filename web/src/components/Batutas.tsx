@@ -1,6 +1,6 @@
 // Batutas (bots): el interruptor entre modo código y modo bot, la lista de batutas a la izquierda (fijadas, grupos,
 // orden a mano), su chat (una conversación que dura siempre), sus rutinas y su ficha (Rutinas, Cuaderno y Ajustes).
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
@@ -83,22 +83,46 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
   const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
   const linea = chat ? (chat.pending.length || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
   const cls = ['row', 'bt-row', sel ? 'sel' : '', arr?.sobre === b.id ? (arr.despues ? 'drop-after' : 'drop-before') : '', arr?.id === b.id ? 'dragging' : ''].join(' ');
-  return <div draggable
+  const { saltar, ...largo } = usePulsacionLarga((el) => onMenu(b, el));
+  return <div draggable={!esTactil()}
     onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', b.id); setArr({ id: b.id }); }}
     onDragEnd={() => setArr(null)}
     onDragOver={(ev) => { if (!arr || arr.id === b.id) return; ev.preventDefault(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); const despues = grande ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2; if (arr.sobre !== b.id || arr.despues !== despues) setArr({ id: arr.id, sobre: b.id, despues }); }}
     onDrop={(ev) => { ev.preventDefault(); if (arr && arr.id !== b.id) soltar(b, !!arr.despues); setArr(null); }}>
     {grande ? <button className={'bt-tile' + (sel ? ' sel' : '') + (arr?.sobre === b.id ? (arr.despues ? ' drop-right' : ' drop-left') : '') + (arr?.id === b.id ? ' dragging' : '')}
-      onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}${b.rol ? ' · ' + b.rol : ''}`}>
+      {...largo} onClick={(ev) => { if (saltar(ev)) return; abrirChat(b.id); }} onContextMenu={(ev) => { ev.preventDefault(); if (!esTactil()) onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}${b.rol ? ' · ' + b.rol : ''}`}>
       <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={60} /><span className="bn">{b.nombre}</span>
     </button> :
-    <button className={cls} onClick={() => abrirChat(b.id)} onContextMenu={(ev) => { ev.preventDefault(); onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
+    <button className={cls} {...largo} onClick={(ev) => { if (saltar(ev)) return; abrirChat(b.id); }} onContextMenu={(ev) => { ev.preventDefault(); if (!esTactil()) onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
       <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={42} /></span>
       <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className="rs">{linea}</div></div>
       <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
       <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
     </button>}
   </div>;
+}
+const esTactil = () => matchMedia('(hover: none)').matches;
+/** En el móvil el menú de una batuta sale manteniéndola pulsada (como en las apps de mensajes);
+ *  un toque normal abre su chat a la primera. Tras abrir el menú, el clic que llega al soltar no cuenta. */
+function usePulsacionLarga(abrir: (el: HTMLElement) => void) {
+  const t = useRef<{ id: number; x: number; y: number } | null>(null);
+  const hecho = useRef(false);
+  const cancelar = () => { if (t.current) clearTimeout(t.current.id); t.current = null; };
+  return {
+    onTouchStart: (ev: React.TouchEvent<HTMLElement>) => {
+      hecho.current = false; cancelar();
+      const el = ev.currentTarget; const p = ev.touches[0];
+      t.current = { x: p.clientX, y: p.clientY, id: window.setTimeout(() => { t.current = null; hecho.current = true; navigator.vibrate?.(10); abrir(el); }, 450) };
+    },
+    onTouchMove: (ev: React.TouchEvent<HTMLElement>) => {
+      const p = ev.touches[0];
+      if (t.current && Math.hypot(p.clientX - t.current.x, p.clientY - t.current.y) > 8) cancelar();
+    },
+    // Al soltar tras abrir el menú, el navegador fabricaría un clic que caería en su fondo y lo cerraría.
+    onTouchEnd: (ev: React.TouchEvent<HTMLElement>) => { cancelar(); if (hecho.current) ev.preventDefault(); },
+    onTouchCancel: cancelar,
+    saltar: (ev: React.MouseEvent) => { if (!hecho.current) return false; hecho.current = false; ev.preventDefault(); return true; },
+  };
 }
 /** Primera línea de lo último que dijo, para la lista (como en una app de mensajes). */
 const ultimaFrase = (items?: { kind: string; text?: string }[]) => {
@@ -284,7 +308,7 @@ const CAMPOS = ['nombre', 'rol', 'forma', 'color', 'instrucciones', 'proyectos',
 const PERMISOS = [{ id: 'default', label: 'Preguntar antes' }, { id: 'acceptEdits', label: 'Puede escribir' }, { id: 'auto', label: 'Trabaja sola' }];
 const h2 = (t: string, n?: number) => <h2 className="sub-h bt-h2">{t}{n ? <span className="t3">{n}</span> : null}</h2>;
 const Opcion = ({ lb, lh, children }: { lb: string; lh: string; children: React.ReactNode }) =>
-  <div className="limit"><div style={{ flex: '1 1 0%', minWidth: 0 }}><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
+  <div className="limit bt-op"><div className="bt-op-t"><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
 
 function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; setDraft: (d: Partial<Batuta>) => void }) {
   const projects = useStore((s) => s.projects);
@@ -314,23 +338,23 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
     if (!b || !await ask({ title: `¿Borrar a ${b.nombre}?`, text: 'Se borran su cuaderno, sus skills y sus tareas programadas. Sus trabajos pasados se quedan como sesiones normales.', ok: 'Borrar', danger: true })) return;
     api(`/api/batutas/${b.id}`, { method: 'DELETE' }).then(() => go('')).catch((e) => toast(e.message, 'err'));
   };
-  const selModelo = (k: 'model' | 'model_programado', ke: 'effort' | 'effort_programado', vacio: string) => <div style={{ display: 'flex', gap: 8 }}>
-    <select className="input" style={{ width: 170 }} value={draft[k] || ''} onChange={(e) => set({ [k]: e.target.value || null })}>
+  const selModelo = (k: 'model' | 'model_programado', ke: 'effort' | 'effort_programado', vacio: string) => <div className="bt-par">
+    <select className="input bt-ancho" value={draft[k] || ''} onChange={(e) => set({ [k]: e.target.value || null })}>
       <option value="">{vacio}</option>{modelos.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
       {draft[k] && !modelos.some((m) => m.id === draft[k]) && <option value={draft[k]!}>{draft[k]}</option>}</select>
-    {esClaude && <select className="input" style={{ width: 120 }} value={draft[ke] || ''} onChange={(e) => set({ [ke]: e.target.value || null })}>
+    {esClaude && <select className="input bt-estrecho" value={draft[ke] || ''} onChange={(e) => set({ [ke]: e.target.value || null })}>
       <option value="">Razonamiento</option>{EFFORTS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>}
   </div>;
   return <>
     {h2('Identidad')}
     <Opcion lb="Nombre y rol" lh="Cómo la ves en la barra y en los avisos">
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input className="input" style={{ width: 150 }} placeholder="Nombre" value={draft.nombre || ''} onChange={(e) => set({ nombre: e.target.value })} autoFocus={!b} />
-        <input className="input" style={{ width: 170 }} placeholder="Rol (p. ej. Mantenimiento)" value={draft.rol || ''} onChange={(e) => set({ rol: e.target.value })} />
+      <div className="bt-par">
+        <input className="input bt-estrecho" placeholder="Nombre" value={draft.nombre || ''} onChange={(e) => set({ nombre: e.target.value })} autoFocus={!b} />
+        <input className="input bt-ancho" placeholder="Rol (p. ej. Mantenimiento)" value={draft.rol || ''} onChange={(e) => set({ rol: e.target.value })} />
       </div>
     </Opcion>
     <Opcion lb="Aspecto" lh="Forma y color del muñeco">
-      <div>
+      <div className="bt-aspecto">
         <div className="bt-formas">{FORMAS.map((f) => <button key={f} className={'bt-forma' + (draft.forma === f ? ' on' : '')} onClick={() => set({ forma: f })} aria-label={f} title={f}>
           <Muneco forma={f} color={draft.color || 'ambar'} s={34} /></button>)}</div>
         <div className="bt-colores">{Object.entries(PALETAS).map(([k, c]) => <button key={k} className={draft.color === k ? 'on' : ''} style={{ background: c[1] }} onClick={() => set({ color: k })} aria-label={k} title={k} />)}</div>

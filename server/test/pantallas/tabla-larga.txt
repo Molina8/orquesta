@@ -1,0 +1,48 @@
+
+● Cómo funciona un motor de combustión interna
+
+  Un motor de combustión interna convierte la energía química del combustible en movimiento. La idea es sencilla: se quema una mezcla de aire y combustible
+  dentro de un espacio cerrado llamado cilindro. Los gases calientes que se forman se expanden con fuerza y empujan una pieza móvil, el pistón. El pistón está
+  unido a una biela, y la biela hace girar el cigüeñal, que convierte el movimiento de subida y bajada en un giro continuo. Ese giro llega a las ruedas a través
+  de la caja de cambios y la transmisión. Todo el proceso ocurre miles de veces por minuto: un coche en autopista puede ir a unas 3000 rpm, es decir, tres mil
+  vueltas del cigüeñal por minuto.
+
+  La mayoría de los motores de coche siguen el ciclo de cuatro tiempos, también llamado ciclo Otto en los de gasolina. Cada tiempo corresponde a un recorrido
+  del pistón, hacia arriba o hacia abajo. Para que la mezcla entre y los gases quemados salgan en el momento justo hay unas válvulas de admisión y de escape.
+  Las abre y cierra el árbol de levas, que va sincronizado con el cigüeñal mediante una correa o una cadena de distribución. Si esa sincronización falla, aunque
+  sea por unos pocos grados, el motor pierde potencia o incluso puede romperse. Por eso la distribución es una de las partes más delicadas y vigiladas del
+  mantenimiento.
+
+  Hay dos grandes familias: gasolina y diésel. En el motor de gasolina, una bujía hace saltar una chispa que enciende la mezcla. En el diésel no hay bujía: el
+  aire se comprime tanto que se calienta por encima de 500 °C, y el gasóleo se enciende solo al inyectarse. Por eso los diésel tienen una relación de compresión
+  mucho más alta, rinden mejor y consumen menos, aunque suelen ser más pesados y emitir más partículas. Hoy los dos tipos llevan inyección electrónica
+  gestionada por una centralita (la ECU), que calcula en milisegundos cuánto combustible inyectar según la temperatura, la carga y la posición del acelerador.
+
+  Los cuatro tiempos, paso a paso
+
+  1. Admisión: el pistón baja desde el punto más alto del cilindro mientras la válvula de admisión está abierta, y esa bajada aspira hacia dentro la mezcla de
+     aire y combustible (o solo aire, en el caso del diésel).
+  2. Compresión: con las dos válvulas cerradas, el pistón sube y aprieta la mezcla en un espacio muy pequeño, lo que eleva mucho su presión y su temperatura y
+     la deja preparada para liberar la mayor cantidad posible de energía.
+  3. Explosión o expansión: justo antes de que el pistón llegue arriba, la chispa de la bujía o el propio calor de la compresión encienden la mezcla, y los
+     gases en expansión empujan el pistón hacia abajo con una fuerza enorme; este es el único tiempo que produce trabajo útil.
+  4. Escape: se abre la válvula de escape y el pistón vuelve a subir, expulsando los gases quemados hacia el tubo de escape y el catalizador, donde se reducen
+     los contaminantes antes de que salgan al exterior.
+  5. Repetición e inercia: como solo uno de los cuatro tiempos genera fuerza, el volante motor acumula inercia para mantener el giro durante los otros tres, y
+     en los motores de varios cilindros cada uno trabaja desfasado para que el empuje sea constante y suave.
+
+  Comparativa rápida
+
+  ┌───────────────────────────────┬────────────────────┬────────────────┐
+  │        Característica         │      Gasolina      │     Diésel     │
+  ├───────────────────────────────┼────────────────────┼────────────────┤
+  │ Encendido                     │ Por chispa (bujía) │ Por compresión │
+  ├───────────────────────────────┼────────────────────┼────────────────┤
+  │ Relación de compresión típica │ 10:1 a 12:1        │ 15:1 a 20:1    │
+  └───────────────────────────────┴────────────────────┴────────────────┘
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Lola ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Orquesta · Opus 5.5 · contexto 15%
+  ⏵⏵ accept edits on (shift+tab to cycle) · PR #12 · esc to interrupt · ← 3 agents
