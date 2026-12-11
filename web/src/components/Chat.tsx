@@ -10,6 +10,7 @@ import { RamaBar } from './Panels';
 import { Thumbs } from './Media';
 import { PendingCard, pendingHeadline } from './Pending';
 import { SessionIcon, Status } from './ui';
+import { corteBorrador, seguirBorrador } from '../borrador';
 
 type Props = { s: Session; onPath: (p: string) => void };
 
@@ -52,6 +53,7 @@ export function Chat({ s, onPath }: Props) {
   const toBottom = () => { const el = ref.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); stick.current = true; setAway(false); };
 
   const working = s.status === 'working' || s.status === 'starting';
+  const borrador = useStore((st) => st.borradores[s.id]);
   const lastIsLive = (() => { const b = blocks[blocks.length - 1]; return b?.t === 'group' && b.g.live; })();
 
   return (
@@ -75,7 +77,8 @@ export function Chat({ s, onPath }: Props) {
             </div>
           ))}
           {s.pending.map((p) => <PendingCard key={p.reqId} s={s} p={p} />)}
-          {working && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
+          {working && borrador && !s.pending.length && <Borrador text={borrador} s={s} onPath={onPath} />}
+          {working && !borrador && !s.pending.length && !lastIsLive && <div className="typing"><span className="st working" />{s.status === 'starting' ? 'Arrancando…' : 'Trabajando…'}</div>}
           {s.status === 'idle' && s.bgTasks > 0 && <TareasFondo s={s} />}
           {s.rama && s.status !== 'working' && !s.pending.length && <RamaBar s={s} refresh={null} soloCierre />}
         </div>
@@ -84,6 +87,36 @@ export function Chat({ s, onPath }: Props) {
       {away && <div style={{ position: 'relative' }}><button className="jump" onClick={toBottom}><Icon n="arrowdown" size={13} />Ir al final</button></div>}
     </>
   );
+}
+
+/** Lo que Claude está escribiendo ahora mismo. El servidor lo lee de su terminal cada cuarto de segundo; aquí se
+ *  desvela palabra a palabra a ritmo constante (acelera si se queda atrás), y el mensaje de verdad lo sustituye al llegar. */
+function Borrador({ text, s, onPath }: { text: string; s: Session; onPath: (p: string) => void }) {
+  // Al abrir un chat a medias se ve de golpe lo que ya había; a partir de ahí, fluye.
+  const r = useRef({ text, n: text.length });
+  const [hasta, setHasta] = useState(() => corteBorrador(text, text.length));
+  useEffect(() => {
+    const st = r.current;
+    // Lo ya enseñado no se vuelve a escribir: si la lectura nueva cambia algo, se corrige en el sitio.
+    if (!text.startsWith(st.text.slice(0, Math.floor(st.n)))) st.n = seguirBorrador(st.text, st.n, text);
+    st.text = text;
+    const ya = corteBorrador(text, st.n);
+    setHasta((h) => (h === ya ? h : ya));
+    let raf = 0, antes = performance.now();
+    const paso = (ahora: number) => {
+      const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
+      const falta = st.text.length - st.n;
+      if (falta <= 0) return;
+      st.n = Math.min(st.text.length, st.n + Math.max(45, falta * 2.5) * dt); // caracteres por segundo
+      // Solo palabras enteras y tablas enteras.
+      const corte = corteBorrador(st.text, st.n);
+      setHasta((h) => (h === corte ? h : corte));
+      raf = requestAnimationFrame(paso);
+    };
+    raf = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(raf);
+  }, [text]);
+  return <div className="borrador"><Markdown text={text.slice(0, hasta)} onPath={onPath} cwd={s.cwd} /></div>;
 }
 
 const blockKey = (b: Block) => (b.t === 'group' ? 'g' + b.g.key : b.t === 'meta' ? b.key : b.t + b.item.id);

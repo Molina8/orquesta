@@ -408,8 +408,12 @@ button.chip:hover { background: var(--s2); }
   .modal-scrim { align-items: end; padding: 0; }
   .modal { width: 100%; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + var(--safe-b)); max-height: 92vh; }
   .menu { max-width: calc(100vw - 20px); }
-  .toast-box { left: 16px; right: 16px; bottom: calc(90px + var(--safe-b)); max-width: none; }
+  /* Arriba, bajo la cabecera: abajo tapaban la caja de escribir y el botón de adjuntar. */
+  .toast-box { left: 12px; right: 12px; top: calc(var(--safe-t) + 62px); bottom: auto; max-width: none; pointer-events: none; }
+  .toast-box .toast { pointer-events: auto; animation: toast-baja .22s ease-out; }
 }
+html.ios-app .toast-box { top: calc(var(--safe-t) + 92px); }
+@keyframes toast-baja { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Fase 1: piezas añadidas ---------- */
 .btn.danger { background: var(--err); color: #fff; border-color: transparent; }
@@ -525,6 +529,7 @@ button.chip:hover { background: var(--s2); }
 .tile .tl-v { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .tile .tl-s { font-size: 12px; color: var(--t3); margin-top: 2px; }
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 820px) { .charts { grid-template-columns: 1fr; } }
 .chart { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 6px; min-width: 0; overflow: hidden; }
 .chart .ch-t { display: flex; justify-content: space-between; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
 .chart .ch-t span { color: var(--t2); font-weight: 400; font-variant-numeric: tabular-nums; } .chart .ch-t b { color: var(--text); font-weight: 600; }
@@ -542,6 +547,37 @@ button.ul-row:hover { background: var(--s1); }
 .limits { display: flex; flex-direction: column; gap: 2px; }
 .limit { display: flex; align-items: center; gap: 14px; padding: 10px 2px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .limit .lb { font-size: 13.5px; } .limit .lh { font-size: 12px; color: var(--t3); }
+.gestor { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.gs-top { display: flex; align-items: center; gap: 12px; }
+.gs-nivel { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border: 1px solid; border-radius: 999px; flex: none; }
+.gs-nivel i { width: 7px; height: 7px; border-radius: 50%; }
+.gs-sen { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--t2); } .gs-sen b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gs-cong { display: flex; flex-direction: column; gap: 4px; }
+.gs-c { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 10px; border-radius: 9px; background: var(--att-bg); border: 1px solid var(--att-border); }
+.gs-c svg { color: var(--att); flex: none; } .gs-c .gs-n { font-weight: 500; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .gs-c .btn { padding: 4px 10px; font-size: 12.5px; }
+.gs-reg { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 10px; }
+.gs-reg > div { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: var(--t2); }
+.gs-reg > div svg { flex: none; margin-top: 2px; color: var(--t3); } .gs-reg b { color: var(--text); font-weight: 500; }
+.gs-h { font-variant-numeric: tabular-nums; flex: none; width: 38px; }
+.gs-link { color: var(--t2); text-decoration: underline; font-size: inherit; } .gs-link:hover { color: var(--text); }
+@media (max-width: 820px) { .gs-top { align-items: flex-start; flex-direction: column; gap: 8px; } }
+.av-mem { display: flex; height: 14px; border-radius: 7px; overflow: hidden; border: 1px solid var(--border); background: transparent; }
+.av-mem i { display: block; height: 100%; }
+.av-ley { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12.5px; }
+.av-ley div { display: flex; align-items: center; gap: 6px; color: var(--t2); } .av-ley b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.av-ley i { width: 9px; height: 9px; border-radius: 3px; border: 1px solid var(--border-2); }
+.av-pistas { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.av-pistas div { display: flex; gap: 9px; align-items: flex-start; padding: 9px 12px; border: 1px solid var(--att-border); background: var(--att-bg); border-radius: 10px; font-size: 13px; line-height: 1.45; }
+.av-pistas svg { color: var(--att); flex: none; margin-top: 2px; }
+.ul-row.av { grid-template-columns: minmax(0, 1.4fr) minmax(50px, .8fr) 66px 66px 52px; }
+.ul-row.av-cab { font-size: 11.5px; color: var(--t3); padding-top: 2px; padding-bottom: 2px; }
+.ul-row.av-h { font-weight: 600; padding-top: 12px; } .ul-row.av-h .ul-v { font-weight: 600; }
+.ul-row.av.sub { padding-left: 30px; }
+.av-bar { display: flex; } .av-bar i.sw { background: var(--queue); opacity: .35; border-radius: 0 3px 3px 0; }
+.av-estado { margin-left: 7px; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; color: var(--att); background: var(--att-bg); border: 1px solid var(--att-border); vertical-align: 1px; }
+.av-mas { font-size: 12.5px; color: var(--t2); padding: 4px 10px; text-align: left; } .av-mas:hover { color: var(--text); }
+.av-cmd { margin: 0 10px 8px; font-size: 11.5px; color: var(--t2); }
+@media (max-width: 820px) { .ul-row.av { grid-template-columns: minmax(0, 1fr) 58px 58px 44px; gap: 8px; } .ul-row.av .ul-bar, .ul-row.av > span:nth-child(2):empty { display: none; } .ul-row.av.sub { padding-left: 18px; } }
 @media (max-width: 820px) { .charts { grid-template-columns: 1fr; } .ul-row { grid-template-columns: minmax(0, 1fr) 64px 64px; } .ul-row .ul-bar { display: none; } .tiles { grid-template-columns: 1fr 1fr; } }
 .brake-note { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; color: var(--att); background: var(--att-bg); border: 1px solid var(--att-border); text-align: left; }
 /* Paleta de órdenes */
@@ -1006,7 +1042,14 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-mini { width: 42px; height: 42px; display: grid; place-items: center; }
 .bt-row .rt .pin { margin-right: 4px; vertical-align: -1px; color: var(--t3); }
 .bt-mas { display: none; color: var(--t3); padding: 2px; border-radius: 5px; } .bt-mas:hover { color: var(--text); background: var(--s2); }
-.bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; }
+/* Solo con ratón: en el móvil, mostrar algo al «pasar por encima» hace que Safari gaste el primer toque
+   en eso y haya que tocar dos veces para entrar. Allí el menú sale manteniendo pulsada la batuta. */
+@media (hover: hover) { .bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; } }
+@media (hover: none) {
+  .bt-row, .bt-tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .bt-row:hover, .bt-tile:hover { background: none; } .bt-row.sel, .bt-tile.sel { background: var(--s2); }
+  .bt-row:active, .bt-tile:active { background: var(--s1); }
+}
 .bt-fijadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 2px; padding: 2px 0 4px; }
 .bt-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 10px; min-width: 0; position: relative; }
 .bt-tile:hover { background: var(--s1); } .bt-tile.sel { background: var(--s2); }
@@ -1041,6 +1084,11 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-colores { display: flex; gap: 7px; margin-top: 8px; justify-content: flex-end; }
 .bt-colores button { width: 16px; height: 16px; border-radius: 50%; display: block; padding: 0; }
 .bt-colores button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+/* Cada opción de la ficha: texto a la izquierda y control a la derecha; en el móvil, uno encima del otro. */
+.bt-op-t { flex: 1 1 0%; min-width: 0; }
+.bt-par { display: flex; gap: 8px; }
+.bt-op > .ag-pick { flex: 0 1 330px; grid-template-columns: 1fr 1fr; }
+.bt-par .bt-estrecho { width: 150px; } .bt-par .bt-ancho { width: 170px; } .bt-par select.bt-estrecho { width: 120px; }
 .bt-instr { width: 100%; min-height: 92px; resize: vertical; line-height: 1.5; box-sizing: border-box; display: block; }
 .bt-proy { align-items: center; }
 .bt-proy .switch { transform: scale(.85); margin-right: 2px; }
@@ -1056,11 +1104,37 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-form .cuando { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bt-add { margin-top: 10px; }
 .bt-vacio { font-size: 13px; margin-top: 16px; }
-.m-bots .side-list { padding: 8px 12px 30px; }
-.m-chathead.m-bots-h { grid-template-columns: 38px minmax(0, 1fr) auto; }
+/* Modo bot en el móvil: debajo de la misma cabecera que el modo código, la lista desplaza y el pie
+   (Rutinas y Ajustes) queda fijo por encima de la barra de inicio del sistema, con aire. */
+.m-bots { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.m-bots .side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 30px; }
+.m-bots .side-links { flex: none; margin: 0; padding: 8px 14px calc(14px + var(--safe-b)); }
 .m-head .modo button, .m-chathead .modo button { width: 36px; }
 @media (max-width: 820px) {
   .bt-cab { gap: 14px; } .bt-cab .mu { --s: 64px !important; }
   .limit > div:last-child, .limit > select { max-width: 100%; }
   .bt-encargo { flex-direction: column; align-items: stretch; }
+  .bt-op { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 2px; }
+  .bt-op .lb { font-size: 15px; font-weight: 500; } .bt-op .lh { font-size: 13px; margin-top: 2px; }
+  .bt-op .bt-par > * { flex: 1 1 0%; min-width: 0; width: auto !important; }
+  .bt-op .bt-par select.bt-ancho { flex-grow: 1.4; }
+  .bt-op .seg { width: 100%; } .bt-op .seg button { flex: 1; padding: 8px 4px; font-size: 13px; white-space: nowrap; }
+  .bt-op > .ag-pick { flex: none; }
+  .bt-aspecto .bt-formas { justify-content: space-between; }
+  .bt-aspecto .bt-colores { justify-content: flex-start; gap: 14px; margin-top: 12px; }
+  .bt-aspecto .bt-colores button { width: 26px; height: 26px; }
+  .bt-guardar { flex-wrap: wrap; border-top: 0; padding-top: 4px; } .bt-guardar .btn.go { flex: 1 1 100%; justify-content: center; padding: 12px; font-size: 15px; order: 9; }
 }
+
+
+/* Batutas en el móvil: filas más grandes, para tocarlas a gusto y ver bien a cada una. */
+.m-bots .bt-row { grid-template-columns: 58px minmax(0, 1fr) auto auto; column-gap: 14px; padding: 11px 8px; }
+.m-bots .bt-mini { width: 58px; height: 58px; }
+.m-bots .bt-mini .mu { --s: 56px !important; }
+.m-bots .bt-row .rt { font-size: 16.5px; line-height: 1.35; }
+.m-bots .bt-row .rs { font-size: 14px; line-height: 1.4; }
+.m-bots .bt-row .rtime { font-size: 12.5px; }
+.m-bots .bt-nueva { width: 44px; height: 44px; }
+.m-bots .bt-fijadas { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.m-bots .bt-tile .mu { --s: 68px !important; }
+.m-bots .bt-tile .bn { font-size: 14px; }

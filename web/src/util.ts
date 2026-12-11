@@ -236,7 +236,7 @@ export function indicator(s: Session, items?: Item[]): Indicator {
   if (s.status === 'idle' && s.stoppedAt && (!s.seenAt || s.stoppedAt > s.seenAt)) return 'done';
   return '';
 }
-export const STATUS_TEXT: Record<string, string> = { working: 'Trabajando', needs: 'Te necesita', done: 'Por revisar', fail: 'Falló', starting: 'Arrancando', ended: 'Cerrada', queued: 'En cola', '': 'En reposo' };
+export const STATUS_TEXT: Record<string, string> = { working: 'Trabajando', needs: 'Te necesita', done: 'Por revisar', fail: 'Falló', starting: 'Arrancando', ended: 'Cerrada', queued: 'En pausa', '': 'En reposo' };
 
 export const MODES = [
   { id: 'manual', label: 'Preguntar', hint: 'Te pide permiso antes de cambiar nada', c: 'var(--att)' },

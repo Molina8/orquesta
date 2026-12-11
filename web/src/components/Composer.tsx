@@ -9,6 +9,7 @@ import { EFFORTS, MODES, effortLabel, extraerSecreto, familyOf, modeInfo, modelH
 import { ofrecerGuardarClave } from './Boveda';
 import { Thumbs } from './Media';
 import { useDictation } from '../voice';
+import { soltarMicro } from '../micro';
 import { ContextButton } from './ContextPop';
 import { MenuItem, Popover, Ring, useMenu } from './ui';
 
@@ -105,6 +106,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
 
   const working = s && (s.status === 'working' || s.status === 'needs_you');
   const models = useStore((st) => st.models);
+  const brake = useStore((st) => st.brake);
   // Modelo y razonamiento actuales: lo elegido para la sesión o, si no, lo que dice Claude Code y tus ajustes por defecto.
   const curAlias = familyOf(s ? s.model || s.statusline?.model : model) || 'opus';
   const curInfo = models.find((m) => m.alias === curAlias);
@@ -151,6 +153,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
       if (r === null) return;
       if (r !== 'enviar') { setD({ k: key, text: r, atts }); setDraft(key, { text: r, atts: saved(atts) }); return; }
     }
+    soltarMicro(); // que no se quede el icono de micro activo en el iPhone tras enviar lo dictado
     const paths = atts.map((a) => a.path);
     const urls = atts.map((a) => a.url);
     const k = key, kept = saved(atts);
@@ -179,12 +182,19 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           </button>
         ))}
       </div>}
+      {s?.congelada && <div className="qtray"><div className="qh"><Icon n="pause" size={13} />
+        <span style={{ flex: 1, minWidth: 0 }}>Congelada por el gestor de memoria para dar aire a la máquina: seguirá sola donde iba cuando haya memoria, o al escribirle.</span>
+        <button className="qb" onClick={() => act(s.id, 'descongelar')}>Descongelar ya</button></div></div>}
       {s?.queue && s.queue.length > 0 && s.status !== 'starting' && <div className="qtray">
-        <div className="qh"><Icon n="clock" size={13} />{s.queue.length === 1 ? 'En cola: se enviará cuando termine' : `${s.queue.length} en cola: se enviarán por orden cuando Claude termine`}</div>
+        <div className="qh"><Icon n={s.status === 'queued' || s.retenida ? 'pause' : 'clock'} size={13} />{
+          s.status === 'queued' ? (brake.on ? 'En pausa: la memoria va alta y empezará sola cuando baje' : 'En pausa: empezará cuando haya hueco')
+          : s.retenida ? 'Parada: se enviará cuando se quite el freno'
+          : s.queue.length === 1 ? 'En cola: se enviará cuando termine' : `${s.queue.length} en cola: se enviarán por orden cuando Claude termine`}
+          {s.status === 'queued' && <button className="qb" style={{ marginLeft: 'auto' }} onClick={() => act(s.id, 'start')}>Empezar ya</button>}</div>
         {s.queue.map((x) => { const q = queuedText(x.text); return (
           <div key={x.id} className="qi">
             <span className="qt">{q.text || '(solo adjuntos)'}{q.imgs > 0 && <span className="t3"> · {q.imgs === 1 ? '1 adjunto' : `${q.imgs} adjuntos`}</span>}</span>
-            <button className="qb" title="Que lo lea ya, al terminar el paso actual" onClick={() => act(s.id, 'queue', { id: x.id, action: 'now' })}>Enviar ya</button>
+            {s.status !== 'queued' && <button className="qb" title="Que lo lea ya, al terminar el paso actual" onClick={() => act(s.id, 'queue', { id: x.id, action: 'now' })}>Enviar ya</button>}
             <button className="qb" title="Sacarlo de la cola y volver a escribirlo" onClick={() => { act(s.id, 'queue', { id: x.id, action: 'remove' }); setText((cur) => (cur.trim() ? q.text + '\n' + cur : q.text)); setTimeout(() => ta.current?.focus(), 0); }}>Editar</button>
             <button className="qb x" title="Quitar de la cola" aria-label="Quitar de la cola" onClick={() => act(s.id, 'queue', { id: x.id, action: 'remove' })}><Icon n="x" size={13} /></button>
           </div>); })}

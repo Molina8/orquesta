@@ -17,7 +17,8 @@ export type Session = {
   statusline: { model?: string; context?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; at?: number };
   pending: Pending[]; asleep?: boolean; pinned?: boolean; role?: string | null; origin?: string | null; nameAuto?: boolean;
   rama?: { branch: string; base: string } | null;
-  queue?: { id: string; text: string }[];
+  queue?: { id: string; text: string }[]; /** Parada por el freno: lo que tiene en cola espera a que se quite. */ retenida?: boolean;
+  /** Congelada por el gestor de memoria. */ congelada?: { desde: number; motivo: string } | null;
   agent?: AgentId; provider?: string | null; continuaDe?: string | null;
   acp?: { context?: number | null; models: { id: string; label: string }[]; model?: string | null; modes: { id: string; label: string }[]; mode?: string | null; name?: string } | null;
   /** Batuta (bot) de la que es este trabajo. */
@@ -53,11 +54,11 @@ type State = {
   models: ModelInfo[];
   connected: boolean; ready: boolean; machine: string; colors: string[];
   projects: Project[]; sessions: Session[]; system: System | null;
-  items: Record<string, Item[]>; /** Cuántos mensajes más antiguos quedan por cargar en cada sesión. */ antes: Record<string, number>; toasts: Toast[]; outbox: Outbox[]; brake: { on: boolean; reason: string };
+  items: Record<string, Item[]>; /** Cuántos mensajes más antiguos quedan por cargar en cada sesión. */ antes: Record<string, number>; toasts: Toast[]; outbox: Outbox[]; /** Lo que Claude está escribiendo y aún no es un mensaje (por sesión). */ borradores: Record<string, string>; brake: { on: boolean; reason: string; hard?: boolean };
   update: Update | null;
 };
 
-let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, antes: {}, toasts: [], outbox: [], brake: { on: false, reason: '' }, update: null };
+let state: State = { models: [], connected: false, ready: false, machine: '', colors: [], projects: [], sessions: [], system: null, items: {}, antes: {}, toasts: [], outbox: [], borradores: {}, brake: { on: false, reason: '' }, update: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 setSessionNames((id) => state.sessions.find((s) => s.id === id || s.id.startsWith(id))?.name);
@@ -133,6 +134,11 @@ function handle(m: any) {
       for (const it of m.items as Item[]) { const i = idx.get(it.id); if (i === undefined) { idx.set(it.id, next.length); next.push(it); } else next[i] = it; }
       set({ items: { ...state.items, [m.id]: next } });
       settleOutbox(m.id);
+      break;
+    }
+    case 'borrador': {
+      const { [m.id]: _fuera, ...resto } = state.borradores;
+      set({ borradores: m.text ? { ...resto, [m.id]: m.text } : resto });
       break;
     }
     case 'notice': if (m.text && !/waiting for your input|needs your permission|needs your attention/i.test(m.text)) toast(m.text, undefined, m.id); break;

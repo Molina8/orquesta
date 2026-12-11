@@ -247,7 +247,7 @@ function NewSession({ projectId }: { projectId?: string }) {
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
       // El primer mensaje se ve en el chat desde ya, aunque el agente aún esté arrancando.
-      if (prompt.trim() || urls.length) addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
+      if ((prompt.trim() || urls.length) && s.status !== 'queued') addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
       go(`s/${s.id}`);
     } catch (e: any) { toast(e.message, 'err'); setBusy(false); }
   };
@@ -324,7 +324,7 @@ function MobileShell({ route, current }: ShellProps) {
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
   if (route.view === 'batuta') return <div className="win"><MobileHead title="Batuta" /><main className="main"><BatutaFicha id={route.id} /></main></div>;
   if (route.view === 'rutinas') return <div className="win"><MobileHead title="Rutinas" /><main className="main"><RutinasPagina /></main></div>;
-  if (getPrefs().modo === 'bot') return <div className="win"><div className="m-chathead m-bots-h"><button className="round" style={{ background: 'none' }} onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button><div className="ct"><b>Batutas</b></div><ModoSwitch /></div><main className="main m-bots"><BatutasLateral /></main></div>;
+  if (getPrefs().modo === 'bot') return <div className="m-home"><MobileTop bots /><main className="m-bots"><BatutasLateral /></main></div>;
   if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
   if (route.view === 'recipes') return <div className="win"><MobileHead title="Tareas programadas" /><main className="main"><Recetas /></main></div>;
   if (route.view === 'map') return <div className="win"><MobileHead title="Partitura" /><main className="main"><Partitura /></main></div>;
@@ -361,14 +361,29 @@ function MobileChatHead({ s, toggle }: { s: Session; toggle: (k: any) => void })
   );
 }
 
-function MobileHome() {
+/** Cabecera fija del inicio móvil: la misma en modo código y en modo bot, para que cambiar de modo no dé saltos.
+ *  Solo cambian las cuentas: sesiones sueltas en código, trabajos de las batutas en bot. */
+function MobileTop({ bots = false }: { bots?: boolean }) {
   const machine = useStore((s) => s.machine);
+  const todas = useStore((s) => s.sessions);
+  const menu = useMenu();
+  const sessions = todas.filter((s) => (bots ? !!s.batutaId : !s.batutaId));
+  const needs = sessions.filter((s) => s.pending.length).length;
+  const working = sessions.filter((s) => s.status === 'working').length;
+  return <div className="m-fija">
+    <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
+      <div style={{ display: 'flex', gap: 10 }}><ModoSwitch /><button className="round" onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button></div></div>
+    <div className="m-sub"><button className="m-maq" onClick={menu.open} aria-label="Cambiar de servidor">{machine}<Icon n="updown" size={11} /></button> · {working} trabajando{needs ? ` · ${needs} te necesitan` : ''}</div>
+    {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} align="right"><AppMenu close={menu.close} /></Popover>}
+  </div>;
+}
+
+function MobileHome() {
   const items = useStore((s) => s.items);
   const { projects, roots, kids, sessions } = useGrouped();
-  const menu = useMenu(), sortMenu = useMenu();
+  const sortMenu = useMenu();
   const prefs = usePrefs();
   const needs = sessions.filter((s) => s.pending.length);
-  const working = sessions.filter((s) => s.status === 'working').length;
   const row = (s: Session, kid = false, conProyecto = false) => {
     const proj = conProyecto ? projects.find((p) => p.id === s.projectId) : undefined;
     const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
@@ -389,11 +404,7 @@ function MobileHome() {
   };
   return (
     <div className="m-home">
-      <div className="m-fija">
-        <div className="m-head"><h1 aria-label="Orquesta"><Brand row /></h1>
-          <div style={{ display: 'flex', gap: 10 }}><ModoSwitch /><button className="round" onClick={() => abrirAjustes('lista')} aria-label="Ajustes"><Icon n="settings" /></button></div></div>
-        <div className="m-sub"><button className="m-maq" onClick={menu.open} aria-label="Cambiar de servidor">{machine}<Icon n="updown" size={11} /></button> · {working} trabajando{needs.length ? ` · ${needs.length} te necesitan` : ''}</div>
-      </div>
+      <MobileTop />
       <div className="m-scroll">
         <div style={{ margin: '4px 16px 6px' }}><Parte compact /></div>
         {needs.length > 0 && <>
@@ -433,7 +444,6 @@ function MobileHome() {
       </div>
       <div className="m-dock"><Usage onClick={() => abrirAjustes('monitor')} /></div>
       <button className="fab" onClick={() => go('nueva')} aria-label="Nueva sesión"><Icon n="plus" /></button>
-      {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} align="right"><AppMenu close={menu.close} /></Popover>}
       {sortMenu.anchor && <SortMenu anchor={sortMenu.anchor} onClose={sortMenu.close} align="right" />}
     </div>
   );
