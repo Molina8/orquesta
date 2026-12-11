@@ -1,0 +1,48 @@
+
+  Explicación de la organización
+
+  La primera decisión al organizar un blog dentro de una app es separar el contenido por propósito, no solo por fecha. Cuando todas las entradas viven en una
+  única lista cronológica, el lector nuevo no sabe por dónde empezar y el equipo pierde de vista qué temas están cubiertos. Por eso conviene definir categorías
+  estables que respondan a necesidades concretas, como aprender a usar la herramienta, conocer lo que cambia o resolver una duda. Cada categoría debe tener un
+  responsable claro y una frecuencia de publicación realista, porque un blog con diez secciones que solo recibe una entrada al mes transmite abandono. Es mejor
+  tener pocas categorías bien alimentadas que muchas vacías.
+
+  En segundo lugar, las rutinas son lo que mantiene vivo el blog. Publicar de forma regular exige un proceso repetible: un calendario editorial, una lista de
+  comprobación antes de publicar y un momento fijo para revisar lo ya existente. Sin estas rutinas, el blog depende de la memoria de una persona y se detiene en
+  cuanto esa persona está ocupada. Conviene que cada rutina tenga un disparador claro, como un día de la semana o el cierre de un trimestre, y que quede
+  escrita en un documento compartido. La automatización también ayuda: programar publicaciones, recibir alertas de enlaces rotos o generar informes de métricas
+  reduce el trabajo manual y evita olvidos.
+
+  En tercer lugar, el mantenimiento del contenido merece tanta atención como la creación. Las entradas envejecen: las capturas muestran interfaces que ya no
+  existen, los precios cambian y los enlaces externos dejan de funcionar. Un lector que encuentra información incorrecta pierde confianza en la app entera, así
+  que revisar y archivar el contenido antiguo es una inversión directa en credibilidad. Además, conviene mantener una política clara sobre qué hacer con las
+  entradas obsoletas: actualizarlas, marcarlas con una nota de vigencia, redirigirlas a una entrada más reciente o eliminarlas si ya no aportan nada. Esta
+  decisión debe tomarse de forma consistente para que el lector sepa qué esperar.
+
+  Por último, las métricas deben servir para decidir, no solo para presumir. Visitas, tiempo de lectura, comentarios y clics en el botón de prueba gratuita
+  indican qué temas interesan y cuáles no. Sin embargo, conviene leer estos números con criterio: una entrada puede tener pocas visitas y, aun así, generar
+  muchas conversiones si responde a una duda muy concreta. Revisar las métricas cada trimestre permite ajustar el calendario editorial, abandonar categorías que
+  no funcionan y reforzar las que sí conectan con los usuarios. El objetivo final es que el blog sea una herramienta de enseñanza, retención y crecimiento para
+  la app, y no un espacio que se mantiene por inercia.
+
+✻ Cogitated for 13s · done 17:19
+
+❯ /model opus
+  ⎿  Kept model as Haiku 5.5
+
+❯ Primero di en una frase que vas a leer nota.txt, léela con Read, y después escribe en español una respuesta larga como la anterior: lista numerada de 3
+  rutinas con viñetas Cuándo/Texto y una cita > de 3 líneas en cada una, una tabla de 4x6 y 4 párrafos largos con negritas. Acaba con Resumen: y dos frases.
+
+● Voy a leer el archivo nota.txt.
+
+  Read 1 file
+
+●
+
+✽ Coalescing… (4s · ↓ 364 tokens · thinking with medium effort)
+  ⎿  Tip: Use /voice for push-to-talk dictation
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← 3 agents

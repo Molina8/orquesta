@@ -267,3 +267,27 @@ test('diasDe: entiende días en español, abreviados, números y atajos', async 
   assert.equal(B.diasDe('domingo'), '0');
   assert.equal(B.diasDe('nunca'), '');
 });
+
+test('batutas: su chat se sabe desfasado si cambian sus herramientas o instrucciones, no por cada nota del cuaderno', async () => {
+  const S = await import('../src/sessions.ts');
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Huella' });
+  const row: any = {
+    id: 'huella-chat', project_id: null, parent_id: null, name: 'Huella', cwd: '/tmp', token: 't-huella', tmux_name: 'x', created_at: 1,
+    transcript_path: null, status: 'idle', model: null, mode: null, statusline: null, last_activity: 1, seen_at: 1, stopped_at: null,
+    effort: null, archived: 0, sort: 0, batuta_id: b.id,
+  };
+  const s = new S.Session(row);
+  assert.equal(S.desfasada(s), true, 'arrancado antes de que existiera la huella: desfasado');
+  S.apuntarHuella(s);
+  assert.equal(S.desfasada(s), false);
+  B.apuntar(b.id, 'Una nota nueva');
+  assert.equal(S.desfasada(s), false, 'las notas las lee con cuaderno_leer: no hace falta relanzar');
+  B.guardarSkill(b.id, { nombre: 'nueva', descripcion: 'Una skill nueva', contenido: 'x' });
+  assert.equal(S.desfasada(s), true, 'una skill nueva sí: así la carga');
+  S.apuntarHuella(s);
+  B.guardarBatuta({ ...b, instrucciones: 'Otras instrucciones' });
+  assert.equal(S.desfasada(s), true);
+  const normal = new S.Session({ ...row, id: 'huella-normal', token: 't-huella-n', batuta_id: null });
+  assert.equal(S.desfasada(normal), false, 'solo se relanzan solas las batutas');
+});

@@ -178,3 +178,32 @@ test('MCP interno: la batuta crea, cambia, lista y borra sus propias rutinas', a
   await rpc(yo, 'tools/call', { name: 'rutina_borrar', arguments: { id: ts[0].id } });
   assert.equal(B.tareas(b.id).length, 0);
 });
+
+test('MCP interno: la batuta crea, cambia, lista y borra sus propias skills', async () => {
+  const S = await import('../src/sessions.ts');
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ nombre: 'Clave', proyectos: ['p1'] });
+  const otra = B.guardarBatuta({ nombre: 'Clave ajena', proyectos: ['p1'] });
+  B.guardarSkill(otra.id, { nombre: 'de-otra', descripcion: 'No es mía', contenido: 'x' });
+  const yo = new S.Session(filaSesion('mcp-clave', { batuta_id: b.id }));
+  const normal = new S.Session(filaSesion('mcp-clave-normal'));
+  const nombres = (await rpc(yo, 'tools/list')).tools.map((t: any) => t.name);
+  for (const n of ['skills_propias', 'skill_guardar', 'skill_borrar']) assert.ok(nombres.includes(n), n);
+  assert.ok(!(await rpc(normal, 'tools/list')).tools.some((t: any) => t.name === 'skill_guardar'));
+
+  const r = await rpc(yo, 'tools/call', { name: 'skill_guardar', arguments: { nombre: 'publicar-blog', descripcion: 'Publicar un artículo del blog', contenido: '1. Lee docs/seo/BLOG.md' } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.deepEqual(B.skills(b.id).map((x) => x.nombre), ['publicar-blog']);
+  assert.match(B.skills(b.id)[0].contenido, /BLOG\.md/);
+
+  const mal = await rpc(yo, 'tools/call', { name: 'skill_guardar', arguments: { nombre: '../fuera', descripcion: 'x', contenido: 'x' } });
+  assert.ok(mal.isError, 'el nombre no sale de su carpeta');
+
+  const lista = await rpc(yo, 'tools/call', { name: 'skills_propias', arguments: {} });
+  assert.match(lista.content[0].text, /publicar-blog/);
+  assert.doesNotMatch(lista.content[0].text, /de-otra/);
+
+  await rpc(yo, 'tools/call', { name: 'skill_borrar', arguments: { nombre: 'publicar-blog' } });
+  assert.equal(B.skills(b.id).length, 0);
+  assert.equal(B.skills(otra.id).length, 1, 'no toca las de otra batuta');
+});

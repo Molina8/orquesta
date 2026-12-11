@@ -120,3 +120,14 @@ test('una cola que contradice lo ya leído no lo cambia', () => {
   const leido = antes + '\n\nTercer párrafo, también leído.';
   assert.equal(coserBorrador(leido, null, 'Segundo párrafo que ya se ha leído entero y bien.\n| --- |\n\nTercer párrafo, también leído.'), leido);
 });
+
+test('la línea resumen de herramientas de Claude Code («Reading 1 file…», «Read 1 file») no es texto', () => {
+  // Si se colaba, el borrador ya no coincidía con el mensaje guardado: no se retiraba y la frase se volvía a escribir.
+  assert.equal(textoEnCurso(pantalla('resumen-leyendo.txt')), 'Voy a leer el archivo nota.txt.');
+  assert.equal(textoEnCurso(pantalla('resumen-leido.txt')), 'Voy a leer el archivo nota.txt.');
+  for (const r of ['Searched for 2 patterns, read 3 files (ctrl+o to expand)', 'Reading src/app.ts', 'Listed 1 directory', 'Running 1 command…']) {
+    assert.equal(textoEnCurso(`❯ haz algo\n\n● Miro.\n\n  ${r}\n\n${caja}`), 'Miro.', r);
+  }
+  // Un párrafo de verdad que empieza igual sigue siendo texto.
+  assert.equal(textoEnCurso(`❯ haz algo\n\n● Miro.\n\n  Read the docs before changing anything.\n\n${caja}`), 'Miro.\n\nRead the docs before changing anything.');
+});

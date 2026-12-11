@@ -66,7 +66,7 @@ export const TOOLS = [
   },
 ];
 
-/** Herramientas que solo ven las sesiones de una batuta: su cuaderno y sus rutinas. */
+/** Herramientas que solo ven las sesiones de una batuta: su cuaderno, sus rutinas y sus skills. */
 export const TOOLS_BATUTA = [
   {
     name: 'cuaderno_apuntar',
@@ -102,10 +102,33 @@ export const TOOLS_BATUTA = [
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
   {
+    name: 'skills_propias', description: 'Tus skills propias (procedimientos que guardaste para repetirlos igual): nombre, cuándo usarla y su contenido.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'skill_guardar',
+    description: 'Crea una skill tuya (o la reescribe si ya existe con ese nombre): un procedimiento que repites, explicado paso a paso para hacerlo igual la próxima vez. Se carga sola cuando hace falta en tu chat y en tus rutinas. Úsala en lugar de crear archivos en .claude/skills a mano.',
+    inputSchema: {
+      type: 'object', required: ['nombre', 'descripcion', 'contenido'],
+      properties: {
+        nombre: { type: 'string', description: 'En minúsculas, con números y guiones (p. ej. publicar-blog).' },
+        descripcion: { type: 'string', description: 'Una frase: cuándo debe usarse (es lo que decide que se cargue).' },
+        contenido: { type: 'string', description: 'Las instrucciones en Markdown: pasos, archivos, comprobaciones y qué no tocar. Sin secretos ni datos personales.' },
+      },
+    },
+  },
+  {
+    name: 'skill_borrar', description: 'Borra una de tus skills. Hazlo solo si el usuario lo pide o si la sustituyes por otra.',
+    inputSchema: { type: 'object', required: ['nombre'], properties: { nombre: { type: 'string' } } },
+  },
+  {
     name: 'cuaderno_olvidar', description: 'Borra de tu cuaderno una nota que ya no vale (su id va entre paréntesis en tus instrucciones).',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
 ];
+
+/** Las herramientas que ve una sesión: las de todas y, si es de una batuta, las suyas. */
+export const herramientas = (r: { batuta_id?: string | null }) => (r.batuta_id ? [...TOOLS, ...TOOLS_BATUTA] : TOOLS);
 
 /** Formulario de secretos: espera a que el usuario lo rellene en Orquesta. Devuelve el texto para el agente, sin el valor. */
 export function pedirSecreto(me: S.Session, a: any, alCerrar?: (f: () => void) => void): Promise<string> {
@@ -240,6 +263,24 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       S.bus.emit('batutas');
       return `Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${t.days} a las ${t.time}${t.enabled ? '' : ', en pausa'}. El usuario ya la ve en tu panel de Orquesta.`;
     }
+    case 'skills_propias': case 'skill_guardar': case 'skill_borrar': {
+      const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
+      if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene skills propias.');
+      if (name === 'skills_propias') {
+        const sk = BT.skills(b.id);
+        return sk.length ? sk.map((x) => `## ${x.nombre}\n${x.descripcion}\n\n${x.contenido}`).join('\n\n') : 'No tienes skills propias todavía.';
+      }
+      const nombre = String(a.nombre || '').trim();
+      if (name === 'skill_borrar') {
+        if (!BT.skills(b.id).some((x) => x.nombre === nombre)) throw new Error(`No tienes ninguna skill llamada ${nombre}`);
+        BT.borrarSkill(b.id, nombre); S.bus.emit('batutas');
+        return `Skill «${nombre}» borrada.`;
+      }
+      const ya = BT.skills(b.id).some((x) => x.nombre === nombre);
+      BT.guardarSkill(b.id, { nombre, descripcion: String(a.descripcion || ''), contenido: String(a.contenido || '') });
+      S.bus.emit('batutas');
+      return `Skill «${nombre}» ${ya ? 'reescrita' : 'creada'}. El usuario la ve en tu ficha; se carga sola en tus próximos mensajes y en tus rutinas.`;
+    }
     case 'cuaderno_apuntar': case 'cuaderno_olvidar': case 'cuaderno_leer': case 'rutinas_recientes': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
       if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene cuaderno.');
@@ -277,7 +318,7 @@ export async function handleMcp(me: S.Session, req: IncomingMessage, res: Server
       });
     }
     case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: me.row.batuta_id ? [...TOOLS, ...TOOLS_BATUTA] : TOOLS });
+    case 'tools/list': return ok({ tools: herramientas(me.row) });
     case 'tools/call': {
       try {
         const text = await call(me, msg.params?.name, msg.params?.arguments || {}, (f) => res.on('close', () => { if (!res.writableEnded) f(); }));

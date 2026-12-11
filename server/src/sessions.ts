@@ -23,6 +23,7 @@ import { aplicarModoExterno } from './externo.ts';
 import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 import { refrescarCuotaAntigravity } from './cuotas.ts';
+import { herramientas } from './mcp.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
@@ -265,12 +266,29 @@ function hookSettings(s: Session) {
 }
 
 /** Instrucciones añadidas al prompt de sistema: convenciones, reparto o papel de directora y, si es hija, quién la creó. */
-function systemPrompt(s: Session) {
+function systemPrompt(s: Session, o: { cuaderno?: boolean } = {}) {
   const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
   const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
   const chat = esChatDeBatuta(s.row);
-  const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path })), { chat }) : null;
+  const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path })), { chat, cuaderno: o.cuaderno }) : null;
   return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta, delega: !!b && chat });
+}
+
+/**
+ * Huella de con qué arrancó Claude Code: sus instrucciones (sin el cuaderno, que lee al día con `cuaderno_leer`) y sus herramientas.
+ * El chat de una batuta dura siempre: si Orquesta se actualiza o cambian sus instrucciones o skills, se queda con lo viejo
+ * (p. ej. sin `rutina_guardar`) hasta que se relanza.
+ */
+const huellaFile = (s: Session) => path.join(SESS_DIR, s.id, 'huella');
+const huellaDe = (s: Session) => crypto.createHash('sha256').update(systemPrompt(s, { cuaderno: false })).update(JSON.stringify(herramientas(s.row))).digest('hex');
+export function apuntarHuella(s: Session) {
+  fs.mkdirSync(path.dirname(huellaFile(s)), { recursive: true, mode: 0o700 });
+  writePrivate(huellaFile(s), huellaDe(s));
+}
+/** ¿Una sesión de batuta que trabaja con instrucciones o herramientas viejas? (Las demás no se relanzan solas.) */
+export function desfasada(s: Session) {
+  if (!s.row.batuta_id || s.isAcp) return false;
+  try { return fs.readFileSync(huellaFile(s), 'utf8') !== huellaDe(s); } catch { return true; }
 }
 
 /** Secretos de la bóveda para los trabajos de una batuta (las sesiones normales los piden con el formulario). */
@@ -338,6 +356,7 @@ async function launch(s: Session, resume: boolean) {
   writePrivate(mcpFile, JSON.stringify({ mcpServers: { orquesta: { type: 'http', url: `${BASE}/mcp/${s.row.token}` } } }, null, 2));
   const promptFile = path.join(dir, 'instrucciones.md');
   writePrivate(promptFile, systemPrompt(s));
+  apuntarHuella(s);
   const args = [resume ? '--resume' : '--session-id', s.id, '--name', s.row.name, '--settings', settingsFile, '--add-dir', ADJ_DIR,
     '--mcp-config', mcpFile, '--append-system-prompt-file', promptFile];
   if (!s.row.model && s.statusline.model) s.save({ model: s.statusline.model.toLowerCase().match(/^[a-z]+/)?.[0] || null });
@@ -538,6 +557,8 @@ export async function send(s: Session, text: string, attachments: string[] = [],
   // Los agentes ACP no leen mensajes a mitad de turno: «al momento» equivale a encolar.
   if (busy && (how === 'cola' || (s.isAcp && how === 'ahora'))) { enqueue(s, full); return; }
   if (busy && how === 'parar') { enqueue(s, full, true); await interrupt(s); return; }
+  // Batuta con instrucciones o herramientas viejas: se relanza la misma conversación (--resume) y el mensaje le llega al arrancar.
+  if (!busy && !s.bgTasks && !s.pending.size && desfasada(s)) { enqueue(s, full); await kill(s); await launch(s, true); return; }
   if (s.row.name === 'Sesión nueva') { s.save({ name: titleFrom(text) || s.row.name }); changed(); }
   await sendText(s, full);
 }
