@@ -25,7 +25,8 @@ import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
-import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
+import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, BotonEncargos, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
+import { panelPara } from '../batutas-util';
 
 const mq = matchMedia('(max-width: 820px)');
 const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
@@ -73,12 +74,13 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
   const prefs = usePrefs();
   const { panel, toggle, close } = usePanel();
   const [filePath, setFilePath] = useState<string | null>(null);
-  const showPanel = !!(current && panel);
+  const panelVisto = current ? panelPara(panel, current) : null;
+  const showPanel = !!panelVisto;
   const onPath = usePathOpener(current, (p) => { setFilePath(p); setPrefs({ panel: 'archivos' }); });
-  const cls = ['win', prefs.sidebar ? '' : 'no-side', showPanel ? 'with-panel' : '', showPanel && prefs.panelWide ? 'panel-wide' : ''].join(' ');
+  const cls = ['win', prefs.sidebar ? '' : 'no-side', showPanel ? 'with-panel' : '', showPanel && prefs.panelWide ? 'panel-wide' : '', panelVisto === 'encargos' ? 'panel-enc' : ''].join(' ');
   return (
     <div className={cls}>
-      <TitleBar current={current} panel={showPanel ? panel : null} toggle={toggle} />
+      <TitleBar current={current} panel={panelVisto} toggle={toggle} />
       <Sidebar sel={current?.id} />
       <main className={'main' + (route.view === 'session' && current && split.length ? ` split n${split.length + 1}` : '')}>
         {route.view === 'session' && current && (split.length
@@ -95,7 +97,7 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
         {route.view === 'recipes' && <Recetas />}
         {route.view === 'connectors' && <Conectores />}
       </main>
-      {showPanel && current && <Panel s={current} kind={panel!} filePath={filePath} onClose={close} />}
+      {showPanel && current && <Panel s={current} kind={panelVisto!} filePath={filePath} onClose={close} />}
       <StatusBar />
     </div>
   );
@@ -135,6 +137,7 @@ function TitleBar({ current, panel, toggle }: { current?: Session; panel: string
       </div>
       <div className="tb-right">
         {current && <>
+          {current.batutaId && !current.rutina && <BotonEncargos s={current} on={panel === 'encargos'} onClick={() => toggle('encargos')} />}
           <button className={'tb-btn' + (prefs.split.length ? ' on' : '')} onClick={splitMenu.open} title="Ver varias sesiones a la vez"><Icon n="split" /></button>
           <button className={'tb-btn' + (panel === 'terminal' ? ' on' : '')} onClick={() => toggle('terminal')} title="Terminal"><Icon n="terminal" /></button>
           <button className={'tb-btn' + (panel === 'cambios' ? ' on' : '')} onClick={() => toggle('cambios')} title="Cambios"><Icon n="branch" />{files ? <span className="count">{files}</span> : null}</button>
@@ -318,7 +321,7 @@ function MobileShell({ route, current }: ShellProps) {
     <div className="win">
       <MobileChatHead s={current} toggle={toggle} />
       <main className="main"><SessionView s={current} onPath={onPath} /></main>
-      {panel && <Panel s={current} kind={panel} filePath={filePath} onClose={close} />}
+      {panelPara(panel, current) && <Panel s={current} kind={panel!} filePath={filePath} onClose={close} />}
     </div>
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
@@ -342,11 +345,13 @@ function MobileChatHead({ s, toggle }: { s: Session; toggle: (k: any) => void })
   const project = useStore((st) => st.projects.find((p) => p.id === s.projectId));
   const more = useMenu(), sess = useMenu();
   const ind = s.status === 'ended' ? 'ended' : indicator(s, items);
+  const chatBatuta = !!s.batutaId && !s.rutina;
   const c = ind === 'needs' ? 'var(--att)' : ind === 'working' ? 'var(--work)' : ind === 'fail' ? 'var(--err)' : ind === 'done' ? 'var(--ok)' : 'var(--t3)';
   return (
-    <div className="m-chathead">
+    <div className={'m-chathead' + (chatBatuta ? ' con-enc' : '')}>
       <button className="round" style={{ background: 'none' }} onClick={() => go('')} aria-label="Volver"><Icon n="left" size={22} /></button>
       <button className="ct" onClick={sess.open}><b>{s.name}</b><span><span className="dotc" style={{ ['--c' as any]: c }} />{ind === 'ended' ? 'Cerrada' : STATUS_TEXT[ind]}{project ? ` · ${project.name}` : ''}</span></button>
+      {chatBatuta && <BotonEncargos s={s} className="round" onClick={() => toggle('encargos')} />}
       <button className="round" onClick={more.open} aria-label="Más"><Icon n="more" /></button>
       {more.anchor && <Popover anchor={more.anchor} onClose={more.close} align="right">
         <MenuItem icon="terminal" label="Terminal" onClick={() => { more.close(); toggle('terminal'); }} />

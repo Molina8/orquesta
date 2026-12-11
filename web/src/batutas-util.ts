@@ -1,7 +1,7 @@
 // Estado de una batuta a partir de sus trabajos (sesiones), sin tocar el DOM: se prueba sin navegador.
 import type { Item, Session } from './store';
 import type { Estado } from './munecos';
-import { indicator } from './util';
+import { indicator, type Indicator } from './util';
 
 /** Los trabajos de una batuta, lo último primero. */
 export const ordenTrabajos = (sessions: Session[], batutaId: string) =>
@@ -54,3 +54,32 @@ export function seccionesLista<T extends EnLista>(bs: T[]) {
 /** Orden para colocar algo entre dos vecinos (arrastrar y soltar). */
 export const ordenEntre = (antes?: number, despues?: number) =>
   antes !== undefined && despues !== undefined ? (antes + despues) / 2 : antes !== undefined ? antes + 1 : despues !== undefined ? despues - 1 : Date.now();
+
+const DIA = 24 * 3600e3;
+const GRUPOS: [string, string[]][] = [['Te necesita', ['needs']], ['Falló', ['fail']], ['Trabajando', ['working', 'starting']], ['En pausa', ['queued']], ['Por revisar', ['done']]];
+/**
+ * El panel «Encargos» del chat de una batuta: sus hijas agrupadas por estado (como la pestaña Estado de la barra
+ * izquierda). Las que ya terminaron y viste se quedan en «Terminadas», en gris, durante un día.
+ */
+export function encargosBatuta(sessions: Session[], chatId: string, items: Record<string, Item[]>, ahora = Date.now()) {
+  const vivas = hijasEnMarcha(sessions, chatId, items);
+  const ya = new Set(vivas.map((h) => h.s.id));
+  const terminadas = sessions
+    .filter((s) => s.parentId === chatId && !ya.has(s.id) && (s.lastActivity || 0) >= ahora - DIA)
+    .sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0))
+    .map((s) => ({ s, ind: 'ended' as Indicator }));
+  return [
+    ...GRUPOS.map(([titulo, inds]) => ({ titulo, hijas: vivas.filter((h) => inds.includes(h.ind)) })),
+    { titulo: 'Terminadas', hijas: terminadas },
+  ].filter((g) => g.hijas.length);
+}
+
+/** El panel se abre solo la primera vez que la batuta lanza hijas (en escritorio); después manda lo que elegiste. */
+export const autoAbrirEncargos = (o: { hijas: number; decidido: boolean; movil: boolean }) => o.hijas > 0 && !o.decidido && !o.movil;
+
+/** Vista dividida con la hija al lado del chat: sin repetirla y como mucho tres a la vez (se va la más antigua). */
+export const abrirAlLado = (split: string[], id: string) => (split.includes(id) ? split : [...split, id].slice(-3));
+
+/** Qué panel de la derecha se ve en esta sesión: el de encargos, solo en el chat de una batuta. */
+export const panelPara = <P extends string>(panel: P | null, s: { batutaId?: string | null; rutina?: string | null }): P | null =>
+  panel === 'encargos' && (!s.batutaId || s.rutina) ? null : panel;

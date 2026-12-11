@@ -88,3 +88,43 @@ test('trabajosDeBatuta: el muñeco cuenta también lo que hacen las hijas que la
   assert.deepEqual(t.map((s) => s.id).sort(), ['chat', 'h']);
   assert.equal(estadoBatuta(t, {}).estado, 'necesita');
 });
+
+import { abrirAlLado, autoAbrirEncargos, encargosBatuta, panelPara } from '../src/batutas-util.ts';
+
+test('encargosBatuta: por estado, como la pestaña Estado; las terminadas, en gris un día y luego fuera', () => {
+  const ahora = 100 * 3600e3;
+  const h = (id: string, o: Partial<Session>) => ses({ id, parentId: 'chat', batutaId: null, lastActivity: ahora - 60e3, ...o });
+  const g = encargosBatuta([
+    h('trabaja', { status: 'working' }),
+    h('necesita', { status: 'needs_you' }),
+    h('lista', { status: 'idle', stoppedAt: ahora - 10, seenAt: ahora - 100 }),
+    h('cerrada-hoy', { status: 'ended', lastActivity: ahora - 3 * 3600e3 }),
+    h('vista-hoy', { status: 'idle', stoppedAt: ahora - 200, seenAt: ahora - 100 }),
+    h('cerrada-vieja', { status: 'ended', lastActivity: ahora - 25 * 3600e3 }),
+    ses({ id: 'ajena', parentId: 'otro', status: 'working' }),
+  ], 'chat', {}, ahora);
+  assert.deepEqual(g.map((x) => [x.titulo, x.hijas.map((y) => y.s.id)]), [
+    ['Te necesita', ['necesita']], ['Trabajando', ['trabaja']], ['Por revisar', ['lista']], ['Terminadas', ['vista-hoy', 'cerrada-hoy']],
+  ]);
+});
+
+test('autoAbrirEncargos: solo la primera vez que hay hijas, y nunca en el móvil', () => {
+  assert.equal(autoAbrirEncargos({ hijas: 1, decidido: false, movil: false }), true);
+  assert.equal(autoAbrirEncargos({ hijas: 0, decidido: false, movil: false }), false);
+  assert.equal(autoAbrirEncargos({ hijas: 2, decidido: true, movil: false }), false, 'después recuerda lo que eligió');
+  assert.equal(autoAbrirEncargos({ hijas: 2, decidido: false, movil: true }), false);
+});
+
+test('abrirAlLado: la hija entra en la vista dividida junto al chat, sin repetirse y como mucho tres', () => {
+  assert.deepEqual(abrirAlLado([], 'h1'), ['h1']);
+  assert.deepEqual(abrirAlLado(['h1'], 'h1'), ['h1']);
+  assert.deepEqual(abrirAlLado(['a', 'b', 'c'], 'h1'), ['b', 'c', 'h1']);
+});
+
+test('panelPara: el panel de encargos solo existe en el chat de una batuta', () => {
+  assert.equal(panelPara('encargos', ses({ batutaId: 'b1' })), 'encargos');
+  assert.equal(panelPara('encargos', ses({ batutaId: 'b1', rutina: 't1' })), null);
+  assert.equal(panelPara('encargos', ses({ batutaId: null })), null);
+  assert.equal(panelPara('cambios', ses({ batutaId: null })), 'cambios');
+  assert.equal(panelPara(null, ses({})), null);
+});

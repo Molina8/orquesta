@@ -306,7 +306,7 @@ function ReportRow({ it, s }: { it: Item; s: Session }) {
   const desc = espera ? `te necesita: se lo ha contado ${quien}` : names.length > 1 ? `han terminado y le han pasado el resultado ${quien}` : `ha terminado y le ha pasado el resultado ${quien}`;
   return (
     <div className={'act-wrap' + (open ? ' open' : '')} data-turn={it.id}>
-      <button className="act agent" onClick={() => setOpen(!open)}>
+      <button className="act agent aviso" onClick={() => setOpen(!open)}>
         <span className="lead">{espera ? <i className="pt pregunta" /> : <Icon n="checkc" />}</span>
         <span className="who">{names.length ? names.join(' y ') : 'Una hija'}</span>
         <span className="desc">{desc}</span>

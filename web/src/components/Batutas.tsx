@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
-import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado } from '../util';
-import { estadoBatuta, hijasEnMarcha, ordenEntre, seccionesLista, trabajosDeBatuta } from '../batutas-util';
+import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator } from '../util';
+import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
@@ -189,36 +189,101 @@ export function BatutasLateral({ sel }: { sel?: string }) {
   </>;
 }
 
-/** En el chat de la batuta: las sesiones hijas que tiene en marcha (el código lo delega en ellas), con su punto de estado. Un toque las abre. */
-export function EncargosBatuta({ s }: { s: Session }) {
+// ---------- encargos: las sesiones de código que lanza desde su chat ----------
+const esMovil = () => matchMedia('(max-width: 820px)').matches;
+const DECIDIDO = 'orq-encargos-decidido';
+/** Ya has abierto o cerrado el panel tú: no se vuelve a abrir solo. */
+export const encargosDecidido = () => localStorage.setItem(DECIDIDO, '1');
+
+/** Hijas en marcha del chat de una batuta (lo urgente primero), para la tira, los botones de cabecera y el panel. */
+export function useHijasEnMarcha(chatId?: string) {
   const sessions = useStore((st) => st.sessions);
   const items = useStore((st) => st.items);
-  const projects = useStore((st) => st.projects);
-  const hijas = useMemo(() => hijasEnMarcha(sessions, s.id, items), [sessions, items, s.id]);
-  const [abierta, setAbierta] = useState(true);
-  if (!hijas.length) return null;
+  return useMemo(() => (chatId ? hijasEnMarcha(sessions, chatId, items) : []), [sessions, items, chatId]);
+}
+
+/** Abre una hija: en escritorio, al lado del chat de la batuta (vista dividida); en el móvil, a pantalla completa. */
+export function abrirHija(id: string) {
+  if (esMovil()) { go(`s/${id}`); return; }
+  setPrefs({ split: abrirAlLado(getPrefs().split, id) });
+}
+
+/** Una hija en la tira o en el panel: la fila de la barra lateral, con su punto de estado, su proyecto y qué hace. */
+function FilaHija({ h, ind }: { h: Session; ind: Indicator }) {
+  const p = useStore((st) => st.projects.find((x) => x.id === h.projectId));
+  const terminada = ind === 'ended';
+  const que = terminada ? (h.status === 'ended' ? 'Cerrada' : 'Terminada') : ind === 'done' || ind === 'fail' ? STATUS_TEXT[ind] : sessionSubtitle(h, ind);
+  return <button className={'row' + (terminada ? ' ended' : '')} onClick={() => abrirHija(h.id)} title={`Abrir «${h.name}»`}>
+    <SessionGlyph s={terminada ? { ...h, status: 'ended' } : h} ind={ind} />
+    <div style={{ minWidth: 0 }}>
+      <div className="rt">{h.name}</div>
+      <div className="rs">{p && <span className="rp">{p.name} · </span>}{que}{h.rama && !terminada ? <span className="rp"> · {h.rama.branch}</span> : null}</div>
+    </div>
+    {h.lastActivity && ind !== 'working' && ind !== 'starting' ? <span className="rtime">{ago(h.lastActivity)}</span> : <span />}
+  </button>;
+}
+
+const resumenHijas = (hijas: { ind: string }[]) => {
   const cuenta = (inds: string[], uno: string, varios: string) => { const n = hijas.filter((h) => inds.includes(h.ind)).length; return n ? `${n} ${n === 1 ? uno : varios}` : ''; };
-  const resumen = [cuenta(['needs'], 'te necesita', 'te necesitan'), cuenta(['fail'], 'falló', 'fallaron'), cuenta(['working', 'starting'], 'trabajando', 'trabajando'),
+  return [cuenta(['needs'], 'te necesita', 'te necesitan'), cuenta(['fail'], 'falló', 'fallaron'), cuenta(['working', 'starting'], 'trabajando', 'trabajando'),
     cuenta(['queued'], 'en pausa', 'en pausa'), cuenta(['done'], 'por revisar', 'por revisar')].filter(Boolean).join(' · ');
+};
+
+/**
+ * Tira «Encargos» arriba del chat de la batuta. En escritorio se esconde con el panel abierto (sería la misma lista dos
+ * veces); en el móvil empieza plegada en una línea. La primera vez que hay hijas, abre el panel (solo en escritorio).
+ */
+export function EncargosBatuta({ s }: { s: Session }) {
+  const hijas = useHijasEnMarcha(s.id);
+  const panel = usePrefs().panel;
+  const [abierta, setAbierta] = useState(() => !esMovil());
+  useEffect(() => {
+    if (!autoAbrirEncargos({ hijas: hijas.length, decidido: !!localStorage.getItem(DECIDIDO), movil: esMovil() })) return;
+    encargosDecidido();
+    setPrefs({ panel: 'encargos' });
+  }, [hijas.length]);
+  if (!hijas.length || (panel === 'encargos' && !esMovil())) return null;
   return <div className="todo-wrap">
     <button className="todo enc" onClick={() => setAbierta(!abierta)} aria-expanded={abierta} title="Sesiones de código que ha lanzado desde este chat">
       <b>Encargos</b>
       <span className="enc-pts">{hijas.map((h) => <i key={h.s.id} className={'pt ' + (puntoEstado(h.ind) || '')} />)}</span>
-      <span className="cur">{resumen}</span>
+      <span className="cur">{resumenHijas(hijas)}</span>
       <Icon n={abierta ? 'down' : 'right'} size={13} />
     </button>
-    {abierta && <div className="encargos">{hijas.map(({ s: h, ind }) => {
-      const p = projects.find((x) => x.id === h.projectId);
-      return <button key={h.id} className="row" onClick={() => go(`s/${h.id}`)} title={`Abrir «${h.name}»`}>
-        <SessionGlyph s={h} ind={ind} />
-        <div style={{ minWidth: 0 }}>
-          <div className="rt">{h.name}</div>
-          <div className="rs">{p && <span className="rp">{p.name} · </span>}{ind === 'done' || ind === 'fail' ? STATUS_TEXT[ind] : sessionSubtitle(h, ind)}</div>
-        </div>
-        {h.lastActivity && ind !== 'working' && ind !== 'starting' ? <span className="rtime">{ago(h.lastActivity)}</span> : <span />}
-      </button>;
-    })}</div>}
+    {abierta && <div className="encargos">{hijas.map(({ s: h, ind }) => <FilaHija key={h.id} h={h} ind={ind} />)}</div>}
   </div>;
+}
+
+/** Botón de cabecera del panel: cuántas hijas hay en marcha y el punto de lo más urgente. */
+export function BotonEncargos({ s, on, onClick, className = 'tb-btn' }: { s: Session; on?: boolean; onClick: () => void; className?: string }) {
+  const hijas = useHijasEnMarcha(s.id);
+  const punto = hijas[0] ? puntoEstado(hijas[0].ind) : null;
+  return <button className={className + ' enc-b' + (on ? ' on' : '')} onClick={onClick}
+    title={`Encargos${hijas.length ? `: ${resumenHijas(hijas)}` : ''}`} aria-label={`Encargos${hijas.length ? ` (${hijas.length})` : ''}`}>
+    <Icon n="bot" size={className === 'round' ? 19 : 16} />{hijas.length > 0 && <span className="count">{hijas.length}</span>}
+    {punto && <i className={'pt enc-pt ' + punto} />}
+  </button>;
+}
+
+/** Panel «Encargos» (a la derecha; en el móvil, a pantalla completa): sus hijas por estado y las terminadas del último día. */
+export function EncargosPanel({ s, head }: { s: Session; head: (title: string, sub: string, tools?: React.ReactNode) => React.ReactNode }) {
+  const sessions = useStore((st) => st.sessions);
+  const items = useStore((st) => st.items);
+  const b = useBatutas()?.find((x) => x.id === s.batutaId);
+  const grupos = useMemo(() => encargosBatuta(sessions, s.id, items), [sessions, items, s.id]);
+  const vivas = grupos.filter((g) => g.titulo !== 'Terminadas').flatMap((g) => g.hijas);
+  const necesitan = vivas.filter((h) => h.ind === 'needs').length;
+  return <>
+    {head(`Encargos${b ? ` de ${b.nombre}` : ''}`, vivas.length ? `${vivas.length} en marcha${necesitan ? ` · ${necesitan} te ${necesitan === 1 ? 'necesita' : 'necesitan'}` : ''}` : 'Nada en marcha')}
+    <div className="panel-body enc-panel">
+      {!grupos.length && <div className="panel-empty">Cuando le pidas algo que toque código, lanzará sesiones de código y las verás aquí con su estado.</div>}
+      {grupos.map((g) => <div key={g.titulo}>
+        <div className="st-label">{g.titulo}<span className="t3" style={{ fontWeight: 400 }}>{g.hijas.length}</span></div>
+        {g.hijas.map(({ s: h, ind }) => <FilaHija key={h.id} h={h} ind={ind} />)}
+      </div>)}
+    </div>
+    {grupos.length > 0 && <div className="panel-foot enc-foot">{esMovil() ? 'Toca una para abrirla.' : 'Toca una para abrirla al lado del chat.'} Las terminadas se van solas al cabo de un día.</div>}
+  </>;
 }
 
 /** Bienvenida del chat de una batuta, antes del primer mensaje. */

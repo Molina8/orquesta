@@ -236,7 +236,7 @@ export const useRoute = () => useSyncExternalStore((l) => { routeListeners.add(l
 const currentSessionId = () => (route.view === 'session' && document.visibilityState === 'visible' ? route.id : null);
 
 // ---------- preferencias ----------
-export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow; /** Modo código (proyectos y sesiones) o modo bot (batutas). */ modo?: 'codigo' | 'bot' };
+export type Prefs = { theme: 'dark' | 'light' | 'auto'; sideTab: 'proyectos' | 'estado'; sort: 'manual' | 'reciente' | 'prioridad'; sidebar: boolean; panel: null | 'terminal' | 'cambios' | 'archivos' | 'web' | 'encargos'; panelWide: boolean; split: string[]; folded: string[]; sendHow: SendHow; /** Modo código (proyectos y sesiones) o modo bot (batutas). */ modo?: 'codigo' | 'bot' };
 const PREFS_KEY = 'orq-prefs';
 let prefs: Prefs = { theme: 'dark', sideTab: 'proyectos', sort: 'manual', sidebar: true, panel: null, panelWide: false, split: [], folded: [], sendHow: 'ahora', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
 // Antes la vista dividida guardaba una sola sesión.
