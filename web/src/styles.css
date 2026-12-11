@@ -230,6 +230,33 @@ code.link { cursor: pointer; } code.link:hover { text-decoration: underline; }
 .btn.no { color: var(--err); }
 .btn:disabled { opacity: .5; cursor: default; }
 .cmd { font-family: var(--mono); font-size: 12px; background: var(--s2); border-radius: 7px; padding: 8px 10px; color: var(--text); margin: 2px 0 4px; white-space: pre-wrap; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+/* Casilla marcada: con su tilde (antes era un cuadrado lleno). */
+.radio.sq.on { position: relative; }
+.radio.sq.on::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* Formulario de secretos */
+.sec-nombre { font-family: var(--mono); font-size: 12px; }
+.sec-donde { font-size: 12.5px; color: var(--t2); margin: -2px 0 10px; overflow-wrap: anywhere; }
+.sec-donde a { color: var(--work); text-decoration: none; } .sec-donde a:hover { text-decoration: underline; }
+.sec-donde a svg { margin-left: 3px; vertical-align: -1px; }
+.campo-sec { position: relative; }
+.campo-sec .input { padding-right: 42px; }
+.campo-sec .input:not(:placeholder-shown) { font-family: var(--mono); font-size: 13px; }
+.campo-sec .input:disabled { opacity: .6; }
+.campo-sec.mal .input { border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.campo-sec .ver { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 30px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--t2); }
+.campo-sec .ver:hover { color: var(--text); background: var(--s3); }
+.campo-sec .ver[aria-pressed="true"] { color: var(--text); }
+.sec-nota { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--t3); margin-top: 7px; }
+.sec-nota svg { flex: none; }
+.ask .err { color: var(--err); font-size: 12.5px; margin-top: 6px; }
+.sec-opciones { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sec-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--t2); min-height: 32px; }
+.sec-check { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); text-align: left; min-height: 32px; }
+.sec-check b { font-weight: 500; } .sec-check > span:nth-child(2) { flex: 1; min-width: 0; } .sec-check small { color: var(--t3); font-size: 12px; margin-left: auto; padding-left: 8px; }
+.sec-check .radio { margin-top: 0; flex: none; }
+.sec-ya { display: flex; gap: 7px; align-items: center; font-size: 13px; color: var(--t2); } .sec-ya svg { color: var(--ok); }
+.sec-hecho { display: flex; gap: 8px; align-items: center; padding: 10px 15px; color: var(--t2); font-size: 13.5px; background: none; border-color: var(--border); }
+.sec-hecho svg { color: var(--ok); flex: none; } .sec-hecho.no svg { color: var(--t3); }
 .field, .input { width: 100%; padding: 9px 12px; border-radius: 9px; background: var(--s2); border: 1px solid var(--border); font-size: 13.5px; outline: none; }
 .field:focus, .input:focus { border-color: var(--border-2); background: var(--s3); }
 textarea.input { resize: vertical; min-height: 70px; line-height: 1.5; }
@@ -411,6 +438,9 @@ button.chip:hover { background: var(--s2); }
   .composer { padding: 0 10px; margin: 6px auto calc(8px + var(--safe-b)); }
   .cbox { border-radius: 20px; padding: 10px 10px 7px 14px; }
   .cbox textarea { font-size: 16px; }
+  .campo-sec .input { font-size: 16px; padding-top: 11px; padding-bottom: 11px; }
+  .sec .btns .btn { flex: 1; padding: 10px 14px; }
+  .sec-check small { display: none; }
   .todo-wrap { padding: 0 14px; }
   .todo { padding: 8px 0 0; }
   .panel { position: fixed; inset: 0; z-index: 30; border: 0; padding-top: var(--safe-t); }

@@ -1,8 +1,8 @@
 // Tarjetas que esperan tu respuesta: preguntas, permisos y planes.
 import { useState } from 'react';
 import { Icon } from '../icons';
-import { act, type Pending, type Session } from '../store';
-import { base } from '../util';
+import { act, agentName, api, type Pending, type Session } from '../store';
+import { base, dondeConseguir } from '../util';
 import { Markdown } from './Markdown';
 import { CampoSecreto } from './Boveda';
 
@@ -147,32 +147,56 @@ function SecretCard({ s, p }: { s: Session; p: Pending }) {
   const [valor, setValor] = useState('');
   const [ambito, setAmbito] = useState<'proyecto' | 'todos'>(i.proyecto ? 'proyecto' : 'todos');
   const [env, setEnv] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const decide = async (body: object) => { setBusy(true); try { await act(s.id, 'decide', { reqId: p.reqId, ...body }); setValor(''); } catch { setBusy(false); } };
-  const guardar = () => { if (valor) decide({ behavior: 'allow', valor, ambito, env }); };
-  const url = typeof i.donde === 'string' && /^https:\/\/\S+$/.test(i.donde) ? i.donde : null;
+  const [estado, setEstado] = useState<'' | 'enviando' | 'guardado' | 'no'>('');
+  const [error, setError] = useState('');
+  // Sin aviso flotante: el error se queda en la tarjeta, junto a lo que hay que corregir.
+  const decide = async (body: { behavior: 'allow' | 'deny'; [k: string]: unknown }) => {
+    setEstado('enviando'); setError('');
+    try { await api(`/api/sessions/${s.id}/decide`, { body: { reqId: p.reqId, ...body } }); setValor(''); setEstado(body.behavior === 'allow' ? 'guardado' : 'no'); }
+    catch (e: any) { setEstado(''); setError(e?.message || 'No se pudo enviar'); }
+  };
+  const limpio = valor.trim();
+  const guardar = () => { if (limpio && estado !== 'enviando') decide({ behavior: 'allow', valor: limpio, ambito, env }); };
+  const d = dondeConseguir(typeof i.donde === 'string' ? i.donde : '');
+  const carpeta = String(i.carpeta || '').split('/').filter(Boolean).pop();
+  const busy = estado === 'enviando';
+  if (estado === 'guardado' || estado === 'no') return (
+    <div className={'ask sec-hecho' + (estado === 'no' ? ' no' : '')}>
+      <Icon n={estado === 'guardado' ? 'checkc' : 'x'} size={15} />
+      <span>{estado === 'guardado' ? <>Guardado. {agentName(s)} ya puede usar <code>{i.nombre}</code>.</> : <>No le has dado <code>{i.nombre}</code>.</>}</span>
+    </div>
+  );
   return (
-    <div className="ask">
-      <div className="ah"><Icon n="lock" />Secreto <span style={{ fontFamily: 'var(--mono, monospace)' }}>{i.nombre}</span></div>
+    <div className="ask sec">
+      <div className="ah"><Icon n="lock" />Secreto <span className="sec-nombre">{i.nombre}</span></div>
       <div className="q">{i.motivo || `Necesita ${i.nombre}`}</div>
-      {i.donde && <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Se consigue en {url ? <a href={url} target="_blank" rel="noreferrer noopener">{url}</a> : i.donde}</div>}
+      {i.donde && <div className="sec-donde">Se consigue en {d.antes}{d.url && <a href={d.url} target="_blank" rel="noreferrer noopener">{d.texto}<Icon n="external" size={12} /></a>}{d.despues}</div>}
       {!otro ? <>
-        <div className="t3" style={{ fontSize: 13 }}>Ya tienes {i.nombre} en la bóveda.</div>
+        <div className="sec-ya"><Icon n="checkc" size={14} />Ya lo tienes en la bóveda.</div>
+        {error && <div className="err" role="alert">{error}</div>}
         <div className="btns">
-          <button className="btn go" disabled={busy} onClick={() => decide({ behavior: 'allow', usar: true, env: true })}>Usar el guardado</button>
+          <button className="btn go" disabled={busy} onClick={() => decide({ behavior: 'allow', usar: true, env: true })}>{busy ? 'Enviando…' : 'Usar el guardado'}</button>
           <button className="btn" disabled={busy} onClick={() => setOtro(true)}>Dar otro</button>
           <button className="btn no" disabled={busy} onClick={() => decide({ behavior: 'deny' })}>No dar</button>
         </div>
       </> : <>
-        <CampoSecreto value={valor} onChange={setValor} onEnter={guardar} autoFocus />
-        {i.proyecto && <>
-          <button className="opt" onClick={() => setAmbito('proyecto')}><span className={'radio' + (ambito === 'proyecto' ? ' on' : '')} /><div>Solo este proyecto</div></button>
-          <button className="opt" onClick={() => setAmbito('todos')}><span className={'radio' + (ambito === 'todos' ? ' on' : '')} /><div>Todos los proyectos<small>También para otras sesiones y batutas</small></div></button>
-        </>}
-        <button className="opt" onClick={() => setEnv(!env)}><span className={'radio sq' + (env ? ' on' : '')} /><div>Escribirlo en el .env<small title={`${i.carpeta}/.env`}>En la carpeta {String(i.carpeta || '').split('/').filter(Boolean).pop()}, fuera de git</small></div></button>
-        <div className="t3" style={{ fontSize: 12, marginTop: 4 }}>La IA no verá el valor: se guarda cifrado en esta máquina.</div>
+        <CampoSecreto value={valor} onChange={(v) => { setValor(v); setError(''); }} onEnter={guardar} autoFocus disabled={busy} invalido={!!error} />
+        <div className="sec-nota"><Icon n="shield" size={13} />Se guarda cifrado en esta máquina. La IA no lo verá.</div>
+        {error && <div className="err" role="alert">{error}</div>}
+        <div className="sec-opciones">
+          {i.proyecto && <div className="sec-fila">
+            <span>Guardar para</span>
+            <div className="seg" role="radiogroup" aria-label="Guardar para">
+              <button type="button" role="radio" aria-checked={ambito === 'proyecto'} className={ambito === 'proyecto' ? 'on' : ''} onClick={() => setAmbito('proyecto')}>Este proyecto</button>
+              <button type="button" role="radio" aria-checked={ambito === 'todos'} className={ambito === 'todos' ? 'on' : ''} onClick={() => setAmbito('todos')} title="También para otras sesiones y batutas">Todos</button>
+            </div>
+          </div>}
+          <button type="button" className="sec-check" role="checkbox" aria-checked={env} onClick={() => setEnv(!env)} title={`${i.carpeta}/.env`}>
+            <span className={'radio sq' + (env ? ' on' : '')} /><span>Escribirlo en el .env{carpeta ? <> de <b>{carpeta}</b></> : null}</span><small>fuera de git</small>
+          </button>
+        </div>
         <div className="btns">
-          <button className="btn go" disabled={busy || !valor} onClick={guardar}>Guardar</button>
+          <button className="btn go" disabled={busy || !limpio} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar'}</button>
           <button className="btn no" disabled={busy} onClick={() => decide({ behavior: 'deny' })}>No dar</button>
         </div>
       </>}
