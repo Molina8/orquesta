@@ -1,6 +1,6 @@
 [package]
 name = "orquesta"
-version = "1.18.0"
+version = "1.19.0"
 description = "Orquesta: tus sesiones de Claude Code del mini PC, en una ventana"
 edition = "2021"
 
