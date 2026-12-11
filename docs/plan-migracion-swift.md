@@ -12,13 +12,14 @@
    - **El motor** (`server/`, unas 5 800 líneas de TypeScript): maneja tmux, Claude Code, los agentes ACP, git, la base de datos, el MCP, los avisos, la bóveda…
    - **La cara** (`web/` + `desktop/`, unas 5 900 líneas de React, 1 100 de CSS y 240 de Rust): lo que ves y tocas.
 2. **Lo que pides (velocidad, diseño elegante, sensación nativa) está casi todo en la cara.** El motor no es lo que hace lenta la app: lo lento es el webview, el arranque de la PWA, el teclado de iOS en Safari y las limitaciones de la web en el iPhone (micro, avisos, segundo plano).
-3. **Propuesta: migración por fases, siempre con la app actual funcionando al lado.**
-   - **Fase 1-4: apps nativas SwiftUI** (iPhone y Mac, con iPad casi gratis) que hablan con el **mismo motor de ahora**. Al terminar, tienes ya toda la experiencia nativa.
-   - **Fase 5: el motor se muda al Mac mini** (sigue en TypeScript, con lo poco que es solo de Linux adaptado a macOS) y la app de Mac lo arranca y lo vigila: **una sola app** en el Mac mini.
-   - **Fase 6 (con punto de decisión): el motor se reescribe en Swift**, módulo a módulo, pasando los mismos tests de contrato que el de TypeScript. Solo cuando las fases anteriores estén estables.
-4. **Nada se apaga hasta que lo nuevo hace todo lo de antes.** Hay una tabla de paridad (§4) que se va marcando, y la web sigue servida por el motor hasta que la retires tú.
-5. **Lo que se gana con lo nativo** (§5): permitir o denegar un permiso **desde el propio aviso**, actividad en vivo en la Isla Dinámica, widgets, Siri y Atajos, compartir desde cualquier app a una sesión, dictado con texto en vivo en el propio iPhone, Handoff entre iPhone y Mac, barra de menús en el Mac, varias ventanas, Quick Look, terminal nativa y un diseño con Liquid Glass.
-6. **Necesitas el Apple Developer Program** (99 €/año) para los avisos push nativos, TestFlight y firmar la app de Mac. Sin eso no hay avisos nativos.
+3. **El motor se queda en el mini PC Linux.** Es el servidor principal y no se muda. «Solo macOS e iOS» se refiere a las **apps** (lo que tocas); el motor sigue siendo un servicio en Linux al que las apps llegan por Tailscale, como hoy.
+4. **Propuesta: migración por fases, siempre con la app actual funcionando al lado.**
+   - **Fase 1-4: apps nativas SwiftUI** (iPhone y Mac, con iPad casi gratis) que hablan con el **motor del mini PC Linux**. Al terminar, tienes ya toda la experiencia nativa.
+   - **Fase 5 (opcional): el Mac mini como segunda máquina.** El motor TypeScript se hace portable (Linux y macOS) para que el Mac mini pueda llevar su propia Orquesta, que eliges en el selector de servidores como ya se hace hoy. El mini PC Linux sigue siendo el principal.
+   - **Fase 6 (con punto de decisión, probablemente no): reescribir el motor en Swift.** Tendría que funcionar en Linux, y eso le quita casi todas sus ventajas (§8). La recomendación es **mantener el motor en TypeScript**.
+5. **Nada se apaga hasta que lo nuevo hace todo lo de antes.** Hay una tabla de paridad (§4) que se va marcando, y la web sigue servida por el motor hasta que la retires tú.
+6. **Lo que se gana con lo nativo** (§5): permitir o denegar un permiso **desde el propio aviso**, actividad en vivo en la Isla Dinámica, widgets, Siri y Atajos, compartir desde cualquier app a una sesión, dictado con texto en vivo en el propio iPhone, Handoff entre iPhone y Mac, barra de menús en el Mac, varias ventanas, Quick Look, terminal nativa y un diseño con Liquid Glass.
+7. **Necesitas el Apple Developer Program** (99 €/año) para los avisos push nativos, TestFlight y firmar la app de Mac. Sin eso no hay avisos nativos.
 
 ---
 
@@ -84,7 +85,7 @@ Sacado del propio código:
 1. Apps **nativas** para **iPhone y Mac** (iPad incluido sin coste extra) con todas las funciones de hoy.
 2. Más **rápidas** (arranque inmediato, chats largos fluidos, sin recargas) y más **bonitas** (diseño propio sobre SwiftUI y Liquid Glass).
 3. Aprovechar lo que la web no puede: avisos con acciones, Isla Dinámica, widgets, Siri, compartir, Handoff, barra de menús.
-4. A la larga, **todo en Swift**: también el motor, viviendo en el Mac mini.
+4. **El motor sigue en el mini PC Linux** como servidor principal, sin interrupciones. Si se quiere, el Mac mini puede ser una segunda Orquesta (fase 5).
 
 **Reglas** (las de siempre en este repositorio)
 
@@ -105,9 +106,18 @@ Sacado del propio código:
 |---|---|---|---|
 | **A. Solo la cara en Swift** | Apps SwiftUI contra el motor TypeScript actual | Riesgo bajo; todo lo visible mejora pronto; el motor ya está probado | El motor sigue en Node |
 | **B. Todo en Swift de golpe** | Reescribir motor y cara a la vez | Un solo lenguaje desde el principio | Meses sin nada usable; dos fuentes de fallos a la vez; se pierde la red de seguridad |
-| **C. Por fases: A, luego el motor al Mac, luego el motor en Swift** | A + mudanza + reescritura gradual con tests de contrato | Siempre hay algo funcionando; cada fase se puede parar y ya ha valido la pena | Durante un tiempo conviven TypeScript y Swift |
+| **C. Por fases: A, luego el motor portable, y el motor en Swift solo si compensa** | A + motor que también corre en macOS + reescritura opcional | Siempre hay algo funcionando; cada fase se puede parar y ya ha valido la pena | Durante un tiempo conviven TypeScript y Swift |
 
-**Recomendación: C.** La ganancia que buscas (velocidad percibida y diseño) llega entera con la cara nativa. La reescritura del motor da coherencia (un solo lenguaje, modelos compartidos, integración con macOS), pero no hace que los agentes vayan más rápido: ellos son el cuello de botella, no Node. Por eso va al final y con un punto de decisión.
+**Recomendación: C, con el motor en TypeScript en el mini PC Linux.** La ganancia que buscas (velocidad percibida y diseño) llega entera con la cara nativa. Como el motor tiene que seguir en Linux, reescribirlo en Swift pierde lo que lo hacía interesante (Llavero, `launchd`, métricas de macOS, una sola app en el Mac). Además, no haría que los agentes fueran más rápidos: ellos son el cuello de botella, no Node.
+
+### 3.1 bis. Qué implica que el motor se quede en Linux
+
+- **Para las apps, nada.** Hablan con el motor por HTTP y WebSocket a través de Tailscale, como la web de hoy. Les da igual en qué sistema corra.
+- **Avisos nativos (APNs), Live Activities y acciones desde el aviso: funcionan igual.** El motor de Linux habla directamente con Apple por HTTP/2 con tu clave `.p8`; no hace falta ningún Mac en medio.
+- **El dictado en el dispositivo** (iPhone/Mac) no depende del motor. El faster-whisper del mini PC se queda como alternativa.
+- **No hay mudanza de datos**: `~/.orquesta`, los proyectos y las sesiones de tmux siguen donde están.
+- **Las actualizaciones del motor** siguen igual (`git pull` + `systemctl --user restart`, botón «Actualizar ahora»).
+- **El Mac mini no es imprescindible para usar Orquesta.** Sí lo es para *desarrollar* las apps (Xcode solo existe en macOS) y puede ser, si quieres, una segunda Orquesta.
 
 ### 3.2 Arquitectura final
 
@@ -120,15 +130,17 @@ Sacado del propio código:
    App iOS/iPadOS    App macOS        Widgets y         App Intents       Extensión de
    (SwiftUI)         (SwiftUI+AppKit)  Live Activities   (Siri, Atajos)    compartir / avisos
 
-                       Motor (fase 5: TypeScript en el Mac mini · fase 6: Swift «OrquestaMotor»)
-                       arrancado y vigilado por la app de Mac como agente de inicio (launchd)
+                                 │  Tailscale (https / wss)
+                                 ▼
+          Motor TypeScript en el mini PC Linux (principal, systemd, como hoy)
+          └─ opcional (fase 5): segunda Orquesta en el Mac mini, elegible en el selector de servidores
 ```
 
 - **Un proyecto Xcode** `apple/Orquesta.xcodeproj` (o Tuist/XcodeGen para que el proyecto sea texto revisable en las PR; recomendado **XcodeGen**, `project.yml`) con:
   - `OrquestaKit` (Swift Package local): todo lo que no es pantalla. Se prueba con `swift test` sin simulador.
   - `OrquestaUI` (Swift Package local): sistema de diseño (colores, tipografía, componentes, muñecos).
   - Destinos: `Orquesta-iOS`, `Orquesta-macOS`, `OrquestaWidgets`, `OrquestaShare` (extensión de compartir), `OrquestaNotificaciones` (extensión de servicio de avisos), `OrquestaIntents`.
-  - Fase 6: `OrquestaMotor` (Swift Package ejecutable) que reutiliza los modelos de `OrquestaKit`, así cliente y motor **no pueden desincronizarse**.
+  - Cliente y motor no comparten lenguaje, así que la sincronía se garantiza con los ejemplos del contrato probados en los dos lados (§7).
 - **Mínimos: iOS 26 y macOS 26.** Dan Liquid Glass, `SpeechAnalyzer` (dictado en el dispositivo), Foundation Models (IA local de Apple) y lo último de SwiftUI. El Mac mini nuevo y tu iPhone ya los cumplen.
 - **Swift 6** con concurrencia estricta: la conexión en vivo es un `actor`; el estado de pantalla, `@Observable` en el `MainActor`.
 
@@ -366,49 +378,35 @@ Las semanas son orientativas, trabajando con agentes y con revisión tuya en cad
 - Live Activities, widgets, App Intents (Siri, Atajos, Centro de Control), Spotlight, extensión de compartir, Handoff, Foundation Models opcional, Face ID.
 - Pulido de diseño y animaciones con tu revisión.
 
-### Fase 5 — El motor se muda al Mac mini (≈ 2 semanas)
-Sigue siendo TypeScript; solo se adapta lo que hoy es de Linux:
+### Fase 5 (opcional) — El Mac mini como segunda Orquesta (≈ 1-2 semanas)
+El mini PC Linux **sigue siendo el principal y no se toca**. Esta fase solo hace que el mismo motor TypeScript corra **también** en macOS, por si quieres que el Mac mini lleve sus propios proyectos y agentes. Se elige en el selector de servidores, como ya se hace hoy con otras máquinas.
 
-| Hoy (Linux) | En macOS |
+Lo que hoy es solo de Linux se envuelve para que funcione en los dos sistemas, **sin cambiar nada en Linux** (los tests se pasan en los dos):
+
+| Hoy (Linux) | En macOS (además, no en lugar de) |
 |---|---|
-| `/proc/stat`, `/proc/meminfo`, `/proc/uptime` (`system.ts`, `monitor.ts`) | `os.cpus()`/`os.totalmem()` de Node y `vm_stat`/`sysctl`, o un pequeño ayudante en Swift |
-| `/proc/<pid>/cwd` (`monitor.ts`, `preview.ts`) | `lsof -a -d cwd -p <pid>` o `proc_pidinfo` |
+| `/proc/stat`, `/proc/meminfo`, `/proc/uptime` (`system.ts`, `monitor.ts`) | `os.cpus()`/`os.totalmem()` de Node y `vm_stat`/`sysctl` |
+| `/proc/<pid>/cwd` (`monitor.ts`, `preview.ts`) | `lsof -a -d cwd -p <pid>` |
 | `systemctl --user restart` (`actualizaciones.ts`) | `launchctl kickstart` del agente de inicio |
-| Servicio `systemd` + `loginctl enable-linger` | **Agente de inicio (launchd)** registrado por la app de Mac con `SMAppService`; el Mac mini con inicio de sesión automático, sin reposo y «arrancar tras un corte de luz» |
-| `faster-whisper` en Python | Innecesario si dictan los clientes; si se quiere en el servidor, WhisperKit o `SpeechAnalyzer` en el propio Mac |
-| `tailscale serve` | Igual con la versión independiente de Tailscale para macOS (la que trae la orden `tailscale`); comprobarlo en la fase 0 |
+| Servicio `systemd` + `loginctl enable-linger` | Agente de inicio (`launchd`), con inicio de sesión automático, sin reposo y arranque tras un corte de luz |
+| `faster-whisper` en Python | Igual, o nada si dictan los clientes |
+| `tailscale serve` | Igual, con la versión independiente de Tailscale para macOS (comprobarlo en la fase 0) |
 
-- La app de Mac gana la sección **«Este Mac es el servidor»**: arrancar/parar el motor, ver su registro, actualizarlo. El motor de Node puede ir **dentro de la app** (runtime de Node incluido y firmado) para que sea una sola instalación.
-- **Mudanza de datos**: copiar `~/.orquesta/` (base de datos, config, bóveda) y los proyectos; script `scripts/mudanza.sh` probado antes en una copia. Las sesiones de tmux vivas no se mudan: se cierran limpias y se reanudan en el Mac.
-- El mini PC Linux puede quedarse como **«otra máquina»** en el selector (con su motor TypeScript) o jubilarse. Decisión tuya (§11).
-- **Terminada cuando**: llevas una semana trabajando con el motor en el Mac mini sin incidencias.
+- Cada máquina guarda sus datos y sus sesiones: no hay mudanza ni copia de `~/.orquesta`.
+- La app de Mac puede añadir una sección «Este Mac también es servidor» (arrancar o parar su motor y ver su registro).
+- **Terminada cuando**: desde el iPhone cambias entre el mini PC y el Mac mini en el selector y las dos funcionan.
 
-### Fase 6 — Motor en Swift (≈ 8-12 semanas, con punto de decisión al empezar)
+### Fase 6 — ¿Motor en Swift? (recomendación: no, salvo que cambie algo)
 
-**Antes de empezar se decide si merece la pena.** Ventajas reales: un solo lenguaje y modelos compartidos (imposible que app y motor se desincronicen), integración directa con macOS (Llavero para la bóveda, `launchd`, `SpeechAnalyzer`, métricas del sistema sin trucos), menos memoria, un solo instalable. Coste: reescribir unas 5 800 líneas que ya funcionan.
+Con el motor en Linux, reescribirlo en Swift tendría que funcionar en Linux. Swift funciona en Linux (Hummingbird, GRDB y swift-crypto lo soportan), pero se pierde lo que hacía atractiva la reescritura:
 
-Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va asumiendo rutas una a una; lo que aún no tiene, lo reenvía al de TypeScript. Cada módulo se da por bueno cuando pasa **los mismos tests de contrato** (§7) y los equivalentes de `server/test/*.test.ts`.
+- Nada de Llavero, `launchd`, `SpeechAnalyzer`, `libproc` ni `CryptoKit`: en Linux habría que usar lo mismo que hoy (`/proc`, archivo de clave, faster-whisper).
+- No hay «una sola app» que lleve el motor dentro.
+- El coste sigue siendo reescribir unas 5 800 líneas que ya funcionan y están probadas, sin ganar velocidad (los agentes son el cuello de botella).
 
-| Módulo TypeScript | En Swift | Notas |
-|---|---|---|
-| `index.ts` (HTTP + WebSocket) | **Hummingbird 2** (SwiftNIO, `async/await`) con WebSocket | Mismas rutas y mensajes |
-| `db.ts` (node:sqlite) | **GRDB.swift** | Mismo archivo `orquesta.db` y mismo esquema: sin migración de datos |
-| `tmux.ts`, `sessions.ts`, `transcript.ts` | `Process`/`swift-subprocess` para tmux; lectura del transcript JSONL con `DispatchSource` | El corazón: se porta el último, con más tests |
-| `index.ts › /pty` (node-pty) | `forkpty` de Darwin envuelto en un `actor` | |
-| `acp.ts` | JSON-RPC por stdin/stdout en un `actor` | Antigravity, solo ACP |
-| `mcp.ts`, `puerta.ts`, `externo.ts` | **SDK oficial de MCP para Swift** (servidor HTTP) | |
-| `oauth.ts` | Hummingbird + `swift-crypto` | Portar con sus tests tal cual: es seguridad |
-| `boveda.ts` (AES-256-GCM, clave en archivo) | **CryptoKit**, clave en el **Llavero** del Mac | Lectura del formato actual para migrar sin perder secretos |
-| `push.ts` (Web Push) + `apns.ts` | APNs nativo; Web Push solo si se mantiene la web | |
-| `monitor.ts`, `system.ts` | `host_statistics64`, `sysctl`, `libproc` | |
-| `preview.ts`, `selector.ts` | Proxy en Hummingbird | |
-| `servidores.ts` (túneles SSH) | `Process` con `ssh -L`, vigilado | |
-| `rutinas.ts`, `batutas*.ts`, `ramas.ts`, `traspaso.ts`, `agentes.ts`, `conectores.ts`, `contexto.ts`, `models.ts`, `files.ts`, `extras.ts`, `instrucciones.ts`, `tareas.ts` | Traducción directa | Lógica pura: lo más fácil |
-| `actualizaciones.ts` | Desaparece: el motor va dentro de la app de Mac, que se actualiza con Sparkle | |
+**Por eso el plan deja el motor en TypeScript.** La única ventaja que quedaría, compartir los modelos entre app y motor, la cubren los ejemplos del contrato probados en los dos lados (§7). Si algún día se decide hacerlo, el método sería el «estrangulador»: un motor Swift al lado del de TypeScript que va asumiendo rutas una a una y pasa los mismos tests de contrato. La correspondencia de módulos queda en el Anexo C como referencia.
 
-- **Terminada cuando**: el motor de TypeScript lleva dos semanas apagado sin echar nada en falta, y todos los tests de contrato pasan contra el de Swift.
-
-**Total orientativo**: fases 0-4 (todo lo visible nativo) ≈ 3-4 meses; fases 5-6 ≈ 2-3 meses más.
+**Total orientativo**: fases 0-4 (todo lo visible nativo) ≈ 3-4 meses; la fase 5, si se hace, 1-2 semanas más.
 
 ---
 
@@ -418,7 +416,7 @@ Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va
 - **Motor falso** para las apps: un pequeño servidor de pruebas que sirve los ejemplos del contrato y simula `/ws`; así las pantallas se prueban sin agentes reales (como ya hace `server/test/agente-falso.mjs`).
 - **Tests de instantánea** de las pantallas clave en claro y oscuro, iPhone y Mac.
 - **UI tests** (XCUITest) de los recorridos críticos: dar de alta un servidor, enviar un mensaje, aprobar un permiso, abrir la terminal.
-- **Contrato en los dos lados** (§7) y, en la fase 6, la batería de `server/test` reescrita contra el motor Swift.
+- **Contrato en los dos lados** (§7). Los tests del motor (`server/test`) siguen en Linux y, si se hace la fase 5, también en un ejecutor macOS.
 - CI: los tests de ahora siguen en `tests.yml`; se añade un trabajo macOS para `apple/`.
 
 ---
@@ -426,7 +424,7 @@ Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va
 ## 10. Publicación y actualizaciones
 
 - **iPhone/iPad**: **TestFlight** (pruebas internas, sin revisión de Apple; cada versión dura 90 días y se renueva sola con cada publicación). Si algún día se publica para otros, App Store.
-- **Mac**: **fuera de la Mac App Store** (su *sandbox* no deja manejar tmux, agentes ni carpetas de proyectos libremente). Firmada con *Developer ID*, notarizada por Apple, en `.dmg`, y actualizaciones con **Sparkle 2**.
+- **Mac**: **fuera de la Mac App Store**. Como cliente podría entrar en ella, pero si el Mac mini lleva además su propia Orquesta (fase 5), su *sandbox* no deja manejar tmux, agentes ni carpetas de proyectos; y fuera de la tienda no hay revisión de Apple en cada versión. Firmada con *Developer ID*, notarizada por Apple, en `.dmg`, y actualizaciones con **Sparkle 2**.
 - **Flujo de versiones** (el de ahora, ampliado): al fusionar una PR, «Publicar versión» sube el número según la etiqueta; `scripts/version.mjs` también pone la versión en `apple/project.yml`; un trabajo macOS compila, firma, notariza, adjunta el `.dmg` y el `appcast.xml` a la release y sube la build de iOS a TestFlight.
 - **Secretos del repositorio nuevos**: certificado Developer ID (`.p12` + contraseña), clave de App Store Connect, clave EdDSA de Sparkle (copia local en `~/.sparkle`, como hoy con `~/.tauri`). La clave `.p8` de APNs **no** va al repositorio: vive en tu máquina.
 
@@ -437,9 +435,9 @@ Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va
 1. **¿Te das de alta en el Apple Developer Program?** Sin él no hay avisos nativos ni TestFlight (solo instalación desde Xcode, que caduca cada 7 días). *Recomendado: sí.*
 2. **¿Mínimo iOS 26 / macOS 26?** *Recomendado: sí* (Liquid Glass y dictado en el dispositivo).
 3. **¿iPad sí o no?** Sale casi gratis. *Recomendado: sí, sin diseño específico al principio.*
-4. **¿Qué pasa con el mini PC Linux** al mudar el motor? Quedarse como segunda máquina (y entonces el motor TypeScript se mantiene para él) o jubilarlo.
-5. **¿Fase 6 (motor en Swift)?** Se decide al acabar la fase 5, con datos.
-6. **¿Cuándo se retira la web y la app Tauri?** *Recomendado*: la web, congelada como reserva hasta acabar la fase 5; Tauri (y Windows), fuera al terminar la fase 3.
+4. **¿Quieres que el Mac mini lleve también su propia Orquesta** (fase 5), además del mini PC Linux, que sigue siendo el principal? *Recomendado: decidirlo cuando ya lo tengas; no bloquea nada.*
+5. **¿Motor en Swift (fase 6)?** *Recomendado: no*, mientras el motor tenga que vivir en Linux.
+6. **¿Cuándo se retira la web y la app Tauri?** *Recomendado*: la web, congelada como reserva (el motor la sigue sirviendo, no cuesta nada); Tauri (y Windows), fuera al terminar la fase 3.
 7. **IA local de Apple** (resúmenes en el propio dispositivo): ¿la quieres? Es opcional.
 
 ---
@@ -453,11 +451,10 @@ Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va
 | Chats muy largos que no van fluidos en SwiftUI | Carga por tramos ya existe; plan B con `UICollectionView`/`NSCollectionView` |
 | Renderizar Markdown igual de bien que la web | Parser de Apple (`swift-markdown`) y render propio, con los ejemplos reales de chats como tests de instantánea |
 | Avisos que no llegan (APNs mal configurado) | Botón «Enviar aviso de prueba» (ya existe la ruta), registro de errores de APNs en el monitor |
-| El Mac mini se duerme o se reinicia | `SMAppService` + inicio de sesión automático + sin reposo + arranque tras corte de luz; aviso al volver |
-| Perder secretos o datos en la mudanza | Copia completa de `~/.orquesta`, script probado en una copia, la bóveda se lee antes de dar por buena la mudanza |
-| Reescritura del motor que se eterniza | Punto de decisión, método estrangulador (siempre funciona) y orden de lo más fácil a lo más delicado |
+| Romper el motor de Linux al hacerlo portable (fase 5) | Lo de macOS va *además* de lo de Linux, detrás de una comprobación del sistema; los tests pasan en Linux y en macOS en CI |
+| Si el Mac mini lleva una Orquesta y se duerme o se reinicia | Agente de inicio + inicio de sesión automático + sin reposo + arranque tras corte de luz; el mini PC Linux sigue siendo el principal |
 | Términos de los agentes (Antigravity) | Mismas reglas: solo ACP; se conservan los tests que lo comprueban |
-| Dependencias de terceros abandonadas | Pocas y sustituibles: SwiftTerm, Sparkle, GRDB, Hummingbird, KeyboardShortcuts; Markdown con el parser de Apple |
+| Dependencias de terceros abandonadas | Pocas y sustituibles: SwiftTerm, Sparkle, KeyboardShortcuts; Markdown con el parser de Apple |
 
 ---
 
@@ -479,7 +476,6 @@ Método «estrangulador»: el motor Swift arranca al lado del de TypeScript y va
 | Atajo global (Mac) | KeyboardShortcuts | Atajo configurable por el usuario |
 | Actualizaciones (Mac) | Sparkle 2 | Estándar de facto fuera de la App Store |
 | Proyecto | XcodeGen | Proyecto Xcode como texto revisable en las PR |
-| Motor (fase 6) | Hummingbird 2, GRDB.swift, swift-crypto, SDK de MCP para Swift | Servidor `async/await`, SQLite, cifrado, MCP oficial |
 
 Todo lo demás es del sistema: SwiftUI, Observation, SwiftData, URLSession, Network, UserNotifications, ActivityKit, WidgetKit, App Intents, CoreSpotlight, Speech, AVKit, PDFKit, QuickLook, WebKit, Charts, CryptoKit, LocalAuthentication, ServiceManagement, FoundationModels.
 
@@ -504,3 +500,24 @@ Todo lo demás es del sistema: SwiftUI, Observation, SwiftData, URLSession, Netw
 | `components/Partitura.tsx`, `Historial.tsx`, `Recetas.tsx`, `Palette.tsx` | `App/Compartido/{Partitura,Historial,Rutinas}/`, `App/macOS/Paleta/` |
 | `components/Ajustes.tsx`, `Servidor.tsx`, `Agentes.tsx`, `Conectores.tsx`, `Boveda.tsx`, `AgentePersonal.tsx`, `Servidores.tsx` | `App/Compartido/Ajustes/…` |
 | `desktop/src-tauri/*` | `App/macOS/` (`MenuBarExtra`, atajo global, Sparkle) |
+
+## Anexo C. Referencia: correspondencia de módulos si algún día se reescribe el motor en Swift
+
+Solo como referencia (ver fase 6). En Linux, las filas que mencionan Llavero, `libproc` o CryptoKit se resolverían con archivo de clave, `/proc` y swift-crypto.
+
+| Módulo TypeScript | En Swift | Notas |
+|---|---|---|
+| `index.ts` (HTTP + WebSocket) | **Hummingbird 2** (SwiftNIO, `async/await`) con WebSocket | Mismas rutas y mensajes |
+| `db.ts` (node:sqlite) | **GRDB.swift** | Mismo archivo `orquesta.db` y mismo esquema: sin migración de datos |
+| `tmux.ts`, `sessions.ts`, `transcript.ts` | `Process`/`swift-subprocess` para tmux; lectura del transcript JSONL con `DispatchSource` | El corazón: se porta el último, con más tests |
+| `index.ts › /pty` (node-pty) | `forkpty` de Darwin envuelto en un `actor` | |
+| `acp.ts` | JSON-RPC por stdin/stdout en un `actor` | Antigravity, solo ACP |
+| `mcp.ts`, `puerta.ts`, `externo.ts` | **SDK oficial de MCP para Swift** (servidor HTTP) | |
+| `oauth.ts` | Hummingbird + `swift-crypto` | Portar con sus tests tal cual: es seguridad |
+| `boveda.ts` (AES-256-GCM, clave en archivo) | **CryptoKit**, clave en el **Llavero** del Mac | Lectura del formato actual para migrar sin perder secretos |
+| `push.ts` (Web Push) + `apns.ts` | APNs nativo; Web Push solo si se mantiene la web | |
+| `monitor.ts`, `system.ts` | `host_statistics64`, `sysctl`, `libproc` | |
+| `preview.ts`, `selector.ts` | Proxy en Hummingbird | |
+| `servidores.ts` (túneles SSH) | `Process` con `ssh -L`, vigilado | |
+| `rutinas.ts`, `batutas*.ts`, `ramas.ts`, `traspaso.ts`, `agentes.ts`, `conectores.ts`, `contexto.ts`, `models.ts`, `files.ts`, `extras.ts`, `instrucciones.ts`, `tareas.ts` | Traducción directa | Lógica pura: lo más fácil |
+| `actualizaciones.ts` | Desaparece: el motor va dentro de la app de Mac, que se actualiza con Sparkle | |
