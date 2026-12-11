@@ -160,6 +160,16 @@ svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-widt
 .a th, .a td { border: 1px solid var(--border-2); padding: 5px 10px; text-align: left; } .a th { background: var(--s1); font-weight: 600; }
 .a pre { background: var(--s1); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
 .a pre code { background: none; padding: 0; color: var(--text); font-size: inherit; }
+/* El mensaje se pinta por bloques (.mb): el espaciado es el mismo que si fuera una pieza. */
+.a .mb > p:last-child { margin-bottom: .55em; } .a .mb:last-child > p:last-child { margin-bottom: 0; }
+/* Mientras se escribe: lo recién llegado se funde, y al final un punto tenue que respira dice que sigue. */
+.a.vivo .nuevo { animation: aparece 260ms ease-out both; }
+@keyframes aparece { from { opacity: 0; } }
+.a.vivo .mb:last-child > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.a.vivo .mb:last-child > :is(ul, ol):last-child > li:last-child:not(:has(> p, > ul, > ol))::after {
+  content: ''; display: inline-block; width: .42em; height: .42em; margin-left: .35em; border-radius: 50%;
+  background: var(--t2); vertical-align: .12em; animation: pulse 1.1s ease-in-out infinite;
+}
 code, .path { font-family: var(--mono); font-size: 12.8px; color: var(--code); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
 code.link { cursor: pointer; } code.link:hover { text-decoration: underline; }
 .act { display: flex; align-items: center; gap: 9px; padding: 7px 11px; border-radius: 9px; background: var(--s1); border: 1px solid var(--border); font-size: 13.5px; width: 100%; text-align: left; min-width: 0; }
@@ -220,6 +230,33 @@ code.link { cursor: pointer; } code.link:hover { text-decoration: underline; }
 .btn.no { color: var(--err); }
 .btn:disabled { opacity: .5; cursor: default; }
 .cmd { font-family: var(--mono); font-size: 12px; background: var(--s2); border-radius: 7px; padding: 8px 10px; color: var(--text); margin: 2px 0 4px; white-space: pre-wrap; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+/* Casilla marcada: con su tilde (antes era un cuadrado lleno). */
+.radio.sq.on { position: relative; }
+.radio.sq.on::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* Formulario de secretos */
+.sec-nombre { font-family: var(--mono); font-size: 12px; }
+.sec-donde { font-size: 12.5px; color: var(--t2); margin: -2px 0 10px; overflow-wrap: anywhere; }
+.sec-donde a { color: var(--work); text-decoration: none; } .sec-donde a:hover { text-decoration: underline; }
+.sec-donde a svg { margin-left: 3px; vertical-align: -1px; }
+.campo-sec { position: relative; }
+.campo-sec .input { padding-right: 42px; }
+.campo-sec .input:not(:placeholder-shown) { font-family: var(--mono); font-size: 13px; }
+.campo-sec .input:disabled { opacity: .6; }
+.campo-sec.mal .input { border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.campo-sec .ver { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 30px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--t2); }
+.campo-sec .ver:hover { color: var(--text); background: var(--s3); }
+.campo-sec .ver[aria-pressed="true"] { color: var(--text); }
+.sec-nota { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--t3); margin-top: 7px; }
+.sec-nota svg { flex: none; }
+.ask .err { color: var(--err); font-size: 12.5px; margin-top: 6px; }
+.sec-opciones { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sec-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--t2); min-height: 32px; }
+.sec-check { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); text-align: left; min-height: 32px; }
+.sec-check b { font-weight: 500; } .sec-check > span:nth-child(2) { flex: 1; min-width: 0; } .sec-check small { color: var(--t3); font-size: 12px; margin-left: auto; padding-left: 8px; }
+.sec-check .radio { margin-top: 0; flex: none; }
+.sec-ya { display: flex; gap: 7px; align-items: center; font-size: 13px; color: var(--t2); } .sec-ya svg { color: var(--ok); }
+.sec-hecho { display: flex; gap: 8px; align-items: center; padding: 10px 15px; color: var(--t2); font-size: 13.5px; background: none; border-color: var(--border); }
+.sec-hecho svg { color: var(--ok); flex: none; } .sec-hecho.no svg { color: var(--t3); }
 .field, .input { width: 100%; padding: 9px 12px; border-radius: 9px; background: var(--s2); border: 1px solid var(--border); font-size: 13.5px; outline: none; }
 .field:focus, .input:focus { border-color: var(--border-2); background: var(--s3); }
 textarea.input { resize: vertical; min-height: 70px; line-height: 1.5; }
@@ -401,6 +438,9 @@ button.chip:hover { background: var(--s2); }
   .composer { padding: 0 10px; margin: 6px auto calc(8px + var(--safe-b)); }
   .cbox { border-radius: 20px; padding: 10px 10px 7px 14px; }
   .cbox textarea { font-size: 16px; }
+  .campo-sec .input { font-size: 16px; padding-top: 11px; padding-bottom: 11px; }
+  .sec .btns .btn { flex: 1; padding: 10px 14px; }
+  .sec-check small { display: none; }
   .todo-wrap { padding: 0 14px; }
   .todo { padding: 8px 0 0; }
   .panel { position: fixed; inset: 0; z-index: 30; border: 0; padding-top: var(--safe-t); }
@@ -609,7 +649,9 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .switch i { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .switch.on { background: var(--ok); } .switch.on i { left: 17px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-.modal select.input { appearance: auto; }
+/* Selectores de los diálogos: la flecha nativa queda pegada al borde; en su lugar, el chevron de lucide con aire a la derecha. */
+.modal select.input, .modal select.input:focus { appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B9099' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 15px; text-overflow: ellipsis; cursor: pointer; }
+[data-theme="light"] .modal select.input, [data-theme="light"] .modal select.input:focus { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236A6F78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 .modal .check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text); margin-top: 14px; }
 .days { display: flex; gap: 6px; } .days button { width: 36px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--s2); font-weight: 500; }
 .days button.on { background: var(--text); color: var(--bg); border-color: transparent; }

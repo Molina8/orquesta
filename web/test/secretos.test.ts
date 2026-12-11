@@ -25,3 +25,23 @@ test('extraerSecreto: devuelve el trozo exacto, para quitarlo del mensaje', () =
   const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----';
   assert.equal(extraerSecreto(`toma:\n${pem}\ny ya`)!.valor, pem);
 });
+
+import { dondeConseguir } from '../src/util.ts';
+
+test('dondeConseguir: una dirección se enseña corta y se puede pulsar', () => {
+  assert.deepEqual(dondeConseguir('https://dashboard.stripe.com/test/apikeys'), { antes: '', url: 'https://dashboard.stripe.com/test/apikeys', texto: 'dashboard.stripe.com/test/apikeys', despues: '' });
+  assert.deepEqual(dondeConseguir('https://www.github.com/settings/tokens/'), { antes: '', url: 'https://www.github.com/settings/tokens/', texto: 'github.com/settings/tokens', despues: '' });
+});
+
+test('dondeConseguir: la dirección dentro de una frase también se enlaza', () => {
+  const d = dondeConseguir('En https://console.cloud.google.com/apis, apartado Credenciales');
+  assert.equal(d.antes, 'En ');
+  assert.equal(d.url, 'https://console.cloud.google.com/apis');
+  assert.equal(d.texto, 'console.cloud.google.com/apis');
+  assert.equal(d.despues, ', apartado Credenciales');
+});
+
+test('dondeConseguir: sin dirección (o sin https) queda como texto', () => {
+  assert.deepEqual(dondeConseguir('Pídesela a tu administrador'), { antes: 'Pídesela a tu administrador', url: null, texto: '', despues: '' });
+  assert.equal(dondeConseguir('http://inseguro.com/clave').url, null);
+});
