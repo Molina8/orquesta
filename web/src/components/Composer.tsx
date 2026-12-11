@@ -9,6 +9,7 @@ import { EFFORTS, MODES, effortLabel, extraerSecreto, familyOf, modeInfo, modelH
 import { ofrecerGuardarClave } from './Boveda';
 import { Thumbs } from './Media';
 import { useDictation } from '../voice';
+import { soltarMicro } from '../micro';
 import { ContextButton } from './ContextPop';
 import { MenuItem, Popover, Ring, useMenu } from './ui';
 
@@ -151,6 +152,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
       if (r === null) return;
       if (r !== 'enviar') { setD({ k: key, text: r, atts }); setDraft(key, { text: r, atts: saved(atts) }); return; }
     }
+    soltarMicro(); // que no se quede el icono de micro activo en el iPhone tras enviar lo dictado
     const paths = atts.map((a) => a.path);
     const urls = atts.map((a) => a.url);
     const k = key, kept = saved(atts);
