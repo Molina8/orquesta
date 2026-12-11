@@ -529,6 +529,7 @@ html.ios-app .toast-box { top: calc(var(--safe-t) + 92px); }
 .tile .tl-v { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .tile .tl-s { font-size: 12px; color: var(--t3); margin-top: 2px; }
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 820px) { .charts { grid-template-columns: 1fr; } }
 .chart { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 6px; min-width: 0; overflow: hidden; }
 .chart .ch-t { display: flex; justify-content: space-between; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
 .chart .ch-t span { color: var(--t2); font-weight: 400; font-variant-numeric: tabular-nums; } .chart .ch-t b { color: var(--text); font-weight: 600; }

@@ -43,6 +43,8 @@ export class Session {
   /** Qué tareas siguen en segundo plano (según el último aviso «Stop»). */
   tareas: TareaFondo[] = [];
   asleep = false; // cerrada por el vigilante tras mucho tiempo en reposo
+  /** Parada por el pánico o por la RAM: lo que tenga en cola no se le manda solo hasta que se quite la parada. */
+  retenida = false;
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
   busySince = 0;
@@ -77,7 +79,7 @@ export class Session {
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
       statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
-      queue: this.queue.map((x) => ({ id: x.id, text: x.text })),
+      queue: this.queue.map((x) => ({ id: x.id, text: x.text })), retenida: this.retenida && brake.hard,
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
       acp: this.isAcp ? { context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model, modes: this.acpInfo?.modes || [], mode: this.acpInfo?.mode || null, name: this.acpInfo?.agent } : null,
     };
@@ -125,6 +127,11 @@ async function reportToParent(s: Session) {
     if (fresh.some((i) => !i.hidden)) bus.emit('items', s.id, fresh.filter((i) => !i.hidden));
   }
   if (s.status !== 'idle') return; // ha vuelto a trabajar: ya avisará cuando acabe
+  if (brake.hard) {
+    // Parada en curso: la directora no debe volver a ponerse en marcha (ni a darle más trabajo). Lo lee al quitar la parada.
+    enqueue(parent, `[Orquesta] La sesión hija «${s.row.name}» (${s.id.slice(0, 8)}) se ha parado por el freno de Orquesta (${brake.reason}). No le mandes más trabajo hasta que se quite.`);
+    return;
+  }
   const its = sessionItems(s);
   let lastUser = -1; for (let i = its.length - 1; i >= 0; i--) if (its[i].kind === 'user') { lastUser = i; break; }
   const turn = its.slice(lastUser + 1).filter((i) => i.kind === 'assistant');
@@ -148,9 +155,35 @@ async function launchQueued() {
     }
   } finally { launching = false; }
 }
-/** Freno de recursos: mientras está puesto, lo nuevo espera en cola (lo gestiona el vigilante del servidor). */
-export const brake = { on: false, reason: '' };
-export function setBrake(on: boolean, reason = '') { if (brake.on === on) return; brake.on = on; brake.reason = reason; changed(); bus.emit('brake', on, reason); if (!on) launchQueued(); }
+/**
+ * Freno de recursos (lo gestiona el vigilante del servidor y el botón de pánico):
+ * - puesto: las sesiones nuevas se crean en pausa (en cola) y no arranca ninguna de la cola.
+ * - duro (parada): además, nada se reanuda solo: ni los mensajes en cola ni los avisos a la directora.
+ *   Solo sigue la sesión `keep`, si la hay. Lo que escribe el usuario sí llega siempre.
+ */
+export const brake = { on: false, reason: '', hard: false, keep: null as string | null };
+export function setBrake(on: boolean, reason = '', o: { hard?: boolean; keep?: string | null } = {}) {
+  const hard = on && !!o.hard;
+  const keep = hard ? o.keep ?? null : null;
+  if (brake.on === on && brake.reason === (on ? reason : '') && brake.hard === hard && brake.keep === keep) return;
+  const antes = { ...brake };
+  Object.assign(brake, { on, reason: on ? reason : '', hard, keep });
+  if (hard && !antes.hard) for (const s of sessions.values()) s.retenida = s.id !== keep;
+  changed();
+  // Solo se avisa al ponerse o al pasar a parada, no a cada cambio de texto.
+  if (on !== antes.on || (hard && !antes.hard)) bus.emit('brake', on, brake.reason, hard);
+  if (antes.hard && !hard) soltarRetenidas();
+  if (!on) launchQueued();
+}
+/** Al quitar la parada, cada sesión libre recibe lo que tenía en cola. */
+function soltarRetenidas() {
+  for (const s of sessions.values()) {
+    if (!s.retenida) continue;
+    s.retenida = false;
+    if (s.alive && s.status === 'idle' && s.queue.length && s.probe <= Date.now()) flushQueue(s);
+  }
+  changed();
+}
 
 function hookSettings(s: Session) {
   const url = (ev: string) => `${BASE}/hooks/${s.row.token}/${ev}`;
@@ -199,7 +232,7 @@ export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
 export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
-export const startQueued = (s: Session) => launch(s, false);
+export const startQueued = (s: Session) => { s.retenida = false; return launch(s, false); };
 
 export async function createSession(o: CreateOpts) {
   const project = projectFor(o.projectId, o.cwd);
@@ -228,8 +261,8 @@ export async function createSession(o: CreateOpts) {
   const s = new Session(row);
   register(s);
   if (o.prompt || o.attachments?.length) enqueue(s, composeText(o.prompt || '', o.attachments || []));
-  // Las hijas respetan el tope de sesiones a la vez y el freno de recursos: si no hay hueco, esperan en cola.
-  if (o.parentId && (activeKids() >= maxActive() || brake.on)) { s.save({ status: 'queued' }); logStatus(s.id, 'queued'); changed(); return s; }
+  // Con el freno puesto, toda sesión nueva se crea en pausa; las hijas, además, respetan el tope de sesiones a la vez.
+  if (brake.on || (o.parentId && activeKids() >= maxActive())) { s.save({ status: 'queued' }); logStatus(s.id, 'queued'); changed(); return s; }
   await launch(s, false);
   return s;
 }
@@ -385,6 +418,7 @@ function enqueue(s: Session, text: string, front = false) {
 }
 
 async function flushQueue(s: Session) {
+  if (brake.hard && s.retenida) return; // parada: espera a que se quite
   const x = s.queue.shift();
   if (!x) return;
   changed();
@@ -420,6 +454,7 @@ async function sendText(s: Session, text: string) {
 export async function send(s: Session, text: string, attachments: string[] = [], how: 'ahora' | 'cola' | 'parar' = 'ahora') {
   const full = composeText(text, attachments);
   if (!full) return;
+  s.retenida = false; // un mensaje expreso la pone en marcha aunque haya parada
   if (s.status === 'queued') { enqueue(s, full); return; }
   if (!s.alive) { enqueue(s, full); await resumeSession(s); return; }
   if (s.status === 'starting' || s.probe > Date.now()) { enqueue(s, full); return; }

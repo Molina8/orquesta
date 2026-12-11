@@ -247,7 +247,7 @@ function NewSession({ projectId }: { projectId?: string }) {
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
       // El primer mensaje se ve en el chat desde ya, aunque el agente aún esté arrancando.
-      if (prompt.trim() || urls.length) addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
+      if ((prompt.trim() || urls.length) && s.status !== 'queued') addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
       go(`s/${s.id}`);
     } catch (e: any) { toast(e.message, 'err'); setBusy(false); }
   };

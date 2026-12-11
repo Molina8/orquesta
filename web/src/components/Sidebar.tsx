@@ -16,7 +16,7 @@ export function sessionSubtitle(s: Session, ind: Indicator) {
   if (s.pending.length) return pendingHeadline(s.pending[0]);
   if (ind === 'working') return 'Trabajando…';
   if (ind === 'starting') return 'Arrancando…';
-  if (s.status === 'queued') return 'En cola · espera un hueco';
+  if (s.status === 'queued') return 'En pausa · empieza cuando haya hueco';
   if (s.asleep) return 'Dormida · despierta al escribirle';
   if (s.status === 'ended') return 'Cerrada';
   return lineaSesion(s);
@@ -323,7 +323,7 @@ export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onSe
 function BrakeNote() {
   const brake = useStore((s) => s.brake);
   if (!brake.on) return null;
-  return <button className="brake-note" onClick={() => abrirAjustes('limites')} title={brake.reason}><Icon n="pause" size={13} />Freno puesto: lo nuevo espera</button>;
+  return <button className="brake-note" onClick={() => abrirAjustes('limites')} title={brake.reason}><Icon n="pause" size={13} />{brake.hard ? 'Parada: todo quieto' : 'Freno puesto: lo nuevo en pausa'}</button>;
 }
 
 function UpdateNote() {
