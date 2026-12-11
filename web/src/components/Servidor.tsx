@@ -108,7 +108,7 @@ export function Limites() {
     <h2 className="aj-g">Memoria</h2>
     <div className="limits">
       <Limit label="Pausar sesiones nuevas" hint="Las nuevas se crean en pausa y empiezan al bajar" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
-      <Limit label="Parar lo que está en curso" hint="Para todo menos la sesión que miraste la última" value={r.limits.paradaRam} opts={[90, 93, 95, 97]} fmt={(v) => `${v} %`} set={(v) => setLimit('paradaRam', v)} />
+      <Limit label="Parar lo que está en curso" hint="Para todo menos una sesión y duerme las de reposo" value={r.limits.paradaRam} opts={[90, 93, 95, 97]} fmt={(v) => `${v} %`} set={(v) => setLimit('paradaRam', v)} />
       <Limit label="Memoria por sesión" hint="Por encima, el sistema la frena a ella sola (aplica al abrirla)" value={r.limits.memoriaSesion} opts={[2, 3, 4, 6]} fmt={(v) => `${v} GB`} set={(v) => setLimit('memoriaSesion', v)} />
       <Limit label="Dormir sesiones en reposo" hint="Cierra su agente tras ese tiempo sin hacer nada" value={r.limits.dormirHoras} opts={[0, 2, 6, 24]} fmt={(v) => (v ? `${v} h` : 'Nunca')} set={(v) => setLimit('dormirHoras', v)} />
     </div>
