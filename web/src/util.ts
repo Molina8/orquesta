@@ -245,6 +245,27 @@ export const MODES = [
   { id: 'auto', label: 'Auto', hint: 'Decide solo y para en lo arriesgado', c: 'var(--ok)' },
 ];
 export const modeInfo = (m?: string | null) => MODES.find((x) => x.id === m) || (m === 'bypassPermissions' ? { id: m, label: 'Sin permisos', hint: 'Lo hace todo sin preguntar', c: 'var(--err)' } : MODES[0]);
+
+const ACP_MODE_META: Record<string, { hint: string; c: string }> = {
+  default: { hint: 'Te pide permiso antes de cambiar nada', c: 'var(--att)' },
+  manual: { hint: 'Te pide permiso antes de cambiar nada', c: 'var(--att)' },
+  'accept-edits': { hint: 'Edita archivos sin preguntar; pregunta para comandos', c: 'var(--work)' },
+  acceptedits: { hint: 'Edita archivos sin preguntar; pregunta para comandos', c: 'var(--work)' },
+  plan: { hint: 'Solo investiga y te propone un plan', c: 'var(--queue)' },
+  auto: { hint: 'Decide solo y para en lo arriesgado', c: 'var(--ok)' },
+};
+export type AcpModeOption = { id: string; label: string; hint?: string; c: string };
+/** Enriquece los modos que anuncia un agente ACP y añade «Auto» de Orquesta si el agente no lo trae. */
+export function acpModes(modes: { id: string; label: string }[]): AcpModeOption[] {
+  const list: AcpModeOption[] = modes.map((m) => {
+    const meta = ACP_MODE_META[m.id.toLowerCase()];
+    return { ...m, hint: meta?.hint, c: meta?.c || 'var(--t2)' };
+  });
+  if (list.length && !list.some((m) => m.id === 'auto')) {
+    list.push({ id: 'auto', label: 'Auto', hint: ACP_MODE_META.auto.hint, c: ACP_MODE_META.auto.c });
+  }
+  return list;
+}
 const MODEL_HINT: Record<string, string> = { opus: 'El más capaz', sonnet: 'Rápido y equilibrado', haiku: 'El más rápido y barato' };
 export const modelHint = (alias: string) => MODEL_HINT[alias] || '';
 export const EFFORTS = [
@@ -260,20 +281,26 @@ export const familyOf = (m?: string | null) => (m || '').toLowerCase().match(/(o
 export const COLOR_HEX: Record<string, string> = { coral: '#D97757', amber: '#F5B544', green: '#4ADE80', teal: '#2DD4BF', blue: '#7AA2F7', violet: '#9D8CF0', pink: '#F0508C', gray: '#8B9099' };
 export const colorBg = (c: string) => `color-mix(in srgb, ${COLOR_HEX[c] || COLOR_HEX.violet} 20%, transparent)`;
 
-// ---------- uso de la suscripción de Claude (ventana de 5 horas y semanal) ----------
-export type ClaudeUsage = { h5?: number; d7?: number; r5?: number; r7?: number };
-/** La lectura más reciente de cualquier sesión. Si la ventana ya se reinició, vale 0 hasta la próxima lectura. */
-export function claudeUsage(sessions: Session[]): ClaudeUsage | null {
-  const x = sessions.filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
-  if (!x) return null;
-  const now = Date.now(), age = now - x.at!;
+// ---------- uso de las suscripciones (ventana de 5 horas y semanal) ----------
+export type AgentUsage = { h5?: number; d7?: number; r5?: number; r7?: number; at?: number };
+export type ClaudeUsage = AgentUsage;
+/** Normaliza una lectura de cuota (5 h y semanal). Si una ventana ya se reinició, vale 0 hasta la próxima lectura. */
+export function normalizarUso(x: { h5?: number; d7?: number; r5?: number; r7?: number; at?: number } | null | undefined): AgentUsage | null {
+  if (!x || !x.at) return null;
+  const now = Date.now(), age = now - x.at;
   const win = (v: number | undefined, reset: number | undefined, span: number) => {
     if (v === undefined) return { v: undefined, r: undefined };
     if (reset) return reset <= now ? { v: 0, r: undefined } : { v, r: reset };
     return { v: age < span ? v : undefined, r: undefined }; // lecturas antiguas sin hora de reinicio
   };
-  const a = win(x.rate5h, x.reset5h, 5 * 3600e3), b = win(x.rate7d, x.reset7d, 7 * 864e5);
+  const a = win(x.h5, x.r5, 5 * 3600e3), b = win(x.d7, x.r7, 7 * 864e5);
   return { h5: a.v, r5: a.r, d7: b.v, r7: b.r };
+}
+/** La lectura más reciente de cualquier sesión de Claude. Si la ventana ya se reinició, vale 0 hasta la próxima lectura. */
+export function claudeUsage(sessions: Session[]): ClaudeUsage | null {
+  const x = sessions.filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
+  if (!x) return null;
+  return normalizarUso({ h5: x.rate5h, d7: x.rate7d, r5: x.reset5h, r7: x.reset7d, at: x.at });
 }
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 /** «hoy a las 18:40», «mañana a las 09:00», «el jueves a las 10:00». Corto: «18:40», «mañ», «jue». */
@@ -321,13 +348,17 @@ export function lineaSesion(s: Session) {
   return [modelo, s.provider ? PROVEEDOR[s.provider] || s.provider : '', s.rama?.branch || ''].filter(Boolean).join(' · ');
 }
 
-export type UsoCuenta = CuentaSesion & { sesiones: number; tipo: 'ventanas' | 'sin-datos' | 'pago-por-uso'; uso?: ClaudeUsage | null };
-/** Uso por cuenta: Claude con sus ventanas (las da Claude Code), las claves de API pagan por uso y del resto no hay cuota oficial. */
-export function usoPorCuenta(sessions: Session[]): UsoCuenta[] {
+export type UsoCuenta = CuentaSesion & { sesiones: number; tipo: 'ventanas' | 'sin-datos' | 'pago-por-uso'; uso?: AgentUsage | null };
+/** Uso por cuenta: Claude y Antigravity con sus ventanas, las claves de API pagan por uso y del resto no hay cuota oficial. */
+export function usoPorCuenta(sessions: Session[], cuotas?: { antigravity?: AgentUsage }): UsoCuenta[] {
   const abiertas = sessions.filter((s) => s.status !== 'ended');
   const m = new Map<string, UsoCuenta>();
   const claude = cuentaSesion({});
   m.set('claude', { ...claude, sesiones: 0, tipo: 'ventanas', uso: claudeUsage(sessions.filter((s) => cuentaSesion(s).clave === 'claude')) });
+  const agyUso = normalizarUso(cuotas?.antigravity);
+  if (agyUso && (agyUso.h5 !== undefined || agyUso.d7 !== undefined)) {
+    m.set('antigravity', { ...cuentaSesion({ agent: 'antigravity' }), sesiones: 0, tipo: 'ventanas', uso: agyUso });
+  }
   for (const s of abiertas) {
     const c = cuentaSesion(s);
     const x = m.get(c.clave) || { ...c, sesiones: 0, tipo: s.provider ? 'pago-por-uso' : 'sin-datos' as const };

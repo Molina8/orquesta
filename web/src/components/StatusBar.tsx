@@ -18,8 +18,11 @@ function Cuenta({ c }: { c: UsoCuenta }) {
       <Marca id={id} size={13} /><span className="sb-t t3">{c.tipo === 'pago-por-uso' ? 'API' : 'sin cuota'}</span>
     </span>);
   const u = c.uso;
-  const vent = [{ p: u?.h5, r: u?.r5, n: 'ventana de 5 horas' }, { p: u?.d7, r: u?.r7, n: 'semana' }];
-  const peor = Math.max(u?.h5 ?? 0, u?.d7 ?? 0);
+  const vent = [
+    ...(u?.h5 !== undefined || c.agente === 'claude' ? [{ p: u?.h5, r: u?.r5, n: 'ventana de 5 horas' }] : []),
+    ...(u?.d7 !== undefined || c.agente === 'claude' ? [{ p: u?.d7, r: u?.r7, n: 'semana' }] : []),
+  ];
+  const peor = Math.max(0, ...vent.map((v) => v.p ?? 0));
   const tip = vent.map((v) => v.p === undefined ? `${v.n}: sin lectura` : `${v.n}: ${Math.round(v.p)} %` + (v.r ? `, se reinicia ${resetWhen(v.r)} (en ${untilText(v.r)})` : '')).join('\n');
   return (
     <span className="sb-c" title={`${c.nombre}\n${tip}`}>
@@ -35,12 +38,13 @@ function Cuenta({ c }: { c: UsoCuenta }) {
 
 export function StatusBar() {
   const sessions = useStore((s) => s.sessions);
+  const cuotas = useStore((s) => s.cuotas);
   const sys = useStore((s) => s.system);
   const machine = useStore((s) => s.machine);
   // Cada minuto, para que las cuentas atrás avancen.
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
-  const cuentas = useMemo(() => usoPorCuenta(sessions).filter((c) => c.tipo === 'ventanas' || c.sesiones > 0), [sessions, tick]);
+  const cuentas = useMemo(() => usoPorCuenta(sessions, cuotas).filter((c) => c.tipo === 'ventanas' || c.sesiones > 0), [sessions, cuotas, tick]);
   const vivas = sessions.filter((s) => s.alive).length;
   const trabajando = sessions.filter((s) => s.status === 'working' || s.status === 'starting').length;
   const menu = useMenu();

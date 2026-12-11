@@ -3,7 +3,7 @@ import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, toast, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
+import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
 import { COLOR_MARCA, Marca } from '../marcas';
@@ -281,30 +281,37 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
 export function Usage({ onClick }: { onClick?: () => void }) {
   const sys = useStore((s) => s.system);
   const sessions = useStore((s) => s.sessions);
-  // Uso de la suscripción de Claude: la lectura más reciente y cuándo se reinicia cada ventana.
+  const cuotas = useStore((s) => s.cuotas);
+  // Uso de la suscripción principal: la lectura más reciente y cuándo se reinicia cada ventana.
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
-  const u = useMemo(() => claudeUsage(sessions), [sessions, tick]);
+  const uClaude = useMemo(() => claudeUsage(sessions), [sessions, tick]);
+  const uAgy = useMemo(() => normalizarUso(cuotas.antigravity), [cuotas.antigravity, tick]);
+  const usarAgy = !uClaude && !!uAgy && (uAgy.h5 !== undefined || uAgy.d7 !== undefined);
+  const agente = usarAgy ? 'antigravity' : 'claude';
+  const nombreAg = usarAgy ? 'Antigravity' : 'Claude';
+  const u = usarAgy ? uAgy : uClaude;
   const [hover, setHover] = useState(false);
   const menu = useMenu();
   const c = (p: number | undefined, label: React.ReactNode, work?: boolean, tip?: string) => (
     <span title={tip}><span><Ring p={p || 0} c={(p || 0) >= 85 ? 'var(--err)' : (p || 0) >= 70 ? 'var(--att)' : work ? 'var(--work)' : undefined} /><b>{p === undefined ? '–' : `${Math.round(p)}%`}</b></span><small>{label}</small></span>
   );
   const win = (p: number | undefined, reset: number | undefined, name: string, short: string) =>
-    c(p, <><Marca id="claude" size={9} />{reset ? `${short} · ${resetWhen(reset, true)}` : short}</>, false,
-      p === undefined ? `Claude, ${name}: aún no hay lectura` : `Claude, ${name}: ${Math.round(p)} %` + (reset ? `. Se reinicia ${resetWhen(reset)} (dentro de ${untilText(reset)}).` : ''));
+    c(p, <><Marca id={agente} size={9} />{reset ? `${short} · ${resetWhen(reset, true)}` : short}</>, false,
+      p === undefined ? `${nombreAg}, ${name}: aún no hay lectura` : `${nombreAg}, ${name}: ${Math.round(p)} %` + (reset ? `. Se reinicia ${resetWhen(reset)} (dentro de ${untilText(reset)}).` : ''));
   return <>
     <button className="usage" onClick={menu.open} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       title="Uso de cada cuenta" data-hover={hover}>
-      {win(u?.h5, u?.r5, 'la ventana de 5 horas', '5 h')}{win(u?.d7, u?.r7, 'la semana', 'sem')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
+      {(!usarAgy || u?.h5 !== undefined) && win(u?.h5, u?.r5, 'la ventana de 5 horas', '5 h')}{win(u?.d7, u?.r7, 'la semana', 'sem')}{c(sys?.cpu, 'CPU', true)}{c(sys?.ram, 'RAM', true)}
     </button>
     {menu.anchor && <Popover anchor={menu.anchor} onClose={menu.close} up className="uso-pop"><UsoCuentas sessions={sessions} onServidor={() => { menu.close(); onClick?.(); }} /></Popover>}
   </>;
 }
 
-/** Uso de cada cuenta: las ventanas de Claude y lo que se sabe del resto. */
+/** Uso de cada cuenta: las ventanas de Claude/Antigravity y lo que se sabe del resto. */
 export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onServidor: () => void }) {
-  const cuentas = usoPorCuenta(sessions);
+  const cuotas = useStore((s) => s.cuotas);
+  const cuentas = usoPorCuenta(sessions, cuotas);
   const barra = (p: number | undefined, nombre: string, reset?: number) => (
     <div className="uso-win">
       <div className="uso-h"><span>{nombre}</span><b>{p === undefined ? '–' : `${Math.round(p)} %`}</b></div>
@@ -319,9 +326,12 @@ export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onSe
         <div className="uso-t"><span className="sg" style={{ ['--c' as any]: COLOR_MARCA[c.tipo === 'pago-por-uso' ? c.clave : c.agente] }}><Marca id={c.tipo === 'pago-por-uso' ? c.clave : c.agente} size={13} color="inherit" /></span>
           <div><b>{c.nombre}</b><small>{c.cuenta}</small></div>
           <span className="t3">{c.sesiones ? `${c.sesiones} ${c.sesiones === 1 ? 'sesión' : 'sesiones'}` : 'sin sesiones'}</span></div>
-        {c.tipo === 'ventanas' && <>{barra(c.uso?.h5, 'Ventana de 5 horas', c.uso?.r5)}{barra(c.uso?.d7, 'Semana', c.uso?.r7)}</>}
+        {c.tipo === 'ventanas' && <>
+          {(c.uso?.h5 !== undefined || c.agente === 'claude') && barra(c.uso?.h5, 'Ventana de 5 horas', c.uso?.r5)}
+          {(c.uso?.d7 !== undefined || c.agente === 'claude') && barra(c.uso?.d7, 'Semana', c.uso?.r7)}
+        </>}
         {c.tipo === 'pago-por-uso' && <div className="uso-nota">Clave de API: pagas por lo que gastas, sin ventanas de uso.</div>}
-        {c.tipo === 'sin-datos' && <div className="uso-nota">{c.agente === 'antigravity' ? 'Antigravity no ofrece una forma oficial de consultar su cuota.' : `${c.nombre} todavía no le pasa su cuota a Orquesta.`}</div>}
+        {c.tipo === 'sin-datos' && <div className="uso-nota">{c.agente === 'antigravity' ? 'Todavía no hay lectura de cuota de Antigravity.' : `${c.nombre} todavía no le pasa su cuota a Orquesta.`}</div>}
       </div>
     ))}
     <div className="sep" />

@@ -40,6 +40,7 @@ import { db } from './db.ts';
 import { falloDe, ultimoTexto } from './externo.ts';
 import { modelosVistos } from './traspaso.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
+import { cuotasSnapshot, iniciarCuotas, onCuotas } from './cuotas.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -422,7 +423,7 @@ const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(B.tap
 const all = (msg: unknown) => { for (const c of clients) send(c, msg); };
 let lastSystem = systemStats();
 function state() {
-  return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate() };
+  return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate(), cuotas: cuotasSnapshot() };
 }
 const pushProjects = () => all({ t: 'projects', list: listProjects() });
 const pushBatutas = () => all({ t: 'batutas' });
@@ -453,9 +454,11 @@ S.bus.on('finished', (s: S.Session) => {
 });
 S.bus.on('brake', (on: boolean, reason: string) => { if (on && reason.startsWith('La RAM') && aviso('servidor')) push({ title: 'Servidor al límite', body: reason, url: '/#/servidor', tag: 'servidor' }); });
 S.bus.on('gestor', (text: string) => { if (aviso('servidor')) push({ title: 'Gestor de memoria', body: text, url: '/#/ajustes/monitor', tag: 'gestor' }); });
-S.bus.on('usage', (k: 'h5' | 'd7', v: number) => { if (aviso('uso')) push({ title: 'Uso de Claude alto', body: `Llevas el ${Math.round(v)} % ${k === 'h5' ? 'de la ventana de 5 horas' : 'del límite semanal'}.`, url: '/#/servidor', tag: 'uso' + k }); });
+S.bus.on('usage', (k: 'h5' | 'd7', v: number, agente = 'claude') => { if (aviso('uso')) push({ title: `Uso de ${agente === 'antigravity' ? 'Antigravity' : 'Claude'} alto`, body: `Llevas el ${Math.round(v)} % ${k === 'h5' ? 'de la ventana de 5 horas' : 'del límite semanal'}.`, url: '/#/servidor', tag: `uso-${agente}-${k}` }); });
 S.bus.on('push', (s: S.Session, text: string) => push({ title: s.row.name, body: text, url: `/#/s/${s.id}`, tag: s.id + 'a' }));
 startUpdateChecks((u) => all({ t: 'update', update: u }));
+onCuotas((cuotas) => { all({ t: 'cuotas', cuotas }); if (cuotas.antigravity) S.checkUsage(cuotas.antigravity.h5, cuotas.antigravity.d7, 'antigravity'); });
+iniciarCuotas(() => [...S.sessions.values()].some((s) => s.agent === 'antigravity' && !s.row.provider && s.status !== 'ended'));
 iniciarGestor();
 startMonitor((st) => { lastSystem = st; all({ t: 'system', system: st, brake: S.brake }); });
 

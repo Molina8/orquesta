@@ -247,7 +247,7 @@ function NewSession({ projectId }: { projectId?: string }) {
     try {
       const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, branch: branch ? 'auto' : undefined,
         agent, provider: provider || undefined,
-        model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: (agent === 'claude' ? mode : null) || undefined } });
+        model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: mode || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
       // El primer mensaje se ve en el chat desde ya, aunque el agente aún esté arrancando.
       if ((prompt.trim() || urls.length) && s.status !== 'queued') addOutbox({ key: String(Date.now()), sessionId: s.id, text: prompt.trim(), images: urls, at: Date.now(), queued: false });
@@ -288,7 +288,7 @@ function NewSession({ projectId }: { projectId?: string }) {
     <Composer onSend={start} model={model} effort={effort} mode={mode} autoFocus placeholder="¿Qué hacemos?"
       setEffort={custom ? undefined : (e) => { setEffort(e); localStorage.setItem('orq-razonamiento', e); }}
       setModel={custom ? undefined : (m) => { setModel(m); localStorage.setItem('orq-modelo', m); }}
-      setMode={agent !== 'claude' ? undefined : (m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
+      setMode={(m) => { setMode(m); localStorage.setItem('orq-modo', m); }} />
     {agentMenu.anchor && <Popover anchor={agentMenu.anchor} onClose={agentMenu.close}>
       <div className="mh">Agente</div>
       {(agents?.agents || []).map((a) => <MenuItem key={a.id} label={<span style={{ display: 'flex', gap: 9, alignItems: 'center' }}><Marca id={a.id} size={16} />{a.label}</span>} on={a.id === agent}
