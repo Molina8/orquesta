@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { textoEnCurso, coserBorrador, yaEscrito } from '../src/tmux.ts';
+
+// Capturas reales de Claude Code 2.1 (tmux de 160 columnas) a mitad de respuesta.
+const pantalla = (f: string) => fs.readFileSync(path.join(import.meta.dirname, 'pantallas', f), 'utf8');
+const SEP = '─'.repeat(160);
+const caja = `${SEP}\n❯ \n${SEP}\n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt\n`;
+
+test('lee el texto que Claude Code está escribiendo, sin los cortes de línea de la terminal', () => {
+  const t = textoEnCurso(pantalla('escribiendo.txt'))!;
+  assert.ok(t.startsWith('La viola\n\nLa viola es el miembro intermedio de la familia del violín.'));
+  const parrafos = t.split('\n\n');
+  // El primer párrafo ocupa dos líneas en la terminal y aquí es una sola.
+  assert.match(parrafos[1], /^La viola es el miembro.*fue menos conocida que sus hermanos\./);
+  assert.ok(!parrafos[1].includes('\n'));
+  assert.ok(t.endsWith('una sinfonía con viola solista, y compositores'), t.slice(-80));
+  // No se cuela nada del turno anterior ni de la caja de escribir.
+  assert.ok(!t.includes('violín es uno de los instrumentos'));
+  assert.ok(!t.includes('auto mode'));
+});
+
+test('con una herramienta en marcha no hay texto en curso', () => {
+  assert.equal(textoEnCurso(pantalla('herramienta.txt')), null);
+  const s = `❯ haz algo\n\n● Bash(ls -la)\n  ⎿  Running…\n\n${caja}`;
+  assert.equal(textoEnCurso(s), null);
+});
+
+test('si la herramienta llega tras el texto (con el punto apagado por el parpadeo), se queda solo el texto', () => {
+  const s = `❯ haz algo\n\n● Voy a mirar la carpeta.\n\n  Listing files in the working directory\n  ⎿  $ ls -la\n\n✻ Skedaddling… (7s)\n\n${caja}`;
+  assert.equal(textoEnCurso(s), 'Voy a mirar la carpeta.');
+});
+
+test('une la continuación de una viñeta y respeta los saltos reales', () => {
+  const largo = '  - Siglo XVIII: Antonio Vivaldi publica Las cuatro estaciones (1725), y Johann Sebastian Bach compone sus sonatas y partitas para violín solo, entre ellas la';
+  assert.ok(largo.length <= 160 && largo.length + 1 + 'célebre'.length > 160);
+  const s = `❯ cuéntame\n\n● Hitos:\n\n${largo}\n    célebre Chacona.\n  - Siglo XIX: Paganini.\n\n${caja}`;
+  assert.equal(textoEnCurso(s), 'Hitos:\n\n- Siglo XVIII: Antonio Vivaldi publica Las cuatro estaciones (1725), y Johann Sebastian Bach compone sus sonatas y partitas para violín solo, entre ellas la célebre Chacona.\n- Siglo XIX: Paganini.');
+});
+
+test('tolera el borde derecho de un panel dividido', () => {
+  const s = `❯ hola   │\n\n● Hola, ¿qué tal?   │\n\n${'─'.repeat(70)} Fiscalito ─│\n❯    │\n`;
+  assert.equal(textoEnCurso(s), 'Hola, ¿qué tal?');
+});
+
+test('cuando el principio ya no cabe en pantalla, cose lo nuevo detrás de lo que ya tenía', () => {
+  assert.equal(coserBorrador('Uno.\n\nDos tres.', 'Uno.\n\nDos tres cuatro.'), 'Uno.\n\nDos tres cuatro.');
+  assert.equal(coserBorrador('Uno.\n\nDos tres.\n\nCuatro', null, 'Dos tres.\n\nCuatro cinco.'), 'Uno.\n\nDos tres.\n\nCuatro cinco.');
+  // Sin nada en común no se inventa nada: se queda lo que había.
+  assert.equal(coserBorrador('Uno.', null, 'Otra cosa.'), 'Uno.');
+});
+
+test('no repite lo que ya llegó al transcript (aunque allí lleve markdown)', () => {
+  assert.ok(yaEscrito('La viola\n\nLa viola es el miembro intermedio', ['## La viola\n\nLa **viola** es el miembro intermedio de la familia']));
+  assert.ok(!yaEscrito('La viola es el miembro', ['Otra respuesta anterior']));
+});

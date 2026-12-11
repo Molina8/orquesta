@@ -76,3 +76,79 @@ export function dialogoDePermiso(screen: string): Dialogo | null {
 
 /** Teclas para mover el cursor del menú de `desde` a `hasta` y elegir esa opción. */
 export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(hasta - desde)).fill(hasta > desde ? 'Down' : 'Up'), 'Enter'];
+
+// ---------- texto en curso: lo que Claude Code va escribiendo antes de que llegue al transcript ----------
+// El transcript (.jsonl) solo recibe cada bloque de texto cuando termina; la TUI, en cambio, lo pinta según llega.
+// Se lee de la pantalla como borrador y se sustituye por el mensaje de verdad en cuanto aparece en el transcript.
+const esSeparador = (l: string) => { const t = l.trim(); return t.length >= 20 && (t.match(/─/g)?.length || 0) >= t.length * 0.7; };
+/** Líneas de la conversación (encima de la caja de escribir), sin el borde de un panel dividido, y el ancho útil. */
+function conversacion(screen: string): { lineas: string[]; ancho: number } | null {
+  const ls = screen.split('\n').map((l) => l.replace(/\s*│\s*$/, '').replace(/\s+$/, ''));
+  let caja = -1;
+  for (let i = ls.length - 2; i >= 0; i--) if (esSeparador(ls[i]) && /^❯/.test(ls[i + 1])) { caja = i; break; }
+  if (caja < 0) return null;
+  return { lineas: ls.slice(0, caja), ancho: ls[caja].length };
+}
+/** Junta las líneas que la terminal cortó: una línea siguió en la de abajo si su primera palabra no cabía. */
+function desenvolver(lineas: string[], ancho: number): string {
+  const out: string[] = [];
+  let prevAncho = 0; // ancho de la línea anterior tal cual se pintó (con sangría)
+  for (const l of lineas) {
+    const texto = l.replace(/^ {2}/, '');
+    const primera = texto.trim().split(/\s/)[0] || '';
+    const seguia = out.length && out[out.length - 1] !== '' && texto.trim() && /^ /.test(l) && prevAncho + 1 + [...primera].length > ancho;
+    if (seguia) out[out.length - 1] += ' ' + texto.trim();
+    else out.push(texto.trim() ? texto : '');
+    prevAncho = [...l].length;
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+/** Recorta el bloque en la primera señal de que ya no es texto: una herramienta, el indicador de trabajo o un aviso. */
+function cuerpo(bloque: string[]): string[] {
+  const out: string[] = [];
+  for (const l of bloque) {
+    if (/^ {2}⎿/.test(l)) { while (out.length && out[out.length - 1].trim()) out.pop(); break; } // la línea de antes era la herramienta
+    if (l && !/^ /.test(l)) break; // ● de otro bloque, ✻ trabajando, ❯ un mensaje en cola…
+    out.push(l);
+  }
+  return out;
+}
+/** El bloque de texto que se está escribiendo, entero (se ve su «● »). Null si lo último es una herramienta o no hay nada. */
+export function textoEnCurso(screen: string): string | null {
+  const c = conversacion(screen);
+  if (!c) return null;
+  const { lineas } = c;
+  let usuario = -1;
+  for (let i = lineas.length - 1; i >= 0; i--) if (/^❯ /.test(lineas[i])) { usuario = i; break; }
+  let ini = -1;
+  for (let i = lineas.length - 1; i > usuario; i--) if (/^● /.test(lineas[i])) { ini = i; break; }
+  if (ini < 0) return null;
+  const resto = lineas.slice(ini + 1);
+  // «● Bash(ls)» seguido de «⎿ …» es una herramienta, no texto.
+  if (resto.find((l) => l.trim())?.match(/^ {2}⎿/)) return null;
+  const t = desenvolver(['  ' + lineas[ini].slice(2), ...cuerpo(resto)], c.ancho);
+  return t || null;
+}
+/** Si el bloque es más alto que la pantalla, su «● » ya no se ve: queda la cola, que se cose a lo que ya se tenía. */
+export function colaEnCurso(screen: string): string | null {
+  const c = conversacion(screen);
+  if (!c || c.lineas.some((l) => /^[●❯] /.test(l))) return null;
+  const desde = c.lineas.findIndex((l) => /^ {2}\S/.test(l));
+  if (desde < 0) return null;
+  const t = desenvolver(cuerpo(c.lineas.slice(desde)), c.ancho);
+  return t || null;
+}
+export function coserBorrador(antes: string | null, entero: string | null, cola?: string | null): string | null {
+  if (entero) return entero;
+  if (!antes || !cola) return antes;
+  const cabeza = cola.split('\n')[0].slice(0, 60);
+  if (cabeza.length < 8) return antes;
+  const i = antes.lastIndexOf(cabeza);
+  return i < 0 ? antes : antes.slice(0, i) + cola;
+}
+const plano = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** ¿Este borrador ya está en alguno de estos mensajes del transcript? (Allí lleva markdown; aquí, ya pintado.) */
+export function yaEscrito(borrador: string, mensajes: string[]): boolean {
+  const b = plano(borrador).slice(0, 120);
+  return !!b && mensajes.some((m) => plano(m).includes(b));
+}

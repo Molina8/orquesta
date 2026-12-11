@@ -1,0 +1,48 @@
+
+  El violín es uno de los instrumentos más emblemáticos de la música occidental. Su origen se sitúa en el norte de Italia durante el siglo XVI. Sus antecesores
+  directos fueron instrumentos de arco medievales y renacentistas, como la rebeca y la viola da gamba, de los que tomó la idea del arco y parte de su forma,
+  aunque con un cuerpo más pequeño, un mástil más corto y cuatro cuerdas afinadas por quintas.
+
+  Los primeros violines conservados se atribuyen a Andrea Amati, de Cremona, cuya familia de fabricantes sentó las bases del instrumento moderno. Poco después,
+  Gasparo da Salò y Giovanni Paolo Maggini perfeccionaron su construcción en Brescia. Durante los siglos XVII y XVIII, Cremona se convirtió en el centro mundial
+  de la lutería gracias a maestros como Antonio Stradivari y Giuseppe Guarneri del Gesù, cuyos instrumentos siguen considerándose referencias de sonido y
+  calidad.
+
+  Los hitos más importantes de su evolución son:
+
+  - Siglo XVI: aparecen los primeros violines en Italia, asociados a la danza y a la música de cámara.
+  - Siglo XVII: el violín se consolida en el periodo barroco. Arcangelo Corelli impulsa la sonata para violín, y su influencia se extiende por toda Europa.
+  - Siglo XVIII: Antonio Vivaldi publica Las cuatro estaciones (1725), y Johann Sebastian Bach compone sus sonatas y partitas para violín solo, entre ellas la
+    célebre Chacona.
+  - Finales del siglo XVIII: François Tourte estandariza el arco moderno, más ligero y equilibrado que el barroco.
+  - Siglo XIX: Niccolò Paganini eleva la virtuosidad a un nuevo nivel con sus Caprichos. Se introducen cambios como la mentonera, un mástil más largo y
+    ligeramente inclinado para obtener más volumen, y se empiezan a usar cuerdas de metal.
+
+  En el siglo XX, el violín se abrió a nuevos lenguajes. Compositores como Igor Stravinski o Béla Bartók exploraron técnicas extendidas, mientras que músicos de
+  jazz y de tradiciones folclóricas de Europa del Este, la India o América del Norte lo integraron en sus propios repertorios.
+
+  Sorprendentemente, la forma básica del violín apenas ha cambiado en unos cuatrocientos años. Su diseño ha resistido el paso del tiempo porque combina una gran
+  eficiencia acústica con una enorme expresividad. Hoy sigue presente en orquestas, conciertos, escuelas de música y en innumerables estilos populares, lo que
+  demuestra que sigue siendo uno de los instrumentos más vivos de la historia.
+
+✻ Baked for 14s · done 8:32
+
+❯ Ahora haz un ls de esta carpeta con Bash y luego escribe otro texto de 300 palabras sobre la viola, con un párrafo que tenga negrita y código.
+
+  Listed 1 directory
+
+● La viola
+
+  La viola es el miembro intermedio de la familia del violín. Aparece en Italia a finales del siglo XVI, junto a los primeros violines, y durante mucho tiempo
+  fue menos conocida que sus hermanos. Su cuerpo es algo más grande, lo que le da un timbre más oscuro, cálido y cercano a la voz humana.
+
+  Durante el Barroco, la viola cumplió sobre todo una función de relleno armónico en la orquesta y en los conjuntos de cuerda, sin protagonismo como solista.
+  Por eso muchos compositores la trataron como una voz de apoyo. Sin embargo, en el Clasicismo Mozart le dio un papel destacado en la Sinfonía concertante K.
+  364, donde dialoga con el violín en igualdad de condiciones, y escribió varios quintetos de cuerda en los que la viola tiene un peso notable.
+
+  En el siglo XIX y comienzos del XX, la viola ganó un lugar propio. Berlioz escribió Harold en Italia (1834), una sinfonía con viola solista, y compositores
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← 3 agents
