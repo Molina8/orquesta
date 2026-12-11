@@ -381,7 +381,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if ((m = p.match(/^\/api\/schedules\/([\w-]+)$/)) && method === 'DELETE') { R.deleteSchedule(m[1]); return json(res, 200, { ok: true }); }
   if (p === '/api/brief') return json(res, 200, await R.brief(Number(url.searchParams.get('h')) || 12));
   if (p === '/api/parte' && method === 'PATCH') { const b = await body(req); saveCfg({ parteHora: /^\d{2}:\d{2}$/.test(b.hora || '') ? b.hora : null }); return json(res, 200, { parteHora: CFG.parteHora }); }
-  if (p === '/api/server') return json(res, 200, { ...serverReport(), avisos: { termino: aviso('termino'), fallo: aviso('fallo'), servidor: aviso('servidor'), uso: aviso('uso') } });
+  if (p === '/api/server') return json(res, 200, { ...serverReport(url.searchParams.get('rango')), avisos: { termino: aviso('termino'), fallo: aviso('fallo'), servidor: aviso('servidor'), uso: aviso('uso') } });
   if (p === '/api/avisos' && method === 'PATCH') {
     const b = await body(req); const cur = { ...(CFG.avisos || {}) };
     for (const k of ['termino', 'fallo', 'servidor', 'uso']) if (typeof b[k] === 'boolean') cur[k] = b[k];
@@ -396,7 +396,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/limits' && method === 'PATCH') {
     const b = await body(req); const f: any = {};
     const num = (k: string, lo: number, hi: number) => { if (b[k] !== undefined) f[k] = Math.min(hi, Math.max(lo, Number(b[k]) || 0)); };
-    num('maxActivas', 1, 12); num('frenoRam', 50, 98); num('dormirHoras', 0, 72); num('memoriaSesion', 1, 12);
+    num('maxActivas', 1, 12); num('frenoRam', 50, 98); num('paradaRam', 60, 99); num('dormirHoras', 0, 72); num('memoriaSesion', 1, 12);
     saveCfg(f); return json(res, 200, limits());
   }
   if (p === '/api/panic' && method === 'POST') { const b = await body(req); await panic(!!b.closeAll); return json(res, 200, { ok: true }); }

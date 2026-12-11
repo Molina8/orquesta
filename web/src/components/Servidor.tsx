@@ -9,8 +9,8 @@ import { Ring, ask } from './ui';
 type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
 type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
 type Other = { pid: number; rss: number; cpu: number; cwd: string | null; since: number };
-type Limits = { maxActivas: number; frenoRam: number; dormirHoras: number; memoriaSesion: number };
-type Report = { now: Point | null; short: Point[]; long: Point[]; sessions: Use[]; others: Other[]; disk: { total: number; free: number } | null; brake: { on: boolean; reason: string }; limits: Limits; avisos: Record<Aviso, boolean> };
+type Limits = { maxActivas: number; frenoRam: number; paradaRam: number; dormirHoras: number; memoriaSesion: number };
+type Report = { now: Point | null; rango?: Rango; desde?: number; history?: Point[]; sessions: Use[]; others: Other[]; disk: { total: number; free: number } | null; brake: { on: boolean; reason: string; hard?: boolean }; limits: Limits; avisos: Record<Aviso, boolean> };
 type Aviso = 'termino' | 'fallo' | 'servidor' | 'uso';
 const AVISOS: [Aviso, string, string][] = [
   ['termino', 'Cuando una sesión termina', 'Con el resumen de lo que ha hecho'],
@@ -19,31 +19,37 @@ const AVISOS: [Aviso, string, string][] = [
   ['uso', 'Cuando el uso de Claude pasa del 80 %', 'En la ventana de 5 horas o en la semana'],
 ];
 
-/** Lo que cuenta el servidor de sí mismo, refrescado cada 3 s mientras se mira. */
-function useReport() {
+type Rango = '30m' | '2h' | '6h' | '12h' | '24h';
+const RANGOS: [Rango, string][] = [['30m', '30 min'], ['2h', '2 h'], ['6h', '6 h'], ['12h', '12 h'], ['24h', '24 h']];
+
+/** Lo que cuenta el servidor de sí mismo, refrescado cada 3 s mientras se mira (con el historial del rango, si se pide). */
+function useReport(rango?: Rango) {
   const [r, setR] = useState<Report | null>(null);
-  const load = () => api<Report>('/api/server').then(setR).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
+  const load = () => api<Report>(`/api/server${rango ? `?rango=${rango}` : ''}`).then((x) => { if (!rango || x.rango === rango) setR(x); }).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [rango]);
   return { r, setR, load };
 }
+const quitarFreno = (load: () => void) => api('/api/brake', { method: 'DELETE' }).then(() => { toast('Freno quitado. El automático descansa 10 minutos', 'ok'); load(); });
 
 const pararTodo = async (load: () => void) => {
-  const ok = await ask({ title: '¿Parar todo?', text: 'Interrumpe todas las sesiones que estén trabajando y frena lo nuevo durante 10 minutos. Las conversaciones no se pierden.', ok: 'Parar todo', danger: true });
+  const ok = await ask({ title: '¿Parar todo?', text: 'Interrumpe todas las sesiones que estén trabajando y deja todo quieto 10 minutos: las sesiones nuevas se crean en pausa y no se envía nada en cola. Lo que escribas tú sí llega. Las conversaciones no se pierden.', ok: 'Parar todo', danger: true });
   if (ok) api('/api/panic', { body: { closeAll: false } }).then(load);
 };
 
 /** Monitor: cómo va la máquina, cuánto gasta cada sesión y otros Claude Code abiertos. */
 export function Monitor() {
-  const { r, load } = useReport();
-  const [range, setRange] = useState<'30m' | '24h'>('30m');
+  const [range, setRange] = useState<Rango>(() => (localStorage.getItem('orq-monitor-rango') as Rango) || '30m');
+  const elegir = (x: Rango) => { setRange(x); localStorage.setItem('orq-monitor-rango', x); };
+  const { r, load } = useReport(range);
   const sys = useStore((s) => s.system);
   const sessions = useStore((s) => s.sessions);
-  const pts = r ? (range === '30m' ? r.short : r.long) : [];
+  const pts = r?.history || [];
+  const span = r?.desde && r.now ? { t0: r.desde, t1: r.now.at } : null;
   const usage = useMemo(() => claudeUsage(sessions), [sessions, r]);
   const claudeTotal = r ? r.sessions.reduce((a, s) => a + s.rss, 0) + r.others.reduce((a, s) => a + s.rss, 0) : 0;
   const maxRss = r ? Math.max(1, ...r.sessions.map((s) => s.rss), ...r.others.map((o) => o.rss)) : 1;
   return <>
-    {r?.brake.on && <div className="brake"><Icon n="pause" size={15} /><span>{r.brake.reason || 'Freno puesto: lo nuevo espera en cola.'}</span><button className="btn" onClick={() => api('/api/brake', { method: 'DELETE' }).then(load)}>Quitar freno</button></div>}
+    {r?.brake.on && <div className="brake"><Icon n="pause" size={15} /><span>{r.brake.reason || 'Freno puesto: lo nuevo espera en cola.'}</span><button className="btn" onClick={() => quitarFreno(load)}>Quitar freno</button></div>}
     <div className="tiles">
       <Tile label="CPU" value={sys ? `${sys.cpu} %` : '–'} sub={sys ? `carga ${sys.load.toFixed(1)} en ${sys.cores} núcleos${sys.temp ? ` · ${sys.temp} °C` : ''}` : ''} p={sys?.cpu} />
       <Tile label="Memoria" value={sys ? `${sys.ram} %` : '–'} sub={sys ? `${(sys.ramUsed / 2 ** 30).toFixed(1)} de ${(sys.ramTotal / 2 ** 30).toFixed(0)} GB${sys.swapTotal ? ` · swap ${((sys.swapUsed || 0) / 2 ** 30).toFixed(1)} de ${(sys.swapTotal / 2 ** 30).toFixed(0)} GB` : ''}` : ''} p={sys?.ram} warn={r?.limits.frenoRam} />
@@ -56,12 +62,12 @@ export function Monitor() {
     </div>
 
     <div className="page-h" style={{ marginTop: 26, marginBottom: 8 }}><h2 className="sub-h">Historial</h2>
-      <div className="seg"><button className={range === '30m' ? 'on' : ''} onClick={() => setRange('30m')}>30 min</button><button className={range === '24h' ? 'on' : ''} onClick={() => setRange('24h')}>24 h</button></div></div>
+      <div className="seg" role="group" aria-label="Periodo de la gráfica">{RANGOS.map(([k, label]) => <button key={k} className={range === k ? 'on' : ''} aria-pressed={range === k} onClick={() => elegir(k)}>{label}</button>)}</div></div>
     <div className="charts">
-      <Chart title="CPU" pts={pts} k="cpu" color="var(--work)" />
-      <Chart title="Memoria" pts={pts} k="ram" color="var(--queue)" limit={r?.limits.frenoRam} limitLabel="freno" />
+      <Chart title="CPU" pts={pts} span={span} k="cpu" color="var(--work)" />
+      <Chart title="Memoria" pts={pts} span={span} k="ram" color="var(--queue)" limits={r ? [{ v: r.limits.frenoRam, label: 'pausa' }, { v: r.limits.paradaRam, label: 'parada' }] : []} />
     </div>
-    {range === '24h' && pts.length < 3 && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>El historial de 24 h se va llenando con una media por minuto desde que arrancó Orquesta.</div>}
+    {span && pts.length > 1 && pts[0].at - span.t0 > (span.t1 - span.t0) * 0.05 && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>Hay datos desde las {hhmm(pts[0].at)}: el historial se va llenando con una media por minuto y ya no se pierde al reiniciar.</div>}
 
     <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Sesiones de Orquesta</h2>
     <div className="usage-list">
@@ -101,19 +107,20 @@ export function Limites() {
     </div>
     <h2 className="aj-g">Memoria</h2>
     <div className="limits">
-      <Limit label="Freno automático de memoria" hint="Por encima, lo nuevo espera en cola" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
+      <Limit label="Pausar sesiones nuevas" hint="Las nuevas se crean en pausa y empiezan al bajar" value={r.limits.frenoRam} opts={[75, 80, 85, 90]} fmt={(v) => `${v} %`} set={(v) => setLimit('frenoRam', v)} />
+      <Limit label="Parar lo que está en curso" hint="Para todo menos la sesión que miraste la última" value={r.limits.paradaRam} opts={[90, 93, 95, 97]} fmt={(v) => `${v} %`} set={(v) => setLimit('paradaRam', v)} />
       <Limit label="Memoria por sesión" hint="Por encima, el sistema la frena a ella sola (aplica al abrirla)" value={r.limits.memoriaSesion} opts={[2, 3, 4, 6]} fmt={(v) => `${v} GB`} set={(v) => setLimit('memoriaSesion', v)} />
       <Limit label="Dormir sesiones en reposo" hint="Cierra su agente tras ese tiempo sin hacer nada" value={r.limits.dormirHoras} opts={[0, 2, 6, 24]} fmt={(v) => (v ? `${v} h` : 'Nunca')} set={(v) => setLimit('dormirHoras', v)} />
     </div>
     <h2 className="aj-g">Emergencia</h2>
     <div className="limits">
       <div className="limit">
-        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">Parar todo</div><div className="lh">Interrumpe todas las sesiones y frena lo nuevo 10 minutos. Las conversaciones no se pierden.</div></div>
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">Parar todo</div><div className="lh">Interrumpe todas las sesiones y deja todo quieto 10 minutos: nada en cola se envía solo y lo nuevo se crea en pausa. Las conversaciones no se pierden.</div></div>
         <button className="btn no" onClick={() => pararTodo(load)}><Icon n="stop" size={14} />Parar todo</button>
       </div>
       {r.brake.on && <div className="limit">
-        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">Freno puesto</div><div className="lh">{r.brake.reason || 'Lo nuevo espera en cola.'}</div></div>
-        <button className="btn" onClick={() => api('/api/brake', { method: 'DELETE' }).then(load)}>Quitar freno</button>
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{r.brake.hard ? 'Parada en curso' : 'Freno puesto'}</div><div className="lh">{r.brake.reason || 'Lo nuevo espera en cola.'}</div></div>
+        <button className="btn" onClick={() => quitarFreno(load)}>Quitar freno</button>
       </div>}
     </div>
   </>;
@@ -153,8 +160,9 @@ function Limit({ label, hint, value, opts, fmt, set }: { label: string; hint: st
   );
 }
 
-/** Gráfica de área de una sola serie (0–100 %), con cruz y valor al pasar el ratón o el dedo. */
-function Chart({ title, pts, k, color, limit, limitLabel }: { title: string; pts: Point[]; k: 'cpu' | 'ram'; color: string; limit?: number; limitLabel?: string }) {
+/** Gráfica de área de una sola serie (0–100 %), con cruz y valor al pasar el ratón o el dedo.
+ * El eje abarca siempre el periodo elegido: si faltan datos se ve el hueco, en vez de estirar lo que haya. */
+function Chart({ title, pts, span, k, color, limits = [] }: { title: string; pts: Point[]; span: { t0: number; t1: number } | null; k: 'cpu' | 'ram'; color: string; limits?: { v: number; label: string }[] }) {
   const H = 150, pad = { l: 30, r: 18, t: 12, b: 20 };
   const ref = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -162,12 +170,16 @@ function Chart({ title, pts, k, color, limit, limitLabel }: { title: string; pts
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, []);
   const [hover, setHover] = useState<number | null>(null);
   if (pts.length < 2) return <div className="chart" ref={box}><div className="ch-t">{title}</div><div className="t3" style={{ fontSize: 12.5, padding: '50px 0', textAlign: 'center' }}>Recogiendo datos…</div></div>;
-  const t0 = pts[0].at, t1 = pts[pts.length - 1].at;
+  const t0 = span?.t0 ?? pts[0].at, t1 = Math.max(span?.t1 ?? 0, pts[pts.length - 1].at);
   const x = (t: number) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - v / 100) * (H - pad.t - pad.b);
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
-  const area = `${line}L${x(t1)},${y(0)}L${x(t0)},${y(0)}Z`;
+  // Donde el servidor estuvo apagado (más de 3 min sin datos) la línea se corta.
+  const tramos: Point[][] = [];
+  pts.forEach((p, i) => { if (!i || p.at - pts[i - 1].at > 3 * 60e3) tramos.push([]); tramos[tramos.length - 1].push(p); });
+  const line = (ps: Point[]) => ps.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
+  const area = (ps: Point[]) => `${line(ps)}L${x(ps[ps.length - 1].at).toFixed(1)},${y(0)}L${x(ps[0].at).toFixed(1)},${y(0)}Z`;
   const cur = hover !== null ? pts[hover] : pts[pts.length - 1];
+  const ticks = [0, 1, 2, 3].map((i) => t0 + ((t1 - t0) * i) / 3);
   const move = (cx: number) => {
     const b = ref.current!.getBoundingClientRect();
     const tx = t0 + ((cx - b.left) / b.width * W - pad.l) / (W - pad.l - pad.r) * (t1 - t0);
@@ -180,11 +192,13 @@ function Chart({ title, pts, k, color, limit, limitLabel }: { title: string; pts
       <svg ref={ref} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} en el tiempo`}
         onMouseMove={(e) => move(e.clientX)} onMouseLeave={() => setHover(null)} onTouchMove={(e) => move(e.touches[0].clientX)} onTouchEnd={() => setHover(null)}>
         {[0, 50, 100].map((v) => <g key={v}><line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="grid" /><text x={pad.l - 6} y={y(v) + 3.5} className="ax" textAnchor="end">{v}</text></g>)}
-        {limit !== undefined && <g><line x1={pad.l} x2={W - pad.r} y1={y(limit)} y2={y(limit)} className="lim" /><text x={W - pad.r - 2} y={y(limit) - 4} className="ax" textAnchor="end">{limitLabel} {limit} %</text></g>}
-        <path d={area} fill={color} opacity={0.14} />
-        <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+        {limits.map((l) => <g key={l.label}><line x1={pad.l} x2={W - pad.r} y1={y(l.v)} y2={y(l.v)} className="lim" /><text x={W - pad.r - 2} y={y(l.v) - 4} className="ax" textAnchor="end">{l.label} {l.v} %</text></g>)}
+        {tramos.map((ps, i) => <g key={i}>
+          <path d={area(ps)} fill={color} opacity={0.14} />
+          <path d={line(ps)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+        </g>)}
         {hover !== null && <g><line x1={x(cur.at)} x2={x(cur.at)} y1={pad.t} y2={H - pad.b} className="cross" /><circle cx={x(cur.at)} cy={y(cur[k])} r={4} fill={color} stroke="var(--bg)" strokeWidth={2} /></g>}
-        <text x={pad.l} y={H - 5} className="ax">{hhmm(t0)}</text><text x={W - pad.r} y={H - 5} className="ax" textAnchor="end">{hhmm(t1)}</text>
+        {ticks.map((t, i) => <text key={i} x={x(t)} y={H - 5} className="ax" textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'}>{hhmm(t)}</text>)}
       </svg>
     </div>
   );
