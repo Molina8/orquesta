@@ -85,3 +85,60 @@ test('sesiones: el historial se manda por tramos, lo último primero', async () 
   const corto = tramo(items.slice(0, 350));
   assert.equal(corto.items.length, 350); assert.equal(corto.antes, 0);
 });
+
+test('MCP interno: el chat de una batuta lanza hijas en sus proyectos, en el proyecto de la carpeta y con rama propia si hay git', async () => {
+  const { q } = await import('../src/db.ts');
+  const B = await import('../src/batutas.ts');
+  const S = await import('../src/sessions.ts');
+  const { opcionesDeHija } = await import('../src/mcp.ts');
+  const base = fs.mkdtempSync(path.join(process.env.ORQ_DATA!, 'hijas-'));
+  const dirA = path.join(base, 'leads'), dirB = path.join(base, 'web'), fuera = path.join(base, 'otro');
+  for (const d of [dirA, dirB, fuera]) fs.mkdirSync(d);
+  const pa = { id: 'hp-a', name: 'leads', path: dirA, icon: 'folder', color: 'blue', sort: 1, collapsed: 0, created_at: 1 };
+  const pb = { ...pa, id: 'hp-b', name: 'web', path: dirB };
+  const pf = { ...pa, id: 'hp-f', name: 'otro', path: fuera };
+  for (const p of [pa, pb, pf]) q.insertProject(p as any);
+  const b = B.guardarBatuta({ nombre: 'Lanzadora', proyectos: ['hp-a', 'hp-b'] });
+  const chat = new S.Session(filaSesion('chat-lanza', { batuta_id: b.id, project_id: 'hp-a', cwd: dirA, model: 'opus', mode: 'acceptEdits' }));
+  const o = opcionesDeHija(chat, { nombre: 'Arreglo', tarea: 'Arregla el login', carpeta: dirB });
+  assert.equal(o.projectId, 'hp-b', 'la hija se ve en Proyectos dentro del proyecto donde trabaja');
+  assert.equal(o.cwd, dirB);
+  assert.equal(o.parentId, chat.id);
+  assert.equal(o.branch, 'auto', 'rama propia si es un repositorio git');
+  assert.equal(o.batutaId, undefined, 'es una sesión normal de código, no un trabajo de la batuta');
+  assert.equal(opcionesDeHija(chat, { nombre: 'x', tarea: 'x' }).projectId, 'hp-a', 'sin carpeta, su proyecto principal');
+  assert.equal(opcionesDeHija(chat, { nombre: 'x', tarea: 'x', rama_propia: false }).branch, false);
+  assert.throws(() => opcionesDeHija(chat, { nombre: 'x', tarea: 'x', carpeta: fuera }), /tus proyectos/);
+  // Por MCP, el error llega como error de herramienta y no se crea nada.
+  const antes = S.sessions.size;
+  const r = await rpc(chat, 'tools/call', { name: 'crear_sesion', arguments: { nombre: 'x', tarea: 'x', carpeta: fuera } });
+  assert.ok(r.isError);
+  assert.equal(S.sessions.size, antes);
+  // Una sesión normal que lanza una hija en la carpeta de otro proyecto la deja en ese proyecto.
+  const normal = new S.Session(filaSesion('dir-normal', { project_id: 'hp-a', cwd: dirA }));
+  assert.equal(opcionesDeHija(normal, { nombre: 'x', tarea: 'x', carpeta: path.join(dirB) }).projectId, 'hp-b');
+  assert.equal(opcionesDeHija(normal, { nombre: 'x', tarea: 'x' }).projectId, 'hp-a');
+  assert.equal(opcionesDeHija(normal, { nombre: 'x', tarea: 'x' }).branch, false);
+});
+
+test('sesiones: los avisos de las hijas al chat de una batuta esperan a que acabe de hablar con el usuario', async () => {
+  const S = await import('../src/sessions.ts');
+  assert.equal(S.comoAvisar(new S.Session(filaSesion('aviso-chat', { batuta_id: 'b1' }))), 'cola');
+  assert.equal(S.comoAvisar(new S.Session(filaSesion('aviso-dir'))), 'ahora');
+});
+
+test('sesiones: cuando una hija de una batuta se queda esperando al usuario, la batuta recibe un aviso claro', async () => {
+  const S = await import('../src/sessions.ts');
+  const chat = new S.Session(filaSesion('espera-chat', { batuta_id: 'b1' }));
+  const hija = new S.Session(filaSesion('espera-hija-1234', { parent_id: chat.id, name: 'Arreglo del login', status: 'needs_you' }));
+  hija.pending.set('r1', { view: { reqId: 'r1', kind: 'permission', tool: 'Bash', input: { command: 'npm install', description: 'Instalar dependencias' } }, payload: {} });
+  const t = S.avisoDeEspera(hija)!;
+  assert.match(t, /^\[Orquesta\] La sesión hija «Arreglo del login» \(espera-h\)/);
+  assert.match(t, /te necesita/);
+  assert.match(t, /Instalar dependencias/);
+  assert.match(t, /usuario/);
+  hija.pending.clear();
+  assert.equal(S.avisoDeEspera(hija), null, 'si ya no espera nada, no hay aviso');
+  assert.equal(S.titular({ kind: 'secreto', input: { nombre: 'STRIPE_KEY' } }), 'Necesita un secreto: STRIPE_KEY');
+  assert.equal(S.titular({ kind: 'question', input: { questions: [{ question: '¿Qué color?' }] } }), '¿Qué color?');
+});

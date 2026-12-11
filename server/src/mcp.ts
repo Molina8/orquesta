@@ -1,6 +1,8 @@
 // Servidor MCP "orquesta" (HTTP, JSON-RPC): herramientas para que una sesión dirija a otras.
 // Cada sesión lo recibe con --mcp-config y su propio token en la URL, así sabemos quién llama.
+import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { inside } from './config.ts';
 import * as S from './sessions.ts';
 import { db, q } from './db.ts';
 import { falloDe } from './externo.ts';
@@ -25,7 +27,7 @@ export const TOOLS = [
         proveedor: { type: 'string', enum: ['openrouter', 'xai', 'openai'], description: 'Clave de API con la que trabaja (opcional). OpenCode necesita una: xai para Grok.' },
         razonamiento: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
         modo: { type: 'string', enum: ['default', 'acceptEdits', 'plan', 'auto'], description: 'Permisos. Por defecto, los tuyos.' },
-        rama_propia: { type: 'boolean', description: 'Trabaja en su propia rama de git (copia aparte de la carpeta). Úsalo cuando varias hijas vayan a editar el mismo proyecto a la vez, para que no se pisen. Cada hija abrirá su pull request; tú las revisas y el usuario valida antes de fusionar.' },
+        rama_propia: { type: 'boolean', description: 'Trabaja en su propia rama de git (copia aparte de la carpeta). Úsalo cuando varias hijas vayan a editar el mismo proyecto a la vez, para que no se pisen. Cada hija abrirá su pull request; tú las revisas y el usuario valida antes de fusionar. En el chat de una batuta ya es así por defecto si la carpeta es un repositorio git.' },
       },
     },
   },
@@ -141,20 +143,42 @@ const brief = (c: S.Session) => ({
   pendiente: c.pending.size ? [...c.pending.values()].map((p) => `${p.view.kind}: ${p.view.tool}`).join(', ') : undefined,
 });
 
+/**
+ * Con qué se crea una hija. Queda en el proyecto que contiene su carpeta (así se ve en Proyectos donde trabaja).
+ * Una batuta solo puede lanzarlas en sus proyectos; las de su chat trabajan en su propia rama si la carpeta es un repositorio git.
+ */
+export function opcionesDeHija(me: S.Session, a: any): S.CreateOpts {
+  const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
+  let projectId = me.row.project_id || undefined;
+  let cwd: string;
+  if (b) {
+    const suyos = b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => p!);
+    cwd = path.resolve(a.carpeta || suyos[0]?.path || me.row.cwd);
+    projectId = BT.proyectoDeHija(cwd, suyos).id;
+  } else {
+    cwd = path.resolve(a.carpeta || me.row.cwd);
+    const dueño = a.carpeta ? q.projects().filter((p) => p.path === cwd || inside(cwd, p.path)).sort((x, y) => y.path.length - x.path.length)[0] : undefined;
+    if (dueño) projectId = dueño.id;
+  }
+  const branch: boolean | 'auto' = a.rama_propia !== undefined ? !!a.rama_propia : BT.esChatDeBatuta(me.row) ? 'auto' : false;
+  return {
+    projectId, cwd, name: String(a.nombre || '').slice(0, 80),
+    prompt: String(a.tarea || ''), effort: a.razonamiento || undefined, parentId: me.id, branch,
+    // El modelo y el modo de la directora solo se heredan si la hija usa el mismo agente.
+    agent: a.agente || undefined, provider: a.proveedor || undefined,
+    model: a.modelo || ((a.agente || 'claude') === me.agent ? me.row.model : null) || undefined,
+    mode: a.modo || ((a.agente || 'claude') === me.agent ? me.row.mode : null) || undefined,
+  };
+}
+
 async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => void) => void): Promise<string> {
   switch (name) {
     case 'pedir_secreto': return pedirSecreto(me, a, alCerrar);
     case 'crear_sesion': {
       if (depth(me) >= MAX_DEPTH) throw new Error('Ya estás en el nivel máximo de anidación: haz la tarea tú directamente.');
-      const c = await S.createSession({
-        projectId: me.row.project_id || undefined, cwd: a.carpeta || me.row.cwd, name: String(a.nombre || '').slice(0, 80),
-        prompt: String(a.tarea || ''), effort: a.razonamiento || undefined, parentId: me.id, branch: !!a.rama_propia,
-        // El modelo y el modo de la directora solo se heredan si la hija usa el mismo agente.
-        agent: a.agente || undefined, provider: a.proveedor || undefined,
-        model: a.modelo || ((a.agente || 'claude') === me.agent ? me.row.model : null) || undefined,
-        mode: a.modo || ((a.agente || 'claude') === me.agent ? me.row.mode : null) || undefined,
-      });
-      return JSON.stringify({ id: c.id, nombre: c.row.name, estado: ESTADO[c.status] || c.status, ...(c.rama ? { rama: c.rama.branch, carpeta: c.row.cwd } : {}), nota: 'Te avisaré con un mensaje [Orquesta] cuando termine.' });
+      const c = await S.createSession(opcionesDeHija(me, a));
+      const proyecto = c.row.project_id ? q.project(c.row.project_id)?.name : undefined;
+      return JSON.stringify({ id: c.id, nombre: c.row.name, estado: ESTADO[c.status] || c.status, proyecto, ...(c.rama ? { rama: c.rama.branch, carpeta: c.row.cwd } : {}), nota: 'Te avisaré con un mensaje [Orquesta] cuando termine.' });
     }
     case 'listar_sesiones': {
       const kids = [...S.sessions.values()].filter((x) => x.row.parent_id === me.id);

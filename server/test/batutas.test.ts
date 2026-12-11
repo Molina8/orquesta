@@ -217,3 +217,40 @@ test('batutas: las rutinas se marcan con su tarea', async () => {
   const o = B.opcionesDeTrabajo(b, { encargo: 'x', nombre: 'Ensayo', programada: true, rutina: 't123' });
   assert.equal(o.rutina, 't123');
 });
+
+test('batutas: en su chat, lo que exige cambiar código lo delega en sesiones hijas; las rutinas lo siguen haciendo ellas', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Delega' });
+  const proyectos = [{ name: 'leads', path: '/home/x/leads' }, { name: 'web', path: '/home/x/web' }];
+  const chat = B.instruccionesDeBatuta(b, proyectos, { chat: true });
+  assert.match(chat, /crear_sesion/);
+  assert.match(chat, /no lo hagas tú/i);
+  assert.match(chat, /rama_propia/);
+  assert.match(chat, /carpeta/);
+  assert.match(chat, /\/home\/x\/web/, 'sabe en qué carpetas puede lanzarlas');
+  assert.match(chat, /\[Orquesta\]/, 'sabe que le llega un aviso cuando una hija termina o la necesita');
+  assert.match(chat, /pull request/i, 'cuenta al usuario la PR si la hay');
+  assert.match(chat, /conversación|consultas/i, 'lo que no toca código lo sigue haciendo ella');
+  assert.doesNotMatch(chat, /worktree add/, 'el chat no se hace su propia rama: delega');
+  const rutina = B.instruccionesDeBatuta(b, proyectos);
+  assert.match(rutina, /worktree add/);
+  assert.doesNotMatch(rutina, /no lo hagas tú/i);
+});
+
+test('batutas: sus hijas solo van a carpetas de sus proyectos y quedan en el proyecto que contiene la carpeta', async () => {
+  const B = await import('../src/batutas.ts');
+  const ps = [{ id: 'p1', name: 'leads', path: '/home/x/leads' }, { id: 'p2', name: 'web', path: '/home/x/web' }, { id: 'p3', name: 'web-admin', path: '/home/x/web/admin' }];
+  assert.equal(B.proyectoDeHija('/home/x/leads', ps).id, 'p1');
+  assert.equal(B.proyectoDeHija('/home/x/web/src', ps).id, 'p2');
+  assert.equal(B.proyectoDeHija('/home/x/web/admin/x', ps).id, 'p3', 'gana el proyecto más concreto');
+  assert.throws(() => B.proyectoDeHija('/home/x/otro', ps), /tus proyectos/);
+  assert.throws(() => B.proyectoDeHija('/home/x/webs', ps), /tus proyectos/, 'no vale una carpeta que solo empieza igual');
+});
+
+test('batutas: se distingue su chat de sus rutinas y de las hijas que lanza', async () => {
+  const B = await import('../src/batutas.ts');
+  assert.equal(B.esChatDeBatuta({ batuta_id: 'b1', batuta_rutina: null, parent_id: null }), true);
+  assert.equal(B.esChatDeBatuta({ batuta_id: 'b1', batuta_rutina: 't1', parent_id: null }), false);
+  assert.equal(B.esChatDeBatuta({ batuta_id: null, batuta_rutina: null, parent_id: 'chat' }), false);
+  assert.equal(B.esChatDeBatuta({ batuta_id: null, batuta_rutina: null, parent_id: null }), false);
+});

@@ -10,7 +10,8 @@ import { COLOR_MARCA, Marca } from '../marcas';
 import { cambiarAgente } from './CambiarAgente';
 import { openProjectDialog } from './ProjectDialog';
 import { useDraftKeys } from '../drafts';
-import { BatutasLateral } from './Batutas';
+import { BatutasLateral, useBatutas } from './Batutas';
+import { arbolSesiones } from '../arbol';
 
 export function sessionSubtitle(s: Session, ind: Indicator) {
   if (s.pending.length) return pendingHeadline(s.pending[0]);
@@ -38,8 +39,8 @@ export function useGrouped() {
       : a.sort - b.sort;
     const order = (a: Session, b: Session) => (Number(!!b.pinned) - Number(!!a.pinned)) || by(a, b);
     const sorted = [...sessions].sort(order);
-    const roots = (pid: string) => sorted.filter((s) => s.projectId === pid && !s.parentId);
-    const kids = (sid: string) => sorted.filter((s) => s.parentId === sid);
+    // Las hijas que lanza el chat de una batuta (que vive en el modo bot) salen sueltas en el proyecto donde trabajan.
+    const { roots, kids } = arbolSesiones(sorted);
     const best = (pid: string) => Math.min(5, ...sessions.filter((s) => s.projectId === pid).map(rank));
     const projs = [...projects].sort((a, b) => prefs.sort === 'prioridad' ? (best(a.id) - best(b.id)) || a.sort - b.sort : (prefs.sort === 'reciente'
       ? Math.max(0, ...sessions.filter((s) => s.projectId === b.id).map((s) => s.lastActivity || 0)) - Math.max(0, ...sessions.filter((s) => s.projectId === a.id).map((s) => s.lastActivity || 0))
@@ -219,13 +220,14 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
   const ended = s.status === 'ended';
   const dir = useEsDirectora(s);
   const draft = useDraftKeys().includes(s.id) && !sel;
+  const deBatuta = useDeBatuta(s);
   return (
     <>
       <button className={'row' + (child ? ' child' : '') + (sel ? ' sel' : '') + (ended ? ' ended' : '')} onClick={() => go(`s/${s.id}`)}
         onContextMenu={(e) => { e.preventDefault(); more.open(e as any); }} title={`${STATUS_TEXT[ended ? 'ended' : ind]} · ${cuentaSesion(s).nombre} · ${cuentaSesion(s).cuenta}`}>
         <SessionGlyph s={s} ind={ind} />
         <div style={{ minWidth: 0 }}>
-          <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.origin === 'externo' && <span title="La empezó tu agente personal"><Icon n="bot" size={12} className="dir-i" /></span>}{s.name}</div>
+          <div className="rt">{s.pinned && <Icon n="pin" size={11} className="pin" />}{dir && <Icon n="batuta" size={12} className="dir-i" />}{s.origin === 'externo' && <span title="La empezó tu agente personal"><Icon n="bot" size={12} className="dir-i" /></span>}{deBatuta && <span title={`La lanzó ${deBatuta} desde su chat`}><Icon n="bot" size={12} className="dir-i" /></span>}{s.name}</div>
           <div className="rs">{proj && <span className="rp">{proj.name} · </span>}{draft && !s.pending.length && <span className="draft"><Icon n="pencil" size={10} />Borrador · </span>}{sessionSubtitle(s, ind)}</div>
         </div>
         {sub && <span role="button" tabIndex={0} className={'kids' + (sub.open ? ' open' : '')} title={sub.open ? 'Plegar sus hijas' : 'Ver sus hijas'}
@@ -237,6 +239,13 @@ function SessionRow({ s, child, sel, ind, sub, proj, onFold }: { s: Session; chi
       {more.anchor && <SessionMenu s={s} anchor={more.anchor} onClose={more.close} />}
     </>
   );
+}
+
+/** Si la sesión la lanzó el chat de una batuta, el nombre de la batuta. */
+function useDeBatuta(s: Session) {
+  const batutaId = useStore((st) => (s.parentId ? st.sessions.find((x) => x.id === s.parentId)?.batutaId : null));
+  const bs = useBatutas();
+  return batutaId ? bs?.find((b) => b.id === batutaId)?.nombre || 'una batuta' : null;
 }
 
 /** Borra una conversación para siempre. Si su rama tiene trabajo sin llevar a ningún sitio, lo avisa y vuelve a preguntar. */

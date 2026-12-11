@@ -7,6 +7,25 @@ import { indicator } from './util';
 export const ordenTrabajos = (sessions: Session[], batutaId: string) =>
   sessions.filter((s) => s.batutaId === batutaId).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
 
+/** Sus trabajos y, además, las sesiones hijas que lanzó desde su chat (el código lo delega en ellas). */
+export function trabajosDeBatuta(sessions: Session[], batutaId: string) {
+  const suyas = new Set(sessions.filter((s) => s.batutaId === batutaId).map((s) => s.id));
+  return sessions.filter((s) => suyas.has(s.id) || (!!s.parentId && suyas.has(s.parentId)));
+}
+
+/**
+ * Hijas del chat de una batuta que siguen en marcha o tienen algo para ti (te necesitan, fallaron o terminaron sin
+ * que las hayas visto), lo urgente primero. Las que ya viste y descansan, o están cerradas, no salen.
+ */
+export function hijasEnMarcha(sessions: Session[], chatId: string, items: Record<string, Item[]>) {
+  const RANGO: Record<string, number> = { needs: 0, fail: 1, working: 2, starting: 2, queued: 3, done: 4 };
+  return sessions
+    .filter((s) => s.parentId === chatId && s.status !== 'ended')
+    .map((s) => ({ s, ind: indicator(s, items[s.id]) }))
+    .filter(({ s, ind }) => ind in RANGO && (ind !== 'fail' || !s.seenAt || (s.lastActivity || 0) > s.seenAt))
+    .sort((a, b) => RANGO[a.ind] - RANGO[b.ind] || (b.s.lastActivity || 0) - (a.s.lastActivity || 0));
+}
+
 /** Qué pose pone el muñeco: te necesita (con cuántos), trabaja, falló su último trabajo, tiene algo listo por revisar o reposa. */
 export function estadoBatuta(trabajos: Session[], items: Record<string, Item[]>): { estado: Estado; aviso: number } {
   const ind = trabajos.map((s) => indicator(s, items[s.id]));

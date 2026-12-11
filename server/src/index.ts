@@ -436,15 +436,7 @@ S.bus.on('notice', (s: S.Session, text: string) => all({ t: 'notice', id: s.id, 
 // ---------- avisos al móvil ----------
 /** ¿Alguien tiene esta sesión abierta y a la vista ahora mismo? Entonces no hace falta notificar. */
 const watched = (id: string) => [...clients].some((c) => c.viewing === id);
-const headline = (v: any) => {
-  if (v.kind === 'question') return v.input?.questions?.[0]?.question || 'Te hace una pregunta';
-  if (v.kind === 'plan') return 'Tiene un plan listo para que lo revises';
-  if (v.kind === 'secreto') return `Necesita un secreto: ${v.input?.nombre}`;
-  if (v.tool === 'Bash') return `Pide permiso para: ${v.input?.description || v.input?.command || 'ejecutar un comando'}`;
-  if (v.tool === 'Write' || v.tool === 'Edit' || v.tool === 'MultiEdit') return `Pide permiso para editar ${String(v.input?.file_path || '').split('/').pop()}`;
-  return `Pide permiso para usar ${v.tool}`;
-};
-S.bus.on('attention', (s: S.Session, v: any) => { if (!watched(s.id)) push({ title: s.row.name, body: headline(v), url: `/#/s/${s.id}`, tag: s.id }); });
+S.bus.on('attention', (s: S.Session, v: any) => { if (!watched(s.id)) push({ title: s.row.name, body: S.titular(v), url: `/#/s/${s.id}`, tag: s.id }); });
 const aviso = (k: string) => CFG.avisos?.[k] !== false;
 S.bus.on('finished', (s: S.Session) => {
   if (s.row.parent_id || watched(s.id)) return; // las hijas informan a su directora

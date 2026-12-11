@@ -52,3 +52,11 @@ test('instrucciones: las convenciones del repositorio dicen que nada llega a la 
   assert.match(c, /pull request/i);
   assert.match(c, /valid/i);
 });
+
+test('instrucciones: el chat de una batuta no recibe el «por defecto, hazlo tú» del reparto: delega el código', async () => {
+  const { componerInstrucciones } = await import('../src/instrucciones.ts');
+  const t = componerInstrucciones({ role: null, padre: null, rama: null, batuta: 'DELEGA', delega: true }, textos);
+  assert.ok(!t.includes('REPARTO'));
+  assert.ok(t.includes('DELEGA'));
+  assert.ok(t.includes('CONVENCIONES'));
+});

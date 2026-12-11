@@ -62,3 +62,29 @@ test('ordenEntre: un número entre los vecinos, o más allá si es el primero o 
   assert.equal(ordenEntre(10, undefined), 11);
   assert.ok(ordenEntre(undefined, undefined) > 0);
 });
+
+import { hijasEnMarcha, trabajosDeBatuta } from '../src/batutas-util.ts';
+
+test('hijasEnMarcha: las hijas del chat que siguen en marcha o tienen algo para ti, lo urgente primero', () => {
+  const h = (id: string, o: Partial<Session>) => ses({ id, parentId: 'chat', batutaId: null, ...o });
+  const l = hijasEnMarcha([
+    h('trabaja', { status: 'working', lastActivity: 9 }),
+    h('reposo', { status: 'idle', stoppedAt: 2, seenAt: 5 }),
+    h('cerrada', { status: 'ended' }),
+    h('necesita', { status: 'needs_you', lastActivity: 1 }),
+    h('lista', { status: 'idle', stoppedAt: 10, seenAt: 5 }),
+    h('cola', { status: 'queued' }),
+    ses({ id: 'ajena', parentId: 'otro', status: 'working' }),
+    h('fallo-visto', { lastActivity: 3, seenAt: 5 }),
+    h('fallo', { lastActivity: 8, seenAt: 5 }),
+  ], 'chat', { 'fallo-visto': [{ id: '1', ts: 1, kind: 'event', event: 'error', text: 'x' }], fallo: [{ id: '1', ts: 1, kind: 'event', event: 'error', text: 'x' }] } as any);
+  assert.deepEqual(l.map((x) => [x.s.id, x.ind]), [['necesita', 'needs'], ['fallo', 'fail'], ['trabaja', 'working'], ['cola', 'queued'], ['lista', 'done']]);
+});
+
+test('trabajosDeBatuta: el muñeco cuenta también lo que hacen las hijas que lanzó desde su chat', () => {
+  const chat = ses({ id: 'chat', status: 'idle' });
+  const hija = ses({ id: 'h', parentId: 'chat', batutaId: null, status: 'needs_you' });
+  const t = trabajosDeBatuta([chat, hija, ses({ id: 'z', batutaId: null, parentId: null, status: 'needs_you' })], 'b1');
+  assert.deepEqual(t.map((s) => s.id).sort(), ['chat', 'h']);
+  assert.equal(estadoBatuta(t, {}).estado, 'necesita');
+});

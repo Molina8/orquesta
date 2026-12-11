@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
-import { EFFORTS, ago, indicator } from '../util';
-import { estadoBatuta, ordenEntre, ordenTrabajos, seccionesLista } from '../batutas-util';
+import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado } from '../util';
+import { estadoBatuta, hijasEnMarcha, ordenEntre, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
 import { sessionSubtitle } from './Sidebar';
-import { MenuItem, Popover, ask, useMenu } from './ui';
+import { MenuItem, Popover, SessionGlyph, ask, useMenu } from './ui';
 import { abrirAjustes } from '../ajustes-estado';
 
 export type Nota = { id: string; texto: string; at: number };
@@ -46,7 +46,8 @@ export function Muneco({ forma, color, estado = 'reposo', s = 48, aviso = 0 }: {
 export function useEstadoBatuta(id: string) {
   const sessions = useStore((s) => s.sessions);
   const items = useStore((s) => s.items);
-  return useMemo(() => estadoBatuta(ordenTrabajos(sessions, id), items), [sessions, items, id]);
+  // También cuentan las hijas que lanzó desde su chat: si una te necesita, el muñeco lo dice.
+  return useMemo(() => estadoBatuta(trabajosDeBatuta(sessions, id), items), [sessions, items, id]);
 }
 
 const ESTADO_TEXTO: Record<Estado, string> = { reposo: 'En reposo', trabaja: 'Trabajando', necesita: 'Te necesita', listo: 'Tiene algo listo para revisar', falla: 'Su última rutina falló' };
@@ -186,6 +187,38 @@ export function BatutasLateral({ sel }: { sel?: string }) {
       <MenuItem icon="timer" label="Rutinas, cuaderno y ajustes" onClick={() => { menu.close(); go(`b/${deMenu.id}`); }} />
     </Popover>}
   </>;
+}
+
+/** En el chat de la batuta: las sesiones hijas que tiene en marcha (el código lo delega en ellas), con su punto de estado. Un toque las abre. */
+export function EncargosBatuta({ s }: { s: Session }) {
+  const sessions = useStore((st) => st.sessions);
+  const items = useStore((st) => st.items);
+  const projects = useStore((st) => st.projects);
+  const hijas = useMemo(() => hijasEnMarcha(sessions, s.id, items), [sessions, items, s.id]);
+  const [abierta, setAbierta] = useState(true);
+  if (!hijas.length) return null;
+  const cuenta = (inds: string[], uno: string, varios: string) => { const n = hijas.filter((h) => inds.includes(h.ind)).length; return n ? `${n} ${n === 1 ? uno : varios}` : ''; };
+  const resumen = [cuenta(['needs'], 'te necesita', 'te necesitan'), cuenta(['fail'], 'falló', 'fallaron'), cuenta(['working', 'starting'], 'trabajando', 'trabajando'),
+    cuenta(['queued'], 'en pausa', 'en pausa'), cuenta(['done'], 'por revisar', 'por revisar')].filter(Boolean).join(' · ');
+  return <div className="todo-wrap">
+    <button className="todo enc" onClick={() => setAbierta(!abierta)} aria-expanded={abierta} title="Sesiones de código que ha lanzado desde este chat">
+      <b>Encargos</b>
+      <span className="enc-pts">{hijas.map((h) => <i key={h.s.id} className={'pt ' + (puntoEstado(h.ind) || '')} />)}</span>
+      <span className="cur">{resumen}</span>
+      <Icon n={abierta ? 'down' : 'right'} size={13} />
+    </button>
+    {abierta && <div className="encargos">{hijas.map(({ s: h, ind }) => {
+      const p = projects.find((x) => x.id === h.projectId);
+      return <button key={h.id} className="row" onClick={() => go(`s/${h.id}`)} title={`Abrir «${h.name}»`}>
+        <SessionGlyph s={h} ind={ind} />
+        <div style={{ minWidth: 0 }}>
+          <div className="rt">{h.name}</div>
+          <div className="rs">{p && <span className="rp">{p.name} · </span>}{ind === 'done' || ind === 'fail' ? STATUS_TEXT[ind] : sessionSubtitle(h, ind)}</div>
+        </div>
+        {h.lastActivity && ind !== 'working' && ind !== 'starting' ? <span className="rtime">{ago(h.lastActivity)}</span> : <span />}
+      </button>;
+    })}</div>}
+  </div>;
 }
 
 /** Bienvenida del chat de una batuta, antes del primer mensaje. */

@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { ADJ_DIR, BASE, CFG, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
-import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
+import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
@@ -51,6 +51,8 @@ export class Session {
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
   busySince = 0;
+  /** Peticiones suyas que ya se le contaron a la batuta que la lanzó (para no repetir el aviso). */
+  avisadas = new Set<string>();
   /** Vueltas seguidas que se ve un diálogo de permiso en la terminal sin tarjeta en Orquesta. */
   dialogoVisto = 0;
   /** Lo que Claude Code está escribiendo y aún no está en el transcript (leído de su pantalla). */
@@ -115,6 +117,7 @@ function setStatus(s: Session, status: Status) {
   logStatus(s.id, status);
   if (status === 'idle' && s.queue.length) flushQueue(s);
   else if (finished) { reportToParent(s).catch(() => {}); bus.emit('finished', s); }
+  if (status === 'needs_you') vigilarEspera(s);
   if (status === 'idle' || status === 'ended') setImmediate(launchQueued);
   changed();
 }
@@ -140,7 +143,51 @@ async function reportToParent(s: Session) {
   const turn = its.slice(lastUser + 1).filter((i) => i.kind === 'assistant');
   const last = turn.length ? turn.map((i) => i.text).join('\n\n').slice(-3500) : '(no ha escrito nada)';
   const text = `[Orquesta] La sesión hija «${s.row.name}» (${s.id.slice(0, 8)}) ha terminado su turno. Lo que ha escrito en este turno:\n\n${last}`;
-  await send(parent, text).catch((e) => console.error('avisar a la directora', e.message));
+  await send(parent, text, [], comoAvisar(parent)).catch((e) => console.error('avisar a la directora', e.message));
+}
+
+/**
+ * Cómo le llega a la directora el aviso de una hija. El chat de una batuta es una conversación con el usuario: el aviso
+ * espera a que termine lo que le está contestando y entra como turno propio, sin mezclarse con lo que el usuario le dice.
+ */
+export const comoAvisar = (parent: Session): 'cola' | 'ahora' => (esChatDeBatuta(parent.row) ? 'cola' : 'ahora');
+
+/** Qué espera una petición pendiente, en una frase (para avisos y notificaciones). */
+export function titular(v: any): string {
+  if (v.kind === 'question') return v.input?.questions?.[0]?.question || 'Te hace una pregunta';
+  if (v.kind === 'plan') return 'Tiene un plan listo para que lo revises';
+  if (v.kind === 'secreto') return `Necesita un secreto: ${v.input?.nombre}`;
+  if (v.tool === 'Bash') return `Pide permiso para: ${v.input?.description || v.input?.command || 'ejecutar un comando'}`;
+  if (v.tool === 'Write' || v.tool === 'Edit' || v.tool === 'MultiEdit') return `Pide permiso para editar ${String(v.input?.file_path || '').split('/').pop()}`;
+  return `Pide permiso para usar ${v.tool}`;
+}
+
+/** Aviso para la batuta cuando una hija suya se queda esperando al usuario; null si ya no espera nada. */
+export function avisoDeEspera(s: Session): string | null {
+  const ps = [...s.pending.values()];
+  if (!ps.length) return null;
+  const que = titular(ps[0].view).slice(0, 300);
+  return `[Orquesta] La sesión hija «${s.row.name}» (${s.id.slice(0, 8)}) te necesita: está esperando al usuario.\n\n${que}${/[.?!…]$/.test(que) ? '' : '.'}${ps.length > 1 ? ` Tiene ${ps.length} cosas pendientes.` : ''}\n\nCuéntaselo al usuario en lenguaje llano y dile que lo resuelva abriendo la sesión «${s.row.name}»: tú no puedes dar permisos ni secretos.`;
+}
+
+/** Medio minuto de margen: si el usuario lo resuelve enseguida (le llega la notificación), la batuta no necesita contárselo. */
+export const ESPERA_AVISO = { ms: 30_000 };
+/** Cuando una hija de una batuta se queda esperando al usuario, su batuta se entera (una vez por petición). */
+function vigilarEspera(s: Session) {
+  const parent = s.row.parent_id ? sessions.get(s.row.parent_id) : undefined;
+  if (!parent || !esChatDeBatuta(parent.row)) return;
+  const t = setTimeout(() => {
+    if (s.status !== 'needs_you') return;
+    const nuevas = [...s.pending.keys()].filter((k) => !s.avisadas.has(k));
+    if (!nuevas.length) return;
+    nuevas.forEach((k) => s.avisadas.add(k));
+    const text = avisoDeEspera(s);
+    if (!text) return;
+    // Con la parada puesta, la batuta no debe ponerse en marcha: lo lee al quitarla.
+    if (brake.hard) { enqueue(parent, text); return; }
+    send(parent, text, [], comoAvisar(parent)).catch((e) => console.error('avisar a la batuta', e.message));
+  }, ESPERA_AVISO.ms);
+  t.unref?.();
 }
 
 // ---------- cola: como mucho N sesiones hijas trabajando a la vez ----------
@@ -214,8 +261,9 @@ function hookSettings(s: Session) {
 function systemPrompt(s: Session) {
   const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
   const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
-  const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path }))) : null;
-  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta });
+  const chat = esChatDeBatuta(s.row);
+  const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path })), { chat }) : null;
+  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta, delega: !!b && chat });
 }
 
 /** Secretos de la bóveda para los trabajos de una batuta (las sesiones normales los piden con el formulario). */
