@@ -64,6 +64,57 @@ test('diálogo de edición sin opción de «no volver a preguntar»', () => {
   assert.equal(d.no, 1);
 });
 
+// Pantalla real de Sellia (diciembre de 2026): confirmación extra de Claude Code al pegar la URL de vuelta de un
+// inicio de sesión OAuth de un MCP. Opciones sin número y con «No» primero (y marcado): no se reconocía y la sesión
+// se quedaba parada sin tarjeta, con los mensajes apilándose en la caja de Claude.
+const OAUTH = `
+❯ hola
+
+────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ resend — Complete Authentication Tool: (MCP)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌                        No changes this session
+ callback_url:
+   │ http://localhost:60557/callback?code=CODIGO-DE-PRUEBA&state=ESTADO-DE-PRUEBA
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ About the resend — Complete Authentication Tool:
+ │ Complete an in-progress OAuth flow for the "resend" MCP server by submitting the
+ │ callback URL. Call \`mcp__resend__authenticate\` first to start the flow and get…
+ (ctrl+o to expand description)
+
+ │ Claude submitted this URL. Approve only if you started this sign-in and just copied
+ │ it from your own browser. A URL from anywhere else can connect this server to
+ │ someone else's account.
+
+ Do you want to proceed?
+ ❯ No
+   Yes
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+─────────────────────────────────────────────────────────────────────────────────── Sellia ─
+`;
+
+test('reconoce el diálogo sin números y con «No» primero (confirmación de inicio de sesión OAuth)', () => {
+  const d = dialogoDePermiso(OAUTH)!;
+  assert.ok(d);
+  assert.equal(d.tool, 'resend');
+  assert.deepEqual(d.opciones, ['No', 'Yes']);
+  assert.equal(d.cursor, 0);
+  assert.equal(d.no, 0);
+  assert.equal(d.si, 1);
+  assert.equal(d.siempre, -1);
+  // El aviso de seguridad tiene que llegar a la tarjeta: es lo que hay que leer antes de aprobar.
+  assert.match(d.detalle, /Approve only if you started this sign-in/);
+  assert.match(d.detalle, /callback\?code=CODIGO-DE-PRUEBA/);
+  // Aprobar = bajar a «Yes» y pulsar Enter.
+  assert.deepEqual(teclasPara(d.cursor, d.si), ['Down', 'Enter']);
+  assert.equal(menuAbierto(OAUTH), false);
+});
+
+test('en el diálogo numerado de siempre, «sí» es la primera opción', () => {
+  assert.equal(dialogoDePermiso(BASH)!.si, 0);
+});
+
 test('teclas: baja o sube desde el cursor hasta la opción y pulsa Enter', () => {
   assert.deepEqual(teclasPara(0, 3), ['Down', 'Down', 'Down', 'Enter']);
   assert.deepEqual(teclasPara(2, 0), ['Up', 'Up', 'Enter']);

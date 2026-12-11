@@ -683,7 +683,7 @@ function recuperarDialogo(s: Session, screen: string) {
 async function elegirEnPantalla(s: Session, r: { behavior?: string; always?: boolean; message?: string }) {
   const d = dialogoDePermiso(await capture(s.row.tmux_name));
   if (!d) return; // ya no está: se contestó en la terminal
-  const hasta = r.behavior !== 'allow' ? d.no : r.always && d.siempre >= 0 ? d.siempre : 0;
+  const hasta = r.behavior !== 'allow' ? d.no : r.always && d.siempre >= 0 ? d.siempre : d.si;
   for (const k of teclasPara(d.cursor, hasta)) { await keys(s.row.tmux_name, k); await sleep(80); }
   // Al denegar, Claude Code espera un mensaje nuevo: el motivo, si lo hay, se le manda como tal.
   if (r.behavior !== 'allow' && r.message) { await sleep(600); await paste(s.row.tmux_name, r.message); }
