@@ -13,7 +13,7 @@ import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
-import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
+import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
@@ -443,6 +443,13 @@ async function sendText(s: Session, text: string) {
     setStatus(s, 'working');
     acpFor(s).prompt(t, imgs).catch((e) => console.error('acp', s.id.slice(0, 8), e.message));
     return;
+  }
+  // Con un permiso esperando en la terminal, el texto pegado podría elegir una opción («1» = sí): espera en cola.
+  if (dialogoDePermiso(await capture(s.row.tmux_name).catch(() => ''))) { enqueue(s, text); return; }
+  // Un menú abierto en la terminal (/chrome, /model…) se comería el mensaje: se cierra antes de pegar.
+  for (let i = 0; i < 3 && menuAbierto(await capture(s.row.tmux_name).catch(() => '')); i++) {
+    await keys(s.row.tmux_name, 'Escape');
+    await sleep(300);
   }
   await paste(s.row.tmux_name, text);
   setStatus(s, 'working');
