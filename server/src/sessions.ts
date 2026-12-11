@@ -1,4 +1,5 @@
 // Sesiones: Claude Code interactivo real dentro de tmux, observado con hooks HTTP y el transcript.
+import { descongelarId } from './cgrupo.ts';
 import { branchInfo, createBranch, ramaSiSePuede, removeBranch } from './ramas.ts';
 import { tareasFondo, type TareaFondo } from './tareas.ts';
 import type { Contexto } from './contexto.ts';
@@ -45,6 +46,8 @@ export class Session {
   asleep = false; // cerrada por el vigilante tras mucho tiempo en reposo
   /** Parada por el pánico o por la RAM: lo que tenga en cola no se le manda solo hasta que se quite la parada. */
   retenida = false;
+  /** Congelada por el gestor de memoria: desde cuándo y por qué. Se suelta sola al haber aire, al escribirle, pararla o cerrarla. */
+  congelada: { desde: number; motivo: string } | null = null;
   branch: string | null = null;
   queue: { id: string; text: string }[] = []; // mensajes que esperan a que la sesión esté lista (o a que termine, si los encolas)
   busySince = 0;
@@ -79,7 +82,7 @@ export class Session {
       createdAt: r.created_at, lastActivity: r.last_activity, seenAt: r.seen_at, stoppedAt: r.stopped_at, mode: r.mode, model: r.model, effort: r.effort,
       statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
-      queue: this.queue.map((x) => ({ id: x.id, text: x.text })), retenida: this.retenida && brake.hard,
+      queue: this.queue.map((x) => ({ id: x.id, text: x.text })), retenida: this.retenida && brake.hard, congelada: this.congelada,
       agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
       acp: this.isAcp ? { context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model, modes: this.acpInfo?.modes || [], mode: this.acpInfo?.mode || null, name: this.acpInfo?.agent } : null,
     };
@@ -455,6 +458,7 @@ export async function send(s: Session, text: string, attachments: string[] = [],
   const full = composeText(text, attachments);
   if (!full) return;
   s.retenida = false; // un mensaje expreso la pone en marcha aunque haya parada
+  soltar(s, 'Descongelada porque le has escrito.');
   if (s.status === 'queued') { enqueue(s, full); return; }
   if (!s.alive) { enqueue(s, full); await resumeSession(s); return; }
   if (s.status === 'starting' || s.probe > Date.now()) { enqueue(s, full); return; }
@@ -498,13 +502,24 @@ function endProbe(s: Session) {
   if (s.status === 'idle' && s.queue.length) flushQueue(s);
 }
 
+/** Si el gestor de memoria la tenía congelada, la suelta (lo que le hagas tú manda). */
+function soltar(s: Session, porque: string) {
+  if (!s.congelada) return;
+  descongelarId(s.id);
+  s.congelada = null;
+  bus.emit('descongelada', s.id, porque);
+  changed();
+}
+
 export async function interrupt(s: Session) {
+  soltar(s, 'Descongelada para pararla.');
   if (s.isAcp) { s.acp?.cancel(); return; }
   await keys(s.row.tmux_name, 'Escape');
   for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Interrumpido desde Orquesta.' });
 }
 
 export async function kill(s: Session) {
+  soltar(s, 'Descongelada para cerrarla.'); // congelada no atendería la orden de cierre
   for (const [reqId] of s.pending) decide(s, reqId, { behavior: 'deny', message: 'Sesión cerrada.' });
   if (s.isAcp) { s.acp?.stop(); s.alive = false; setStatus(s, 'ended'); changed(); return; }
   await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});

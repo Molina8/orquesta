@@ -23,7 +23,9 @@ import * as R from './rutinas.ts';
 import * as BT from './batutas.ts';
 import * as BTT from './batutas-trabajo.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
-import { panic, releaseBrake, serverReport, startMonitor, limits } from './monitor.ts';
+import { panic, releaseBrake, serverReport, startMonitor, limits, raicesSesiones } from './monitor.ts';
+import { procesosAhora } from './procesos.ts';
+import { descongelar, estadoGestor, iniciarGestor, setConfig as configGestor } from './gestor.ts';
 import { CFG, saveCfg } from './config.ts';
 import { EFFORTS, listModels } from './models.ts';
 import { transcribe, voiceAvailable } from './voz.ts';
@@ -214,6 +216,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
       case 'send': await S.send(s, b.text || '', b.attachments || [], ['cola', 'parar'].includes(b.how) ? b.how : 'ahora'); return json(res, 200, { ok: true });
       case 'queue': await S.queueAction(s, String(b.id || ''), b.action === 'now' ? 'now' : 'remove'); return json(res, 200, { ok: true });
       case 'stop': await S.interrupt(s); return json(res, 200, { ok: true });
+      case 'descongelar': descongelar(s.id, 'Descongelada a mano.'); return json(res, 200, { ok: true });
       case 'decide': S.decide(s, b.reqId, b); return json(res, 200, { ok: true });
       case 'kill': await S.kill(s); return json(res, 200, { ok: true });
       case 'resume': await S.resumeSession(s); return json(res, 200, { ok: true });
@@ -381,6 +384,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if ((m = p.match(/^\/api\/schedules\/([\w-]+)$/)) && method === 'DELETE') { R.deleteSchedule(m[1]); return json(res, 200, { ok: true }); }
   if (p === '/api/brief') return json(res, 200, await R.brief(Number(url.searchParams.get('h')) || 12));
   if (p === '/api/parte' && method === 'PATCH') { const b = await body(req); saveCfg({ parteHora: /^\d{2}:\d{2}$/.test(b.hora || '') ? b.hora : null }); return json(res, 200, { parteHora: CFG.parteHora }); }
+  if (p === '/api/server/procesos') return json(res, 200, await procesosAhora(raicesSesiones()));
   if (p === '/api/server') return json(res, 200, { ...serverReport(url.searchParams.get('rango')), avisos: { termino: aviso('termino'), fallo: aviso('fallo'), servidor: aviso('servidor'), uso: aviso('uso') } });
   if (p === '/api/avisos' && method === 'PATCH') {
     const b = await body(req); const cur = { ...(CFG.avisos || {}) };
@@ -393,6 +397,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     const ports = all.map((x) => ({ ...x, sessions: roots.filter((r) => x.cwd && (x.cwd === r.cwd || x.cwd.startsWith(r.cwd + '/'))).map((r) => r.id) }));
     return json(res, 200, { ports, publicPort: CFG.previewPublic || 8451, localPort: PREVIEW_PORT, mainLocal: PORT });
   }
+  if (p === '/api/gestor' && method === 'GET') return json(res, 200, estadoGestor());
+  if (p === '/api/gestor' && method === 'PATCH') { const b = await body(req); configGestor({ activo: b.activo, modo: b.modo }); return json(res, 200, estadoGestor()); }
   if (p === '/api/limits' && method === 'PATCH') {
     const b = await body(req); const f: any = {};
     const num = (k: string, lo: number, hi: number) => { if (b[k] !== undefined) f[k] = Math.min(hi, Math.max(lo, Number(b[k]) || 0)); };
@@ -454,9 +460,11 @@ S.bus.on('finished', (s: S.Session) => {
   setTimeout(() => { if (!watched(s.id) && s.status === 'idle') push({ title: `${s.row.name} ha terminado`, body: summary.slice(0, 180) || 'Listo para que lo revises', url: `/#/s/${s.id}`, tag: s.id }); }, 2000);
 });
 S.bus.on('brake', (on: boolean, reason: string) => { if (on && reason.startsWith('La RAM') && aviso('servidor')) push({ title: 'Servidor al límite', body: reason, url: '/#/servidor', tag: 'servidor' }); });
+S.bus.on('gestor', (text: string) => { if (aviso('servidor')) push({ title: 'Gestor de memoria', body: text, url: '/#/ajustes/monitor', tag: 'gestor' }); });
 S.bus.on('usage', (k: 'h5' | 'd7', v: number) => { if (aviso('uso')) push({ title: 'Uso de Claude alto', body: `Llevas el ${Math.round(v)} % ${k === 'h5' ? 'de la ventana de 5 horas' : 'del límite semanal'}.`, url: '/#/servidor', tag: 'uso' + k }); });
 S.bus.on('push', (s: S.Session, text: string) => push({ title: s.row.name, body: text, url: `/#/s/${s.id}`, tag: s.id + 'a' }));
 startUpdateChecks((u) => all({ t: 'update', update: u }));
+iniciarGestor();
 startMonitor((st) => { lastSystem = st; all({ t: 'system', system: st, brake: S.brake }); });
 
 const wss = new WebSocketServer({ noServer: true });

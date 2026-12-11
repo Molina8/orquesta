@@ -38,7 +38,7 @@ if (!fs.existsSync(CFG_FILE)) {
   const password = `${pick()}-${pick()}-${pick()}-${crypto.randomInt(100, 999)}`;
   fs.writeFileSync(CFG_FILE, JSON.stringify({ password, secret: crypto.randomBytes(32).toString('hex') }, null, 2), { mode: 0o600 });
 }
-export const CFG: { password: string; secret: string; maxActivas?: number; frenoRam?: number; paradaRam?: number; dormirHoras?: number; memoriaSesion?: number; vapid?: any; parteHora?: string | null; parteEnviado?: string; previewPublic?: number; vozModelo?: string; avisos?: Record<string, boolean>; proveedores?: Record<string, { key: string; at: number }>; servidores?: any[]; repo?: string; externo?: { activo?: boolean; url?: string | null; proyectos?: string[]; plan?: boolean; permisos?: Record<string, string[]> } } = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+export const CFG: { password: string; secret: string; maxActivas?: number; frenoRam?: number; paradaRam?: number; dormirHoras?: number; memoriaSesion?: number; vapid?: any; parteHora?: string | null; parteEnviado?: string; previewPublic?: number; vozModelo?: string; avisos?: Record<string, boolean>; proveedores?: Record<string, { key: string; at: number }>; servidores?: any[]; repo?: string; gestor?: { activo?: boolean; modo?: string }; externo?: { activo?: boolean; url?: string | null; proyectos?: string[]; plan?: boolean; permisos?: Record<string, string[]> } } = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
 export function saveCfg(patch: Partial<typeof CFG>) { Object.assign(CFG, patch); fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2), { mode: 0o600 }); }
 export const AUTH_TOKEN = crypto.createHmac('sha256', CFG.secret).update('orquesta-ok').digest('hex');
 

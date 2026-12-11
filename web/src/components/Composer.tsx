@@ -182,6 +182,9 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           </button>
         ))}
       </div>}
+      {s?.congelada && <div className="qtray"><div className="qh"><Icon n="pause" size={13} />
+        <span style={{ flex: 1, minWidth: 0 }}>Congelada por el gestor de memoria para dar aire a la máquina: seguirá sola donde iba cuando haya memoria, o al escribirle.</span>
+        <button className="qb" onClick={() => act(s.id, 'descongelar')}>Descongelar ya</button></div></div>}
       {s?.queue && s.queue.length > 0 && s.status !== 'starting' && <div className="qtray">
         <div className="qh"><Icon n={s.status === 'queued' || s.retenida ? 'pause' : 'clock'} size={13} />{
           s.status === 'queued' ? (brake.on ? 'En pausa: la memoria va alta y empezará sola cuando baje' : 'En pausa: empezará cuando haya hueco')
