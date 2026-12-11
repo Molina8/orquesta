@@ -1010,7 +1010,14 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-mini { width: 42px; height: 42px; display: grid; place-items: center; }
 .bt-row .rt .pin { margin-right: 4px; vertical-align: -1px; color: var(--t3); }
 .bt-mas { display: none; color: var(--t3); padding: 2px; border-radius: 5px; } .bt-mas:hover { color: var(--text); background: var(--s2); }
-.bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; }
+/* Solo con ratón: en el móvil, mostrar algo al «pasar por encima» hace que Safari gaste el primer toque
+   en eso y haya que tocar dos veces para entrar. Allí el menú sale manteniendo pulsada la batuta. */
+@media (hover: hover) { .bt-row:hover .bt-mas { display: grid; } .bt-row:hover .rtime { display: none; } }
+@media (hover: none) {
+  .bt-row, .bt-tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .bt-row:hover, .bt-tile:hover { background: none; } .bt-row.sel, .bt-tile.sel { background: var(--s2); }
+  .bt-row:active, .bt-tile:active { background: var(--s1); }
+}
 .bt-fijadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 2px; padding: 2px 0 4px; }
 .bt-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 10px; min-width: 0; position: relative; }
 .bt-tile:hover { background: var(--s1); } .bt-tile.sel { background: var(--s2); }
@@ -1045,6 +1052,11 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-colores { display: flex; gap: 7px; margin-top: 8px; justify-content: flex-end; }
 .bt-colores button { width: 16px; height: 16px; border-radius: 50%; display: block; padding: 0; }
 .bt-colores button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+/* Cada opción de la ficha: texto a la izquierda y control a la derecha; en el móvil, uno encima del otro. */
+.bt-op-t { flex: 1 1 0%; min-width: 0; }
+.bt-par { display: flex; gap: 8px; }
+.bt-op > .ag-pick { flex: 0 1 330px; grid-template-columns: 1fr 1fr; }
+.bt-par .bt-estrecho { width: 150px; } .bt-par .bt-ancho { width: 170px; } .bt-par select.bt-estrecho { width: 120px; }
 .bt-instr { width: 100%; min-height: 92px; resize: vertical; line-height: 1.5; box-sizing: border-box; display: block; }
 .bt-proy { align-items: center; }
 .bt-proy .switch { transform: scale(.85); margin-right: 2px; }
@@ -1070,6 +1082,16 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
   .bt-cab { gap: 14px; } .bt-cab .mu { --s: 64px !important; }
   .limit > div:last-child, .limit > select { max-width: 100%; }
   .bt-encargo { flex-direction: column; align-items: stretch; }
+  .bt-op { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 2px; }
+  .bt-op .lb { font-size: 15px; font-weight: 500; } .bt-op .lh { font-size: 13px; margin-top: 2px; }
+  .bt-op .bt-par > * { flex: 1 1 0%; min-width: 0; width: auto !important; }
+  .bt-op .bt-par select.bt-ancho { flex-grow: 1.4; }
+  .bt-op .seg { width: 100%; } .bt-op .seg button { flex: 1; padding: 8px 4px; font-size: 13px; white-space: nowrap; }
+  .bt-op > .ag-pick { flex: none; }
+  .bt-aspecto .bt-formas { justify-content: space-between; }
+  .bt-aspecto .bt-colores { justify-content: flex-start; gap: 14px; margin-top: 12px; }
+  .bt-aspecto .bt-colores button { width: 26px; height: 26px; }
+  .bt-guardar { flex-wrap: wrap; border-top: 0; padding-top: 4px; } .bt-guardar .btn.go { flex: 1 1 100%; justify-content: center; padding: 12px; font-size: 15px; order: 9; }
 }
 
 
