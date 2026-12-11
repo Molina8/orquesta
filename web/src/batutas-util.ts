@@ -83,3 +83,27 @@ export const abrirAlLado = (split: string[], id: string) => (split.includes(id) 
 /** Qué panel de la derecha se ve en esta sesión: el de encargos, solo en el chat de una batuta. */
 export const panelPara = <P extends string>(panel: P | null, s: { batutaId?: string | null; rutina?: string | null }): P | null =>
   panel === 'encargos' && (!s.batutaId || s.rutina) ? null : panel;
+
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+/** Cuándo toca la próxima vez una rutina (null si está en pausa o sin días), con un texto corto: «hoy 09:00», «mañana 09:00», «vie 09:00». */
+export function proximaRutina(t: { days: string; time: string; enabled: number; last_run: number | null }, ahora = new Date()) {
+  const dias = t.days.split(',').filter(Boolean).map(Number);
+  if (!t.enabled || !dias.length) return null;
+  const [h, m] = t.time.split(':').map(Number);
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(ahora); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
+    if (!dias.includes(d.getDay())) continue;
+    if (i === 0 && (d.getTime() <= ahora.getTime() || (t.last_run && new Date(t.last_run).toDateString() === ahora.toDateString()))) continue;
+    return { at: d.getTime(), texto: `${i === 0 ? 'hoy' : i === 1 ? 'mañana' : DIAS_CORTOS[d.getDay()]} ${t.time}` };
+  }
+  return null;
+}
+/** Días de una rutina en corto, de lunes a domingo: «lun, mié, vie», «laborables», «cada día». */
+export function diasCortos(days: string) {
+  const d = [...new Set(days.split(',').filter(Boolean).map(Number))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  const k = [...d].sort().join(',');
+  if (k === '0,1,2,3,4,5,6') return 'cada día';
+  if (k === '1,2,3,4,5') return 'laborables';
+  if (k === '0,6') return 'fin de semana';
+  return d.map((x) => DIAS_CORTOS[x]).join(', ');
+}
