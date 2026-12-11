@@ -139,7 +139,7 @@ export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path
   const sk = skills(b.id);
   return [
     `# Eres la batuta «${b.nombre}»${b.rol ? ` (${b.rol})` : ''}`,
-    'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
+    'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Las rutinas las creas, cambias y borras tú con `rutina_guardar`, `rutinas_programadas` y `rutina_borrar` (servidor MCP `orquesta`); el usuario las ve en tu panel. Nunca uses para esto las tareas programadas de Claude Code (CronCreate, /schedule, /loop): el usuario no las ve y se pierden. No digas que has creado una rutina sin haber llamado a `rutina_guardar`. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
     b.instrucciones ? `## Tus instrucciones\n\n${b.instrucciones}` : '',
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
@@ -245,6 +245,28 @@ export function guardarTarea(t: Partial<Tarea>): Tarea {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(fila.id, fila.batuta_id, fila.nombre, fila.encargo, fila.days, fila.time, fila.enabled, fila.last_run, fila.last_session, fila.created_at);
   return fila;
 }
+/** Días como los dice una persona («lunes, miércoles y viernes», ['lun', 'vie'], 'L,X,V', 'laborables', [1, 3]) → '1,3,5' (0 = domingo). */
+export function diasDe(x: unknown): string {
+  const sin = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const todo = sin(Array.isArray(x) ? x.join(',') : String(x ?? ''));
+  const set = new Set<number>();
+  if (/todos|diario|cada dia/.test(todo)) [0, 1, 2, 3, 4, 5, 6].forEach((d) => set.add(d));
+  if (/laborable|entre semana|lunes a viernes/.test(todo)) [1, 2, 3, 4, 5].forEach((d) => set.add(d));
+  if (/fin(es)? de semana/.test(todo)) [0, 6].forEach((d) => set.add(d));
+  const NOMBRES: [RegExp, number][] = [[/^(do|dom|domingo)s?$/, 0], [/^(lu|lun|lunes)$/, 1], [/^(ma|mar|martes)$/, 2], [/^(mi|mie|miercoles)$/, 3],
+    [/^(ju|jue|jueves)$/, 4], [/^(vi|vie|viernes)$/, 5], [/^(sa|sab|sabado)s?$/, 6]];
+  const LETRA: Record<string, number> = { d: 0, l: 1, m: 2, x: 3, j: 4, v: 5, s: 6 };
+  for (const p of todo.split(/[\s,;/]+|\by\b/).map((t) => t.trim()).filter(Boolean)) {
+    if (/^[0-6]$/.test(p)) { set.add(Number(p)); continue; }
+    if (p in LETRA) { set.add(LETRA[p]); continue; }
+    const n = NOMBRES.find(([re]) => re.test(p));
+    if (n) set.add(n[1]);
+  }
+  return [...set].sort().join(',');
+}
+/** Hora como «9:00», «9», «09:30» → 'HH:MM'. */
+export const horaDe = (x: unknown) => { const m = String(x ?? '').trim().match(/^(\d{1,2})(?:[:.h](\d{2}))?$/); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(x ?? ''); };
+export const tarea = (id: string) => db.prepare('SELECT * FROM batuta_tareas WHERE id = ?').get(id) as Tarea | undefined;
 export const borrarTarea = (id: string) => db.prepare('DELETE FROM batuta_tareas WHERE id = ?').run(id);
 export const marcarTarea = (id: string, f: { last_run?: number; last_session?: string }) => {
   if (f.last_run !== undefined) db.prepare('UPDATE batuta_tareas SET last_run = ? WHERE id = ?').run(f.last_run, id);

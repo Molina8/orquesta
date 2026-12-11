@@ -142,3 +142,39 @@ test('sesiones: cuando una hija de una batuta se queda esperando al usuario, la 
   assert.equal(S.titular({ kind: 'secreto', input: { nombre: 'STRIPE_KEY' } }), 'Necesita un secreto: STRIPE_KEY');
   assert.equal(S.titular({ kind: 'question', input: { questions: [{ question: '¿Qué color?' }] } }), '¿Qué color?');
 });
+
+test('MCP interno: la batuta crea, cambia, lista y borra sus propias rutinas', async () => {
+  const S = await import('../src/sessions.ts');
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ nombre: 'Agenda', proyectos: ['p1'] });
+  const otra = B.guardarBatuta({ nombre: 'Ajena', proyectos: ['p1'] });
+  const ajena = B.guardarTarea({ batuta_id: otra.id, nombre: 'De otra', encargo: 'x', days: '1', time: '08:00' });
+  const yo = new S.Session(filaSesion('mcp-agenda', { batuta_id: b.id }));
+  const normal = new S.Session(filaSesion('mcp-agenda-normal'));
+  const nombres = (await rpc(yo, 'tools/list')).tools.map((t: any) => t.name);
+  for (const n of ['rutinas_programadas', 'rutina_guardar', 'rutina_borrar']) assert.ok(nombres.includes(n), n);
+  assert.ok(!(await rpc(normal, 'tools/list')).tools.some((t: any) => t.name === 'rutina_guardar'));
+
+  const r = await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { nombre: 'Informe semanal', encargo: 'Haz el informe', dias: ['lunes'], hora: '9:00' } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  let ts = B.tareas(b.id);
+  assert.equal(ts.length, 1);
+  assert.deepEqual({ n: ts[0].nombre, d: ts[0].days, h: ts[0].time, on: ts[0].enabled }, { n: 'Informe semanal', d: '1', h: '09:00', on: 1 });
+
+  // Cambiarla: solo lo que se pasa; lo demás se queda.
+  await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { id: ts[0].id, dias: 'lunes, miércoles y viernes', activa: false } });
+  ts = B.tareas(b.id);
+  assert.deepEqual({ n: ts[0].encargo, d: ts[0].days, h: ts[0].time, on: ts[0].enabled }, { n: 'Haz el informe', d: '1,3,5', h: '09:00', on: 0 });
+
+  const lista = await rpc(yo, 'tools/call', { name: 'rutinas_programadas', arguments: {} });
+  assert.match(lista.content[0].text, /Informe semanal/);
+  assert.doesNotMatch(lista.content[0].text, /De otra/);
+
+  // No toca las de otra batuta.
+  assert.ok((await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { id: ajena.id, nombre: 'Robada' } })).isError);
+  assert.ok((await rpc(yo, 'tools/call', { name: 'rutina_borrar', arguments: { id: ajena.id } })).isError);
+  assert.equal(B.tareas(otra.id)[0].nombre, 'De otra');
+
+  await rpc(yo, 'tools/call', { name: 'rutina_borrar', arguments: { id: ts[0].id } });
+  assert.equal(B.tareas(b.id).length, 0);
+});

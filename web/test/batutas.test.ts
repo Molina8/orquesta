@@ -128,3 +128,25 @@ test('panelPara: el panel de encargos solo existe en el chat de una batuta', () 
   assert.equal(panelPara('cambios', ses({ batutaId: null })), 'cambios');
   assert.equal(panelPara(null, ses({})), null);
 });
+
+test('proximaRutina: la próxima vez que toca, con texto corto', async () => {
+  const { proximaRutina } = await import('../src/batutas-util.ts');
+  const mie10 = new Date(2026, 11, 9, 10, 0); // miércoles 9-dic-2026, 10:00
+  const t = (o: any) => ({ days: '1,3,5', time: '09:00', enabled: 1, last_run: null, ...o });
+  assert.equal(proximaRutina(t({}), mie10)?.texto, 'vie 09:00');
+  assert.equal(proximaRutina(t({ time: '11:30' }), mie10)?.texto, 'hoy 11:30');
+  assert.equal(proximaRutina(t({ days: '4' }), mie10)?.texto, 'mañana 09:00');
+  // Hoy ya se hizo: la siguiente.
+  assert.equal(proximaRutina(t({ time: '11:30', last_run: new Date(2026, 11, 9, 8).getTime() }), mie10)?.texto, 'vie 11:30');
+  assert.equal(proximaRutina(t({ days: '3' }), mie10)?.texto, 'mié 09:00');
+  assert.equal(proximaRutina(t({ enabled: 0 }), mie10), null);
+});
+
+test('diasCortos: días de una rutina en corto', async () => {
+  const { diasCortos } = await import('../src/batutas-util.ts');
+  assert.equal(diasCortos('1,3,5'), 'lun, mié, vie');
+  assert.equal(diasCortos('1,2,3,4,5'), 'laborables');
+  assert.equal(diasCortos('0,1,2,3,4,5,6'), 'cada día');
+  assert.equal(diasCortos('0,6'), 'fin de semana');
+  assert.equal(diasCortos('0,1'), 'lun, dom');
+});

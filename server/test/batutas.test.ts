@@ -254,3 +254,16 @@ test('batutas: se distingue su chat de sus rutinas y de las hijas que lanza', as
   assert.equal(B.esChatDeBatuta({ batuta_id: null, batuta_rutina: null, parent_id: 'chat' }), false);
   assert.equal(B.esChatDeBatuta({ batuta_id: null, batuta_rutina: null, parent_id: null }), false);
 });
+
+test('diasDe: entiende días en español, abreviados, números y atajos', async () => {
+  const B = await import('../src/batutas.ts');
+  assert.equal(B.diasDe(['lunes', 'Miércoles', 'vie']), '1,3,5');
+  assert.equal(B.diasDe('lunes, miércoles y viernes'), '1,3,5');
+  assert.equal(B.diasDe('L,X,V'), '1,3,5');
+  assert.equal(B.diasDe([0, 6]), '0,6');
+  assert.equal(B.diasDe('laborables'), '1,2,3,4,5');
+  assert.equal(B.diasDe('todos los días'), '0,1,2,3,4,5,6');
+  assert.equal(B.diasDe('fin de semana'), '0,6');
+  assert.equal(B.diasDe('domingo'), '0');
+  assert.equal(B.diasDe('nunca'), '');
+});

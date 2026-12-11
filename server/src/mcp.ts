@@ -66,7 +66,7 @@ export const TOOLS = [
   },
 ];
 
-/** Herramientas que solo ven las sesiones de una batuta: su cuaderno. */
+/** Herramientas que solo ven las sesiones de una batuta: su cuaderno y sus rutinas. */
 export const TOOLS_BATUTA = [
   {
     name: 'cuaderno_apuntar',
@@ -77,6 +77,29 @@ export const TOOLS_BATUTA = [
   {
     name: 'rutinas_recientes', description: 'Cómo fueron tus últimas rutinas (tareas programadas): cuándo, cómo acabaron y su resumen. Úsalo cuando el usuario pregunte qué hiciste a tu hora.',
     inputSchema: { type: 'object', properties: { cuantas: { type: 'number', description: 'Cuántas (por defecto 8, máximo 20).' } } },
+  },
+  {
+    name: 'rutinas_programadas', description: 'Tus rutinas (tareas programadas de Orquesta): id, nombre, días, hora, si está activa, cuándo fue la última vez y el encargo.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'rutina_guardar',
+    description: 'Crea una rutina tuya (o cambia una que ya tengas, pasando su id): a esa hora, Orquesta abre una conversación nueva tuya con el encargo y la hace sola. El usuario la ve en tu panel y en tu ficha. Úsala siempre para programar trabajo; no uses las tareas programadas de Claude Code (CronCreate, /schedule, /loop), que el usuario no ve y se pierden.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Para cambiar una que ya existe. Sin id, se crea una nueva. Al cambiarla, lo que no pases se queda como estaba.' },
+        nombre: { type: 'string', description: 'Nombre corto (p. ej. «Informe semanal»).' },
+        encargo: { type: 'string', description: 'El encargo completo y autosuficiente: la rutina no ve este chat. Qué hacer, dónde, qué no tocar y cuándo avisar al usuario.' },
+        dias: { description: 'Qué días: ["lunes","miércoles"], "lunes, miércoles y viernes", "laborables", "todos los días" o números (0 = domingo).', anyOf: [{ type: 'string' }, { type: 'array', items: {} }] },
+        hora: { type: 'string', description: 'Hora local en HH:MM (p. ej. 09:00).' },
+        activa: { type: 'boolean', description: 'false para dejarla en pausa (por defecto, activa).' },
+      },
+    },
+  },
+  {
+    name: 'rutina_borrar', description: 'Borra una de tus rutinas (su id sale en `rutinas_programadas`). Hazlo solo si el usuario lo pide.',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
   {
     name: 'cuaderno_olvidar', description: 'Borra de tu cuaderno una nota que ya no vale (su id va entre paréntesis en tus instrucciones).',
@@ -198,6 +221,25 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       return a.cerrar ? 'Cerrada.' : 'Interrumpida.';
     }
     case 'avisar': S.bus.emit('push', me, String(a.mensaje || '').slice(0, 200)); return 'Aviso enviado.';
+    case 'rutinas_programadas': case 'rutina_guardar': case 'rutina_borrar': {
+      const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
+      if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene rutinas.');
+      if (name === 'rutinas_programadas') {
+        const ts = BT.tareas(b.id);
+        return ts.length ? JSON.stringify(ts.map((t) => ({ id: t.id, nombre: t.nombre, dias: t.days, hora: t.time, activa: !!t.enabled,
+          ultima_vez: t.last_run ? new Date(t.last_run).toLocaleString('es-ES') : undefined, encargo: t.encargo }))) + '\n(días: 0 = domingo, 1 = lunes … 6 = sábado)' : 'No tienes rutinas programadas.';
+      }
+      const prev = a.id ? BT.tarea(String(a.id)) : undefined;
+      if (a.id && (!prev || prev.batuta_id !== b.id)) throw new Error(`No tienes ninguna rutina con id ${a.id}`);
+      if (name === 'rutina_borrar') { BT.borrarTarea(prev!.id); S.bus.emit('batutas'); return `Rutina «${prev!.nombre}» borrada.`; }
+      const t = BT.guardarTarea({
+        id: prev?.id, batuta_id: b.id, nombre: a.nombre ?? prev?.nombre, encargo: a.encargo ?? prev?.encargo,
+        days: a.dias !== undefined ? BT.diasDe(a.dias) : prev?.days, time: a.hora !== undefined ? BT.horaDe(a.hora) : prev?.time,
+        enabled: a.activa === false ? 0 : a.activa === true ? 1 : prev ? prev.enabled : 1,
+      });
+      S.bus.emit('batutas');
+      return `Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${t.days} a las ${t.time}${t.enabled ? '' : ', en pausa'}. El usuario ya la ve en tu panel de Orquesta.`;
+    }
     case 'cuaderno_apuntar': case 'cuaderno_olvidar': case 'cuaderno_leer': case 'rutinas_recientes': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
       if (!b) throw new Error('Esta sesión no es de ninguna batuta: no tiene cuaderno.');
