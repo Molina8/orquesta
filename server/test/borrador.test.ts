@@ -56,3 +56,39 @@ test('no repite lo que ya llegó al transcript (aunque allí lleve markdown)', (
   assert.ok(yaEscrito('La viola\n\nLa viola es el miembro intermedio', ['## La viola\n\nLa **viola** es el miembro intermedio de la familia']));
   assert.ok(!yaEscrito('La viola es el miembro', ['Otra respuesta anterior']));
 });
+
+// Claude Code 2.1 con el panel de cambios abierto: la conversación ocupa 88 columnas y a la derecha hay otra cosa.
+const izq = (t: string) => (t + ' '.repeat(88)).slice(0, 88) + '│';
+const conPanel = [
+  izq('❯ ¿cuánto pago?'), izq(''),
+  izq('● Las cuentas del trimestre:') + 'notas.md (untracked)', izq('') + '─'.repeat(40),
+  izq('  ┌──────────────┬─────────┐') + 'New file not yet staged.',
+  izq('  │              │ Importe │') + 'Run `git add :/notas.md` to see line counts.',
+  izq('  ├──────────────┼─────────┤'),
+  izq('  │ Factura      │ 3.000 € │') + '─'.repeat(40),
+  izq('  ├──────────────┼─────────┤'),
+  izq('  │ − Gastos     │ −200 €  │'),
+  izq('  └──────────────┴─────────┘'), izq(''),
+  izq('  La cuota funciona igual: los 300 € te ahorran unos 100 € de IRPF, y todo el resto lo') + 'otro.txt (untracked)',
+  izq('  pagas en la renta.'), izq(''),
+  '─'.repeat(140) + ' Fiscalito ─', '❯ ', '─'.repeat(160),
+].join('\n');
+
+test('con el panel lateral abierto lee solo la conversación y rehace las tablas', () => {
+  assert.equal(textoEnCurso(conPanel),
+    'Las cuentas del trimestre:\n\n| | Importe |\n| --- | --- |\n| Factura | 3.000 € |\n| − Gastos | −200 € |\n\nLa cuota funciona igual: los 300 € te ahorran unos 100 € de IRPF, y todo el resto lo pagas en la renta.');
+});
+
+test('une aunque Claude corte un poco antes del borde, sin juntar viñetas ni avisos', () => {
+  // 154 columnas + « menos» = 160: cabría justo, pero Claude Code ya la había cortado.
+  const primera = ('● Por eso comprar cosas que necesitas sale casi a mitad de precio, pero comprar solo para pagar menos impuestos ' + 'te deja '.repeat(6)).slice(0, 151) + 'con';
+  assert.equal([...primera].length, 154);
+  const s = [
+    '❯ dime', '', primera, '  menos dinero.', '  - Una viñeta corta', '  - Otra viñeta',
+    ' '.repeat(110) + '✔ Update installed · /restart to apply',
+    '', '─'.repeat(160), '❯ ', '─'.repeat(160),
+  ].join('\n');
+  const t = textoEnCurso(s)!;
+  assert.ok(t.endsWith('con menos dinero.\n- Una viñeta corta\n- Otra viñeta'), t);
+  assert.ok(!t.includes('Update installed'));
+});

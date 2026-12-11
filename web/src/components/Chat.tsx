@@ -88,19 +88,34 @@ export function Chat({ s, onPath }: Props) {
   );
 }
 
-/** Lo que Claude está escribiendo ahora mismo, como en la terminal. El servidor lo lee a saltos (cada medio segundo):
- *  aquí se va desvelando poco a poco hasta alcanzarlo, y cuando llega el mensaje de verdad, lo sustituye. */
+/** Lo que Claude está escribiendo ahora mismo. El servidor lo lee de su terminal cada cuarto de segundo; aquí se
+ *  desvela palabra a palabra a ritmo constante (acelera si se queda atrás), y el mensaje de verdad lo sustituye al llegar. */
 function Borrador({ text, s, onPath }: { text: string; s: Session; onPath: (p: string) => void }) {
-  const [n, setN] = useState(text.length);
-  const visto = useRef(text);
+  // Al abrir un chat a medias se ve de golpe lo que ya había; a partir de ahí, fluye.
+  const r = useRef({ text, n: text.length });
+  const [hasta, setHasta] = useState(text.length);
   useEffect(() => {
-    // Si no es continuación de lo que ya se veía (se ha reescrito o es otro bloque), se enseña tal cual.
-    if (!text.startsWith(visto.current.slice(0, n))) { visto.current = text; setN(text.length); return; }
-    visto.current = text;
-    const t = setInterval(() => setN((k) => { if (k >= text.length) { clearInterval(t); return k; } return Math.min(text.length, k + Math.max(2, Math.ceil((text.length - k) / 12))); }), 35);
-    return () => clearInterval(t);
+    const st = r.current;
+    if (!text.startsWith(st.text.slice(0, Math.floor(st.n)))) { // se ha reescrito: se conserva lo común
+      let k = 0; while (k < st.n && k < text.length && text[k] === st.text[k]) k++;
+      st.n = k;
+    }
+    st.text = text;
+    let raf = 0, antes = performance.now();
+    const paso = (ahora: number) => {
+      const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
+      const falta = st.text.length - st.n;
+      if (falta <= 0) return;
+      st.n = Math.min(st.text.length, st.n + Math.max(45, falta * 2.5) * dt); // caracteres por segundo
+      // Solo palabras enteras: se corta en el último espacio o salto que ya se ha alcanzado.
+      const n = Math.floor(st.n), corte = n >= st.text.length ? n : Math.max(0, st.text.slice(0, n).search(/\s\S*$/));
+      setHasta((h) => (h === corte ? h : corte));
+      raf = requestAnimationFrame(paso);
+    };
+    raf = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(raf);
   }, [text]);
-  return <div className="borrador"><Markdown text={text.slice(0, n)} onPath={onPath} cwd={s.cwd} /></div>;
+  return <div className="borrador"><Markdown text={text.slice(0, hasta)} onPath={onPath} cwd={s.cwd} /></div>;
 }
 
 const blockKey = (b: Block) => (b.t === 'group' ? 'g' + b.g.key : b.t === 'meta' ? b.key : b.t + b.item.id);
