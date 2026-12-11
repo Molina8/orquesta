@@ -160,6 +160,16 @@ svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-widt
 .a th, .a td { border: 1px solid var(--border-2); padding: 5px 10px; text-align: left; } .a th { background: var(--s1); font-weight: 600; }
 .a pre { background: var(--s1); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
 .a pre code { background: none; padding: 0; color: var(--text); font-size: inherit; }
+/* El mensaje se pinta por bloques (.mb): el espaciado es el mismo que si fuera una pieza. */
+.a .mb > p:last-child { margin-bottom: .55em; } .a .mb:last-child > p:last-child { margin-bottom: 0; }
+/* Mientras se escribe: lo recién llegado se funde, y al final un punto tenue que respira dice que sigue. */
+.a.vivo .nuevo { animation: aparece 260ms ease-out both; }
+@keyframes aparece { from { opacity: 0; } }
+.a.vivo .mb:last-child > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.a.vivo .mb:last-child > :is(ul, ol):last-child > li:last-child:not(:has(> p, > ul, > ol))::after {
+  content: ''; display: inline-block; width: .42em; height: .42em; margin-left: .35em; border-radius: 50%;
+  background: var(--t2); vertical-align: .12em; animation: pulse 1.1s ease-in-out infinite;
+}
 code, .path { font-family: var(--mono); font-size: 12.8px; color: var(--code); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
 code.link { cursor: pointer; } code.link:hover { text-decoration: underline; }
 .act { display: flex; align-items: center; gap: 9px; padding: 7px 11px; border-radius: 9px; background: var(--s1); border: 1px solid var(--border); font-size: 13.5px; width: 100%; text-align: left; min-width: 0; }
