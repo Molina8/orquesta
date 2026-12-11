@@ -23,7 +23,8 @@ import * as R from './rutinas.ts';
 import * as BT from './batutas.ts';
 import * as BTT from './batutas-trabajo.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
-import { panic, releaseBrake, serverReport, startMonitor, limits } from './monitor.ts';
+import { panic, releaseBrake, serverReport, startMonitor, limits, raicesSesiones } from './monitor.ts';
+import { procesosAhora } from './procesos.ts';
 import { CFG, saveCfg } from './config.ts';
 import { EFFORTS, listModels } from './models.ts';
 import { transcribe, voiceAvailable } from './voz.ts';
@@ -381,6 +382,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if ((m = p.match(/^\/api\/schedules\/([\w-]+)$/)) && method === 'DELETE') { R.deleteSchedule(m[1]); return json(res, 200, { ok: true }); }
   if (p === '/api/brief') return json(res, 200, await R.brief(Number(url.searchParams.get('h')) || 12));
   if (p === '/api/parte' && method === 'PATCH') { const b = await body(req); saveCfg({ parteHora: /^\d{2}:\d{2}$/.test(b.hora || '') ? b.hora : null }); return json(res, 200, { parteHora: CFG.parteHora }); }
+  if (p === '/api/server/procesos') return json(res, 200, await procesosAhora(raicesSesiones()));
   if (p === '/api/server') return json(res, 200, { ...serverReport(url.searchParams.get('rango')), avisos: { termino: aviso('termino'), fallo: aviso('fallo'), servidor: aviso('servidor'), uso: aviso('uso') } });
   if (p === '/api/avisos' && method === 'PATCH') {
     const b = await body(req); const cur = { ...(CFG.avisos || {}) };

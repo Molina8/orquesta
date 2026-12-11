@@ -5,6 +5,7 @@ import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
 import { ago, bytes, claudeUsage, dur, hhmm, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
+import { VerAvanzado } from './Avanzado';
 
 type Point = { at: number; cpu: number; ram: number; load: number; claude: number };
 type Use = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
@@ -68,6 +69,7 @@ export function Monitor() {
       <Chart title="Memoria" pts={pts} span={span} k="ram" color="var(--queue)" limits={r ? [{ v: r.limits.frenoRam, label: 'pausa' }, { v: r.limits.paradaRam, label: 'parada' }] : []} />
     </div>
     {span && pts.length > 1 && pts[0].at - span.t0 > (span.t1 - span.t0) * 0.05 && <div className="t3" style={{ fontSize: 12.5, marginTop: 6 }}>Hay datos desde las {hhmm(pts[0].at)}: el historial se va llenando con una media por minuto y ya no se pierde al reiniciar.</div>}
+    <VerAvanzado />
 
     <h2 className="sub-h" style={{ marginTop: 30, marginBottom: 8 }}>Sesiones de Orquesta</h2>
     <div className="usage-list">

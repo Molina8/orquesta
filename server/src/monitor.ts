@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CFG, DATA, HOME } from './config.ts';
 import { aSalvar, cargarHistorial, esRango, guardarHistorial, nivelRam, puntosDe, RANGOS, type Nivel, type Point } from './freno.ts';
 import { systemStats } from './system.ts';
+import type { Raiz } from './procesos.ts';
 import { tmux } from './tmux.ts';
 import * as S from './sessions.ts';
 
@@ -32,6 +33,9 @@ let lastAt = Date.now();
 export type SessionUse = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
 export type OtherClaude = { pid: number; rss: number; cpu: number; cwd: string | null; since: number };
 let current: { sessions: SessionUse[]; others: OtherClaude[] } = { sessions: [], others: [] };
+/** De qué proceso cuelga cada sesión (su panel de tmux o su agente ACP), para la vista avanzada. */
+let raices: Raiz[] = [];
+export const raicesSesiones = () => raices;
 
 const descendants = (root: number, kids: Map<number, number[]>) => {
   const out: number[] = []; const stack = [root];
@@ -50,6 +54,7 @@ async function sample() {
   const panes = await tmux('list-panes', '-a', '-F', '#{session_name} #{pane_pid}').then((r) => r.stdout).catch(() => '');
   const owned = new Set<number>();
   const sessions: SessionUse[] = [];
+  const roots: Raiz[] = [];
   for (const line of String(panes).split('\n')) {
     const [name, pid] = line.trim().split(' ');
     if (!name || !pid) continue;
@@ -57,6 +62,7 @@ async function sample() {
     const tree = descendants(Number(pid), kids);
     tree.forEach((p) => owned.add(p));
     if (!s) continue;
+    roots.push({ pid: Number(pid), id: s.id, nombre: s.row.name });
     const rss = tree.reduce((a, p) => a + (procs.get(p)?.rss || 0), 0);
     const cpu = tree.reduce((a, p) => a + cpuOf(p), 0) / TICK / dt * 100;
     sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - s.row.stopped_at : null });
@@ -65,6 +71,7 @@ async function sample() {
   for (const s of S.sessions.values()) {
     const pid = s.acp?.pid;
     if (!pid) continue;
+    roots.push({ pid, id: s.id, nombre: s.row.name });
     const tree = descendants(pid, kids);
     tree.forEach((p) => owned.add(p));
     const rss = tree.reduce((a, p) => a + (procs.get(p)?.rss || 0), 0);
@@ -87,7 +94,7 @@ async function sample() {
       since: now - (uptime - p.start / TICK) * 1000,
     });
   }
-  lastProcs = procs; lastAt = now;
+  lastProcs = procs; lastAt = now; raices = roots;
   current = { sessions: sessions.sort((a, b) => b.rss - a.rss), others: others.sort((a, b) => b.rss - a.rss) };
 }
 
