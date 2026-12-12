@@ -222,7 +222,7 @@ async function vuelta() {
     return {
       id: x.id, nombre: x.row.name, estado: x.status, viva: x.alive && !!dir, hija: !!x.row.parent_id,
       vistaHace: now - (x.row.seen_at || 0),
-      quietaHace: x.status === 'idle' ? now - (x.row.stopped_at || x.row.last_activity || now) : 0,
+      quietaHace: x.status === 'idle' ? now - (S.reposoDesde(x) || now) : 0,
       ocupada: x.pending.size > 0 || x.bgTasks > 0 || x.queue.length > 0, fijada: !!x.row.pinned,
       congelada: !!c, congeladaHace: c ? now - c.desde : 0, mem: e ? e.ram + e.swap : 0,
     };
