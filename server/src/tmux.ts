@@ -86,10 +86,19 @@ export function dialogoDePermiso(screen: string): Dialogo | null {
  * «Esc to exit»…). Un diálogo de permiso no cuenta: tiene su propia tarjeta y Escape lo denegaría.
  */
 export function menuAbierto(screen: string): boolean {
-  if (dialogoDePermiso(screen)) return false;
+  if (dialogoDePermiso(screen) || dialogoDeArranque(screen)) return false;
   const pie = screen.split('\n').filter((l) => l.trim()).slice(-3).join('\n');
   return /\besc\s+to\s+(close|cancel|exit|go back)\b/i.test(pie);
 }
+
+/**
+ * Diálogo del arranque de Claude Code: «¿confías en esta carpeta?» o «Adding a new directory» (--add-dir, que al
+ * reanudar se pregunta otra vez). Lo acepta `acceptStartupDialogs`; mientras está, no se pega nada ni se pulsa
+ * Escape: en este diálogo Escape no cierra un menú, cierra Claude Code entero.
+ */
+export const DIALOGO_ARRANQUE_SI = /Yes, I trust this folder|Yes, add it|Yes, continue/;
+export const dialogoDeArranque = (screen: string) =>
+  DIALOGO_ARRANQUE_SI.test(screen.split('\n').filter((l) => l.trim()).slice(-6).join('\n'));
 
 /** Teclas para mover el cursor del menú de `desde` a `hasta` y elegir esa opción. */
 export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(hasta - desde)).fill(hasta > desde ? 'Down' : 'Up'), 'Enter'];

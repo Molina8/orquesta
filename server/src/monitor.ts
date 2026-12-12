@@ -66,7 +66,7 @@ async function sample() {
     roots.push({ pid: Number(pid), id: s.id, nombre: s.row.name });
     const rss = tree.reduce((a, p) => a + (procs.get(p)?.rss || 0), 0);
     const cpu = tree.reduce((a, p) => a + cpuOf(p), 0) / TICK / dt * 100;
-    sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - s.row.stopped_at : null });
+    sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - S.reposoDesde(s) : null });
   }
   // Agentes ACP (Antigravity, Codex, OpenCode…): procesos hijos de Orquesta, sin tmux.
   for (const s of S.sessions.values()) {
@@ -77,7 +77,7 @@ async function sample() {
     tree.forEach((p) => owned.add(p));
     const rss = tree.reduce((a, p) => a + (procs.get(p)?.rss || 0), 0);
     const cpu = tree.reduce((a, p) => a + cpuOf(p), 0) / TICK / dt * 100;
-    sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - s.row.stopped_at : null });
+    sessions.push({ id: s.id, name: s.row.name, status: s.status, rss, cpu: Math.round(cpu), procs: tree.length, idleFor: s.status === 'idle' && s.row.stopped_at ? now - S.reposoDesde(s) : null });
   }
   // Otros Claude Code de este usuario (terminal, VS Code, esta propia conversación…), fuera de Orquesta.
   const others: OtherClaude[] = [];

@@ -14,7 +14,7 @@ import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
-import { capture, coserBorrador, colaEnCurso, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
+import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
 import { projectFor } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
@@ -67,6 +67,8 @@ export class Session {
   get isAcp() { return AGENTS[this.agent]?.engine === 'acp'; }
   /** Mientras se mide el contexto, los ganchos de /context no deben cambiar el estado. */
   probe = 0;
+  /** Cuándo se arrancó o reanudó por última vez: el reposo no cuenta desde antes (una sesión vieja recién reanudada no está «en reposo desde hace días»). */
+  arrancadaEn = 0;
   /** Rama propia (git worktree), si la sesión se abrió con ella. */
   get contextInfo(): Contexto | null { try { return this.row.contexto ? JSON.parse(this.row.contexto) : null; } catch { return null; } }
   get rama(): Rama | null { try { return this.row.rama ? JSON.parse(this.row.rama) : null; } catch { return null; } }
@@ -346,6 +348,7 @@ export async function createSession(o: CreateOpts) {
 const hasSystemdRun = fs.existsSync('/usr/bin/systemd-run') && !!process.env.XDG_RUNTIME_DIR;
 async function launch(s: Session, resume: boolean) {
   s.asleep = false;
+  s.arrancadaEn = Date.now();
   const dir = path.join(SESS_DIR, s.id);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.join(ADJ_DIR, s.id.slice(0, 8)), { recursive: true });
@@ -473,7 +476,7 @@ export async function resumeSession(s: Session) {
 
 // Diálogos del primer arranque ("¿confías en esta carpeta?", "--add-dir"): solo en carpetas abiertas desde Orquesta.
 async function acceptStartupDialogs(s: Session) {
-  const yes = /Yes, I trust this folder|Yes, add it|Yes, continue/;
+  const yes = DIALOGO_ARRANQUE_SI;
   // Vigila 20 s sin mirar el estado: SessionStart puede llegar antes que el diálogo y la reconciliación puede ver la sesión un instante cerrada.
   for (let i = 0; i < 40; i++) {
     await sleep(500);
@@ -487,8 +490,14 @@ async function acceptStartupDialogs(s: Session) {
     await sleep(200);
     await keys(s.row.tmux_name, 'Enter');
     await sleep(800);
+    // Lo que se escribió mientras estaba el diálogo esperaba en cola: ya puede ir.
+    if (s.status === 'idle' && s.queue.length && s.probe <= Date.now()) flushQueue(s);
   }
 }
+
+/** Desde cuándo está quieta: su último turno terminado o, si se reanudó después, el arranque. */
+export const reposoDesde = (s: { row: Pick<SessionRow, 'stopped_at' | 'last_activity'>; arrancadaEn: number }) =>
+  Math.max(s.row.stopped_at || s.row.last_activity || 0, s.arrancadaEn || 0);
 
 const titleFrom = (t?: string) => {
   const line = (t || '').trim().split('\n')[0].replace(/\s+/g, ' ');
@@ -509,7 +518,8 @@ async function flushQueue(s: Session) {
   const x = s.queue.shift();
   if (!x) return;
   changed();
-  await sendText(s, x.text);
+  // Se llama sin esperar: si la sesión se cierra mientras se pega, el fallo no debe tumbar Orquesta entera.
+  try { await sendText(s, x.text); } catch (e: any) { console.error('cola', s.id.slice(0, 8), e.message); }
 }
 
 /** Quita un mensaje de la cola, o lo manda ya (Claude lo lee al terminar el paso que está haciendo). */
@@ -528,8 +538,11 @@ async function sendText(s: Session, text: string) {
     acpFor(s).prompt(t, imgs).catch((e) => console.error('acp', s.id.slice(0, 8), e.message));
     return;
   }
+  const pantalla = await capture(s.row.tmux_name).catch(() => '');
   // Con un permiso esperando en la terminal, el texto pegado podría elegir una opción («1» = sí): espera en cola.
-  if (dialogoDePermiso(await capture(s.row.tmux_name).catch(() => ''))) { enqueue(s, text); return; }
+  if (dialogoDePermiso(pantalla)) { enqueue(s, text); return; }
+  // Diálogo del arranque (carpeta de confianza, --add-dir): lo acepta acceptStartupDialogs y luego manda la cola.
+  if (dialogoDeArranque(pantalla)) { enqueue(s, text, true); return; }
   // Un menú abierto en la terminal (/chrome, /model…) se comería el mensaje: se cierra antes de pegar.
   for (let i = 0; i < 3 && menuAbierto(await capture(s.row.tmux_name).catch(() => '')); i++) {
     await keys(s.row.tmux_name, 'Escape');
