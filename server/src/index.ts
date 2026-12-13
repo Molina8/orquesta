@@ -12,6 +12,7 @@ import {
 import * as S from './sessions.ts';
 import { createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
 import { gitDiff, gitStatus, listDir, readText } from './files.ts';
+import { cabeceraDescarga } from './descarga.ts';
 import { systemStats } from './system.ts';
 import { TMUX_ARGS } from './tmux.ts';
 import { q, statusBefore, statusLog } from './db.ts';
@@ -297,7 +298,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if (p === '/api/file') {
     const f = path.resolve((url.searchParams.get('p') || '').replace(/^~(?=\/|$)/, HOME));
     if (!allowed(f)) return json(res, 403, { error: 'Ruta no permitida' });
-    return serveFile(req, res, f, { 'Cache-Control': 'private, max-age=3600' });
+    const dl: Record<string, string> = url.searchParams.has('dl') ? { 'Content-Disposition': cabeceraDescarga(f) } : {};
+    return serveFile(req, res, f, { 'Cache-Control': 'private, max-age=3600', ...dl });
   }
 
   // Archivos y cambios.
