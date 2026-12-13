@@ -15,6 +15,8 @@
   --mono: "SF Mono", ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace;
   --side-w: 284px; --panel-w: 500px;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  /* Móvil: dónde empieza y cuánto mide la cabecera de cualquier pantalla (chat, paneles, visor), para que no salte al cambiar. */
+  --cab-t: calc(6px + var(--safe-t)); --cab-h: calc(var(--cab-t) + 47px);
   color-scheme: dark;
 }
 [data-theme="light"] {
@@ -430,7 +432,7 @@ button.chip:hover { background: var(--s2); }
 .fab svg { width: 22px; height: 22px; stroke-width: 2; }
 
 /* ---------- móvil ---------- */
-.m-chathead { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 8px; align-items: center; padding: calc(6px + var(--safe-t)) 10px 8px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.m-chathead { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 8px; align-items: center; padding: var(--cab-t) 10px 8px; height: var(--cab-h); border-bottom: 1px solid var(--border); background: var(--bg); }
 .m-chathead .ct { display: flex; flex-direction: column; align-items: center; line-height: 1.25; min-width: 0; }
 .m-chathead .ct b { font-size: 15px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-chathead .ct span { font-size: 12px; color: var(--t2); display: flex; align-items: center; gap: 5px; }
@@ -462,8 +464,9 @@ button.chip:hover { background: var(--s2); }
   .sec-check small { display: none; }
   .todo-wrap { padding: 0 14px; }
   .todo { padding: 8px 0 0; }
-  .panel { position: fixed; inset: 0; z-index: 30; border: 0; padding-top: var(--safe-t); }
-  .ph-head { padding: 10px 10px 10px 14px; }
+  .panel { position: fixed; inset: 0; z-index: 30; border: 0; }
+  .ph-head { padding: var(--cab-t) 10px 8px 14px; height: var(--cab-h); background: var(--bg); }
+  .viewer .vh { padding: var(--cab-t) 14px 8px; height: var(--cab-h); }
   .modal-scrim { align-items: end; padding: 0; }
   .modal { width: 100%; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + var(--safe-b)); max-height: 92vh; }
   .menu { max-width: calc(100vw - 20px); }
@@ -945,7 +948,7 @@ html.ios-app body::before { height: calc(var(--safe-t) + 12px); }
 /* La cabecera del inicio no se desplaza: así nada pasa por la franja que iOS 26 difumina. */
 .m-fija { flex: none; background: var(--bg); position: relative; z-index: 5; padding-bottom: 6px; }
 .btn.ghost.sm { background: none; border-color: transparent; color: var(--t2); font-size: 12.5px; padding: 5px 8px; } .btn.ghost.sm:hover { color: var(--text); background: var(--s1); }
-html.ios-app .m-chathead { padding-top: calc(var(--safe-t) + 32px); }
+html.ios-app { --cab-t: calc(var(--safe-t) + 32px); }
 
 /* Transcribiendo: ocupa el sitio del texto. */
 .transcribiendo { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 4px 0 12px; color: var(--t2); font-size: 14.5px; }
