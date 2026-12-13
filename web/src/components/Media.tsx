@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Icon } from '../icons';
 import { IMG_RE, VIDEO_RE, base } from '../util';
+import { descargar, prepararDescarga, urlDescarga } from '../descargar';
 
 type V = { urls: string[]; names: string[]; i: number } | null;
 let viewer: V = null;
@@ -40,6 +41,7 @@ export function Viewer() {
   const [zoom, setZoom] = useState(false);
   const touch = useRef<number | null>(null);
   useEffect(() => { setZoom(false); }, [v?.i]);
+  useEffect(() => { if (v) prepararDescarga(v.urls[v.i], nameOf(v.urls[v.i], v.names[v.i])); }, [v]);
   useEffect(() => {
     if (!v) return;
     const k = (e: KeyboardEvent) => {
@@ -61,7 +63,7 @@ export function Viewer() {
       <div className="vh">
         <button onClick={closeViewer} aria-label="Cerrar"><Icon n="x" /></button>
         <span className="n">{nameOf(u, n)}{v.urls.length > 1 ? ` · ${v.i + 1} de ${v.urls.length}` : ''}</span>
-        <a href={u} download={nameOf(u, n)} aria-label="Descargar"><Icon n="download" /></a>
+        <a href={urlDescarga(u)} download={nameOf(u, n)} onClick={(e) => descargar(e, u, nameOf(u, n))} aria-label="Descargar"><Icon n="download" /></a>
       </div>
       <div className="vb" onClick={(e) => { if (e.target === e.currentTarget) closeViewer(); }}>
         {isImg(u, n) ? <img src={u} alt="" className={zoom ? 'zoom' : ''} onClick={() => setZoom(!zoom)} />

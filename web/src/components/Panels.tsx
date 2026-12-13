@@ -11,6 +11,7 @@ import { ask } from './ui';
 import { IMG_RE, MEDIA_RE, bytes, fileUrl, referenciaElemento } from '../util';
 import { getDraft, setDraft } from '../drafts';
 import { openViewer } from './Media';
+import { descargar, urlDescarga } from '../descargar';
 import { Markdown } from './Markdown';
 import { EVENTO_VISTA, PREVIEW_KEY } from '../enlaces';
 import { EncargosPanel, encargosDecidido } from './Batutas';
@@ -238,11 +239,11 @@ function FilesPanel({ s, head, filePath }: { s: Session; head: Head; filePath?: 
         : /\.(mp3|wav|m4a|ogg)$/i.test(file) ? <audio src={fileUrl(full)} controls style={{ width: '100%' }} />
         : <button className="btn" onClick={() => openViewer([fileUrl(full)], 0, [full])}>Abrir {file.split('/').pop()}</button>}</div>}
       {file && content && (content.text === null
-        ? <div className="panel-empty">{content.reason}<div className="btns" style={{ justifyContent: 'center' }}><a className="btn" href={fileUrl(full)} download>Descargar</a></div></div>
+        ? <div className="panel-empty">{content.reason}<div className="btns" style={{ justifyContent: 'center' }}><a className="btn" href={urlDescarga(fileUrl(full))} download={file.split('/').pop()} onClick={(e) => descargar(e, fileUrl(full), file.split('/').pop()!)}>Descargar</a></div></div>
         : isMd && !raw ? <div className="md-view"><Markdown text={content.text} cwd={file.includes('/') ? `${s.cwd}/${file.slice(0, file.lastIndexOf('/'))}` : s.cwd} /></div>
         : <div className="code-view">{content.text.split('\n').map((l, i) => <div key={i} className="ln"><span className="n">{i + 1}</span><span>{l}</span></div>)}</div>)}
     </div>
-    {file && <div className="panel-foot"><button className="btn" onClick={() => setFile(null)}><Icon n="left" size={14} />Volver</button><span style={{ flex: 1 }} /><a className="btn" href={fileUrl(full)} download><Icon n="download" size={14} />Descargar</a></div>}
+    {file && <div className="panel-foot"><button className="btn" onClick={() => setFile(null)}><Icon n="left" size={14} />Volver</button><span style={{ flex: 1 }} /><a className="btn" href={urlDescarga(fileUrl(full))} download={file.split('/').pop()} onClick={(e) => descargar(e, fileUrl(full), file.split('/').pop()!)}><Icon n="download" size={14} />Descargar</a></div>}
   </>;
 }
 
