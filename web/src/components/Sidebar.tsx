@@ -3,7 +3,7 @@ import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, toast, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usoPorCuenta, type Indicator } from '../util';
+import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usd, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
 import { COLOR_MARCA, Marca } from '../marcas';
@@ -312,6 +312,7 @@ export function Usage({ onClick }: { onClick?: () => void }) {
 /** Uso de cada cuenta: las ventanas de Claude/Antigravity y lo que se sabe del resto. */
 export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onServidor: () => void }) {
   const cuotas = useStore((s) => s.cuotas);
+  const gasto = useStore((s) => s.gasto);
   const cuentas = usoPorCuenta(sessions, cuotas);
   const barra = (p: number | undefined, nombre: string, reset?: number) => (
     <div className="uso-win">
@@ -331,7 +332,7 @@ export function UsoCuentas({ sessions, onServidor }: { sessions: Session[]; onSe
           {(c.uso?.h5 !== undefined || c.agente === 'claude') && barra(c.uso?.h5, 'Ventana de 5 horas', c.uso?.r5)}
           {(c.uso?.d7 !== undefined || c.agente === 'claude') && barra(c.uso?.d7, 'Semana', c.uso?.r7)}
         </>}
-        {c.tipo === 'pago-por-uso' && <div className="uso-nota">Clave de API: pagas por lo que gastas, sin ventanas de uso.</div>}
+        {c.tipo === 'pago-por-uso' && <div className="uso-nota">Clave de API: pagas por lo que gastas, sin ventanas de uso.{gasto[c.clave] && <><br />Hoy <b>{usd(gasto[c.clave].hoy)}</b> · 30 días <b>{usd(gasto[c.clave].mes)}</b> · total <b>{usd(gasto[c.clave].total)}</b></>}</div>}
         {c.tipo === 'sin-datos' && <div className="uso-nota">{c.agente === 'antigravity' ? 'Todavía no hay lectura de cuota de Antigravity.' : `${c.nombre} todavía no le pasa su cuota a Orquesta.`}</div>}
       </div>
     ))}

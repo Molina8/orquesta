@@ -298,9 +298,22 @@ export function normalizarUso(x: { h5?: number; d7?: number; r5?: number; r7?: n
 }
 /** La lectura más reciente de cualquier sesión de Claude. Si la ventana ya se reinició, vale 0 hasta la próxima lectura. */
 export function claudeUsage(sessions: Session[]): ClaudeUsage | null {
-  const x = sessions.filter((s) => s.statusline?.rate5h !== undefined && s.statusline.at).sort((a, b) => b.statusline.at! - a.statusline.at!)[0]?.statusline;
-  if (!x) return null;
-  return normalizarUso({ h5: x.rate5h, d7: x.rate7d, r5: x.reset5h, r7: x.reset7d, at: x.at });
+  const l = sessions.map((s) => s.statusline).filter((x) => x && x.rate5h !== undefined && x.at).sort((a, b) => b!.at! - a!.at!) as NonNullable<Session['statusline']>[];
+  if (!l.length) return null;
+  // Todas las sesiones comparten cuenta, pero cada una guarda su última lectura: una vieja no debe pisar a la vigente.
+  // Gana la más reciente con ventana vigente y, entre las de esa misma ventana (mismo reinicio), el mayor uso: solo sube hasta reiniciarse.
+  const ahora = Date.now();
+  const n = l.map((x) => normalizarUso({ h5: x.rate5h, d7: x.rate7d, r5: x.reset5h, r7: x.reset7d, at: x.at })!);
+  const ventana = (v: 'h5' | 'd7', r: 'r5' | 'r7') => {
+    const con = n.filter((x) => x[v] !== undefined);
+    const vivas = con.filter((x) => x[r] && x[r]! > ahora);
+    const ref = vivas[0] || con[0];
+    if (!ref) return { v: undefined, r: undefined };
+    const misma = ref[r] ? vivas.filter((x) => Math.abs(x[r]! - ref[r]!) < 60e3) : [ref];
+    return { v: Math.max(...misma.map((x) => x[v]!)), r: ref[r] };
+  };
+  const a = ventana('h5', 'r5'), d = ventana('d7', 'r7');
+  return { h5: a.v, r5: a.r, d7: d.v, r7: d.r };
 }
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 /** «hoy a las 18:40», «mañana a las 09:00», «el jueves a las 10:00». Corto: «18:40», «mañ», «jue». */
@@ -412,3 +425,6 @@ export function dondeConseguir(donde: string): { antes: string; url: string | nu
   const texto = m[0].replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '');
   return { antes: donde.slice(0, m.index), url: m[0], texto, despues: donde.slice(m.index + m[0].length) };
 }
+
+/** Dólares: «$0.49», «$12.3», «$128». */
+export const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : Math.round(n)}`;
