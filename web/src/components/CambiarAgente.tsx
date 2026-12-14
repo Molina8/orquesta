@@ -5,6 +5,7 @@ import { Marca } from '../marcas';
 import { api, go, toast, useStore, type AgentId, type Session } from '../store';
 import { normalizarUso, resetWhen, untilText } from '../util';
 import { LoginButton, useAgents } from './Agentes';
+import { SelCuenta } from './SelCuenta';
 import { Modal, SessionIcon } from './ui';
 
 type Vista = { de: string; a: string; hijas?: number; conversacion: number | null; relevo: number; mensajes: number; ventana: number; ventanaSegura: boolean; valoracion: 'cabe' | 'justo' | 'no-cabe'; reciente: { tokens: number; incluidos: number } };
@@ -89,7 +90,7 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
       </div>
       {cuentas.length > 1 && <>
         <label>Cuenta</label>
-        <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={provider === c.id ? 'on' : ''} onClick={() => setProvider(c.id)}>{c.label}</button>)}</div>
+        <SelCuenta cuentas={cuentas} value={provider} onChange={setProvider} />
       </>}
       {modelos.length > 0 && <>
         <label>Modelo</label>

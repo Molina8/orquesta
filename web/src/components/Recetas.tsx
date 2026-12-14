@@ -5,6 +5,7 @@ import { AGENT_LABEL, api, go, toast, useStore, type AgentId, type Session } fro
 import { Marca } from '../marcas';
 import { useAgents } from './Agentes';
 import { EFFORTS, MODES, ago, colorBg, modelName } from '../util';
+import { SelCuenta } from './SelCuenta';
 import { MenuItem, Modal, Popover, ask, useMenu } from './ui';
 
 export type Recipe = { id: string; name: string; prompt: string; project_id: string | null; model: string | null; effort: string | null; mode: string | null; role: string | null; icon: string; agent?: AgentId | null; provider?: string | null };
@@ -148,7 +149,7 @@ function RecipeDialog({ r, schedules, onClose, onSaved }: { r: Partial<Recipe>; 
         <button key={a.id} className={agent === a.id ? 'on' : ''} onClick={() => setF({ ...f, agent: a.id === 'claude' ? null : a.id, provider: null, model: null, effort: null, mode: null })}>
           <Marca id={a.id} size={18} /><span>{a.label}</span></button>))}</div>
       {cuentas.length > 1 && <><label>Cuenta</label>
-        <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={(f.provider || '') === c.id ? 'on' : ''} onClick={() => setF({ ...f, provider: c.id || null, model: null })}>{c.label}</button>)}</div></>}
+        <SelCuenta cuentas={cuentas} value={f.provider || ''} onChange={(id) => setF({ ...f, provider: id || null, model: null })} /></>}
       <div className="grid2">
         <div><label>Proyecto</label><select className="input" value={f.project_id || ''} onChange={(e) => set('project_id', e.target.value)}>
           <option value="">El que elijas al lanzarla</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>

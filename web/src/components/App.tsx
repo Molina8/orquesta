@@ -16,6 +16,7 @@ import { Panel, usePanel } from './Panels';
 import { PendingCard, pendingHeadline } from './Pending';
 import { ProjectDialog, openProjectDialog } from './ProjectDialog';
 import { ByStatus, ProjectMenu, SORT_LABEL, SessionMenu, Sidebar, SortMenu, Usage, sessionSubtitle, useGrouped } from './Sidebar';
+import { SelCuenta } from './SelCuenta';
 import { Brand, Dialogs, ask, MenuItem, Popover, SessionIcon, Status, useMenu, SessionGlyph } from './ui';
 import { Historial } from './Historial';
 import { Partitura } from './Partitura';
@@ -235,7 +236,7 @@ function NewSession({ projectId }: { projectId?: string }) {
   const setProvider = (pr: string) => { setProviderRaw(pr); localStorage.setItem(`orq-cuenta-${agent}`, pr); setAgentModel(localStorage.getItem(`orq-modelo-${agent}-${pr}`) || ''); };
   const adef = agents?.agents.find((a) => a.id === agent);
   const accounts = [...(adef?.ownLogin ? [{ id: '', label: agent === 'claude' ? 'Tu suscripción' : agent === 'opencode' ? 'Modelos de OpenCode' : 'Su propio inicio de sesión', ok: true }] : []),
-    ...(adef?.providers || []).map((id) => { const pv = agents?.providers.find((x) => x.id === id); return { id, label: pv ? `${pv.label} (clave de API)` : id, ok: !!pv?.set }; })];
+    ...(adef?.providers || []).map((id) => { const pv = agents?.providers.find((x) => x.id === id); return { id, label: pv?.label || id, ok: !!pv?.set }; })];
   // Sin cuenta válida elegida (p. ej. OpenCode sin suscripción), la primera clave que tengas.
   useEffect(() => { if (!agents || !adef) return; if (!accounts.some((a) => a.id === provider && a.ok)) { const first = accounts.find((a) => a.ok); if (first && first.id !== provider) setProvider(first.id); } }, [agents, agent]);
   const custom = agent !== 'claude' || !!provider; // el modelo lo escribe el usuario (o lo elige luego en el chat)
@@ -264,11 +265,9 @@ function NewSession({ projectId }: { projectId?: string }) {
         {p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
       <button className="pick" style={{ marginTop: 8 }} onClick={agentMenu.open} title="Qué agente hace el trabajo">
-        <Marca id={agent} size={15} />{AGENT_LABEL[agent]}{provider && <span className="t2">· {agents?.providers.find((x) => x.id === provider)?.label}</span>}<span className="t2"><Icon n="updown" size={13} /></span>
+        <Marca id={agent} size={15} />{AGENT_LABEL[agent]}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
-      {accounts.length > 1 && <div className="seg acc-seg" style={{ marginTop: 8 }}>
-        {accounts.map((a) => <button key={a.id || 'propia'} className={provider === a.id ? 'on' : ''} disabled={!a.ok} title={a.ok ? '' : 'Añade la clave en Servidor → Agentes y proveedores'} onClick={() => setProvider(a.id)}>{a.label}</button>)}
-      </div>}
+      {accounts.length > 1 && <SelCuenta cuentas={accounts} value={provider} onChange={setProvider} style={{ marginTop: 8 }} />}
       {custom && <><input className="field" style={{ marginTop: 8 }} list="orq-modelos" value={agentModel} onChange={(e) => setAgentModel(e.target.value)}
         placeholder={suggestions.length ? `Modelo (p. ej. ${suggestions[0]})` : 'Modelo (opcional: si no, el que tenga el agente; se puede cambiar en el chat)'} />
         <datalist id="orq-modelos">{suggestions.map((m) => <option key={m} value={m} />)}</datalist></>}

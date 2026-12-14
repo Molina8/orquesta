@@ -10,6 +10,7 @@ import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
 import { sessionSubtitle } from './Sidebar';
+import { SelCuenta } from './SelCuenta';
 import { MenuItem, Popover, SessionGlyph, ask, useMenu } from './ui';
 import { abrirAjustes } from '../ajustes-estado';
 
@@ -506,7 +507,7 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
           <Marca id={a.id} size={18} /><span>{a.label}</span></button>))}</div>
     </Opcion>
     {cuentas.length > 1 && <Opcion lb="Cuenta" lh="Con qué cuenta trabaja">
-      <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={(draft.provider || '') === c.id ? 'on' : ''} onClick={() => set({ provider: c.id || null, model: null, model_programado: null })}>{c.label}</button>)}</div>
+      <SelCuenta cuentas={cuentas} value={draft.provider || ''} onChange={(id) => set({ provider: id || null, model: null, model_programado: null })} />
     </Opcion>}
     <Opcion lb="Modelo por defecto" lh="Para lo que le encargas tú">{selModelo('model', 'effort', 'Por defecto')}</Opcion>
     <Opcion lb="Modelo para las tareas programadas" lh="Uno más ligero gasta menos de tu cuota">{selModelo('model_programado', 'effort_programado', 'El mismo')}</Opcion>
