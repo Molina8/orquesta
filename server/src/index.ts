@@ -42,6 +42,7 @@ import { falloDe, ultimoTexto } from './externo.ts';
 import { modelosVistos } from './traspaso.ts';
 import { AGENTS, PROVIDERS, agentsView, comprobarSesion, loginCommand, setProviderKey, testProvider, type AgentId, type ProviderId } from './agentes.ts';
 import { cuotasSnapshot, iniciarCuotas, onCuotas } from './cuotas.ts';
+import { gastoSnapshot, iniciarGasto, onGasto } from './gasto.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -426,7 +427,7 @@ const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(B.tap
 const all = (msg: unknown) => { for (const c of clients) send(c, msg); };
 let lastSystem = systemStats();
 function state() {
-  return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate(), cuotas: cuotasSnapshot() };
+  return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate(), cuotas: cuotasSnapshot(), gasto: gastoSnapshot() };
 }
 const pushProjects = () => all({ t: 'projects', list: listProjects() });
 const pushBatutas = () => all({ t: 'batutas' });
@@ -462,6 +463,8 @@ S.bus.on('push', (s: S.Session, text: string) => push({ title: s.row.name, body:
 startUpdateChecks((u) => all({ t: 'update', update: u }));
 onCuotas((cuotas) => { all({ t: 'cuotas', cuotas }); if (cuotas.antigravity) S.checkUsage(cuotas.antigravity.h5, cuotas.antigravity.d7, 'antigravity'); });
 iniciarCuotas(() => [...S.sessions.values()].some((s) => s.agent === 'antigravity' && !s.row.provider && s.status !== 'ended'));
+onGasto((gasto) => all({ t: 'gasto', gasto }));
+iniciarGasto();
 iniciarGestor();
 startMonitor((st) => { lastSystem = st; all({ t: 'system', system: st, brake: S.brake }); });
 

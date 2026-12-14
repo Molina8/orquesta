@@ -4,18 +4,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../icons';
 import { abrirAjustes } from '../ajustes-estado';
 import { Marca } from '../marcas';
-import { go, useStore } from '../store';
-import { bytes, cuentaAtras, resetWhen, untilText, usoPorCuenta, type UsoCuenta } from '../util';
+import { go, useStore, type Gasto } from '../store';
+import { bytes, cuentaAtras, cuentaSesion, resetWhen, untilText, usd, usoPorCuenta, type UsoCuenta } from '../util';
 import { UsoCuentas } from './Sidebar';
 import { Popover, useMenu } from './ui';
 
 const tono = (p: number) => (p >= 95 ? 'var(--err)' : p >= 80 ? 'var(--att)' : 'var(--t2)');
 
-function Cuenta({ c }: { c: UsoCuenta }) {
+function Cuenta({ c, gasto }: { c: UsoCuenta; gasto: Gasto }) {
   const id = c.tipo === 'pago-por-uso' ? c.clave : c.agente;
+  const g = c.tipo === 'pago-por-uso' ? gasto[c.clave] : undefined;
   if (c.tipo !== 'ventanas') return (
-    <span className="sb-c" title={c.tipo === 'pago-por-uso' ? `${c.nombre} con ${c.cuenta}: pagas por uso, sin ventanas` : `${c.nombre}: no da su cuota a Orquesta`}>
-      <Marca id={id} size={13} /><span className="sb-t t3">{c.tipo === 'pago-por-uso' ? 'API' : 'sin cuota'}</span>
+    <span className="sb-c" title={c.tipo === 'pago-por-uso' ? `${c.nombre} con ${c.cuenta}: pagas por uso, sin ventanas` + (g ? `\nHoy ${usd(g.hoy)} · 30 días ${usd(g.mes)} · total ${usd(g.total)}` : '') : `${c.nombre}: no da su cuota a Orquesta`}>
+      <Marca id={id} size={13} /><span className="sb-t t3">{c.tipo === 'pago-por-uso' ? (g ? <><b>{usd(g.hoy)}</b> hoy</> : 'API') : 'sin cuota'}</span>
     </span>);
   const u = c.uso;
   const vent = [
@@ -39,18 +40,21 @@ function Cuenta({ c }: { c: UsoCuenta }) {
 export function StatusBar() {
   const sessions = useStore((s) => s.sessions);
   const cuotas = useStore((s) => s.cuotas);
+  const gasto = useStore((s) => s.gasto);
   const sys = useStore((s) => s.system);
   const machine = useStore((s) => s.machine);
   // Cada minuto, para que las cuentas atrás avancen.
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
   const cuentas = useMemo(() => usoPorCuenta(sessions, cuotas).filter((c) => c.tipo === 'ventanas' || c.sesiones > 0), [sessions, cuotas, tick]);
+  // Proveedores con gasto de API aunque no haya sesión abierta: también cuentan.
+  const sueltos = Object.keys(gasto).filter((k) => !cuentas.some((c) => c.clave === k) && gasto[k].hoy > 0);
   const vivas = sessions.filter((s) => s.alive).length;
   const trabajando = sessions.filter((s) => s.status === 'working' || s.status === 'starting').length;
   const menu = useMenu();
   return (
     <footer className="statusbar">
-      <button className="sb-uso" onClick={menu.open} title="Uso de cada cuenta">{cuentas.map((c) => <Cuenta key={c.clave} c={c} />)}</button>
+      <button className="sb-uso" onClick={menu.open} title="Uso de cada cuenta">{cuentas.map((c) => <Cuenta key={c.clave} c={c} gasto={gasto} />)}{sueltos.map((k) => <Cuenta key={k} gasto={gasto} c={{ ...cuentaSesion({ agent: 'opencode', provider: k }), sesiones: 0, tipo: 'pago-por-uso' }} />)}</button>
       <span style={{ flex: 1 }} />
       <button className="sb-sys" onClick={() => abrirAjustes('monitor')} title="Monitor: cómo va la máquina">
         {sys && <span title={`CPU ${Math.round(sys.cpu)} %`}><Icon n="cpu" size={13} />{Math.round(sys.cpu)}%</span>}

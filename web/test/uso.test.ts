@@ -65,3 +65,13 @@ test('acpModes añade Auto de Orquesta si el agente ACP no lo ofrece', () => {
   const conAuto = acpModes([{ id: 'default', label: 'Default' }, { id: 'auto', label: 'Auto' }]);
   assert.deepEqual(conAuto.map((m) => m.id), ['default', 'auto']);
 });
+
+test('claudeUsage: una lectura caducada o de menos uso en la misma ventana no pisa al 100 %', () => {
+  const now = Date.now();
+  const u = claudeUsage([
+    ses({ rate5h: 12, rate7d: 38, reset5h: now - H, reset7d: now + 80 * H, at: now - 10e3 }), // ventana ya reiniciada
+    ses({ rate5h: 100, rate7d: 38, reset5h: now + H, reset7d: now + 80 * H, at: now - 60e3 }),
+    ses({ rate5h: 97, rate7d: 37, reset5h: now + H + 5e3, reset7d: now + 80 * H, at: now - 30e3 }), // misma ventana, lectura anterior
+  ])!;
+  assert.equal(u.h5, 100); assert.equal(u.d7, 38);
+});
