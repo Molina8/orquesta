@@ -14,10 +14,7 @@ import { MenuItem, Popover, SessionGlyph, ask, useMenu } from './ui';
 import { abrirAjustes } from '../ajustes-estado';
 
 export type Nota = { id: string; texto: string; at: number };
-/** Un paso que sigue al encargo de la rutina, y cuándo se hace según el peor estado visto hasta entonces. */
-export type Paso = { encargo: string; si: 'siempre' | 'ok' | 'avisos' | 'fallo' | 'no_ok' };
-export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; pasos?: Paso[] };
-const CONDICION: Record<Paso['si'], string> = { siempre: 'Siempre', ok: 'Si todo va bien', avisos: 'Si hay avisos', fallo: 'Si algo falla', no_ok: 'Si no va bien' };
+export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null };
 export type Skill = { nombre: string; descripcion: string; contenido: string };
 export type Batuta = {
   id: string; nombre: string; rol: string; forma: string; color: string; instrucciones: string; proyectos: string[];
@@ -557,15 +554,13 @@ function Tareas({ b }: { b: Batuta }) {
   const [f, setF] = useState<Partial<Tarea> | null>(null);
   const dias = new Set((f?.days || '').split(',').filter(Boolean).map(Number));
   const toggle = (d: number) => { const n = new Set(dias); if (n.has(d)) n.delete(d); else n.add(d); setF({ ...f, days: [...n].join(',') }); };
-  const pasos = f?.pasos || [];
-  const setPaso = (i: number, c: Partial<Paso>) => setF({ ...f, pasos: pasos.map((p, j) => (j === i ? { ...p, ...c } : p)) });
   const guardar = () => api('/api/batutas/tareas', { body: { ...f, batuta_id: b.id } }).then(() => setF(null)).catch((e) => toast(e.message, 'err'));
   const lanzar = (t: Tarea) => api<Session>(`/api/batutas/tareas/${t.id}/lanzar`, { body: {} }).then((s) => go(`s/${s.id}`)).catch((e) => toast(e.message, 'err'));
   return <>
     {h2('Programadas', b.tareas.length)}
-    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}, en uno o varios pasos. Te avisa si algo no va bien. También se las puedes pedir en su chat.</div>
+    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa si algo no va bien. También se las puedes pedir en su chat.</div>
     {b.tareas.length > 0 && <div className="cn-list">{b.tareas.map((t) => <div key={t.id} className="cn-row bt-nota">
-      <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{t.pasos?.length ? ` · ${t.pasos.length + 1} pasos` : ''}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
+      <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
       <button className={'switch' + (t.enabled ? ' on' : '')} role="switch" aria-checked={!!t.enabled} title={t.enabled ? 'Activa' : 'Pausada'} onClick={() => api('/api/batutas/tareas', { body: { ...t, enabled: t.enabled ? 0 : 1 } }).catch((e) => toast(e.message, 'err'))}><i /></button>
       <button className="tb-btn" title="Lanzar ahora" aria-label="Lanzar ahora" onClick={() => lanzar(t)}><Icon n="play" size={14} /></button>
       <button className="tb-btn" title="Editar" aria-label="Editar" onClick={() => setF(t)}><Icon n="pencil" size={14} /></button>
@@ -574,20 +569,6 @@ function Tareas({ b }: { b: Batuta }) {
     {f ? <div className="bt-form">
       <input className="input" placeholder="Nombre (p. ej. «Ensayo de la mañana»)" value={f.nombre || ''} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
       <textarea className="input bt-instr" placeholder="El encargo, completo: qué revisar y cuándo avisarte" value={f.encargo || ''} onChange={(e) => setF({ ...f, encargo: e.target.value })} />
-      {pasos.map((p, i) => <div key={i} className="bt-paso">
-        <div className="bt-paso-cab"><span className="t2">Paso {i + 2}</span>
-          <select className="input bt-estrecho" value={p.si} onChange={(e) => setPaso(i, { si: e.target.value as Paso['si'] })}>
-            {(Object.keys(CONDICION) as Paso['si'][]).map((k) => <option key={k} value={k}>{CONDICION[k]}</option>)}
-          </select>
-          <span style={{ flex: 1 }} />
-          <button className="tb-btn" title="Quitar paso" aria-label="Quitar paso" onClick={() => setF({ ...f, pasos: pasos.filter((_, j) => j !== i) })}><Icon n="trash" size={14} /></button>
-        </div>
-        <textarea className="input bt-instr" placeholder="Qué hacer en este paso" value={p.encargo} onChange={(e) => setPaso(i, { encargo: e.target.value })} />
-      </div>)}
-      {pasos.length < 8 && <div className="bt-paso-cab">
-        <button className="btn" onClick={() => setF({ ...f, pasos: [...pasos, { encargo: '', si: pasos.length ? 'siempre' : 'fallo' }] })}><Icon n="plus" size={14} />Añadir paso</button>
-        <span className="t3" style={{ fontSize: 12.5, whiteSpace: 'normal' }}>Cada paso termina con «Estado: OK, AVISOS o FALLO»; el siguiente se hace según su condición. Te avisa al móvil solo si no fue bien.</span>
-      </div>}
       <div className="cuando">
         <div className="days">{DAY_ORDER.map((d) => <button key={d} className={dias.has(d) ? 'on' : ''} onClick={() => toggle(d)}>{DAYS[d]}</button>)}</div>
         <input className="input" type="time" value={f.time || '08:00'} onChange={(e) => setF({ ...f, time: e.target.value })} style={{ width: 120 }} />

@@ -17,9 +17,9 @@ export async function chatDe(id: string, deps: { crear?: (o: any) => Promise<{ i
   return s.id;
 }
 
-/** Abre la sesión de una rutina con su primer encargo y la apunta en marcha para encadenar sus pasos. */
+/** Abre la sesión de una rutina con su encargo y la apunta en marcha para saber cómo acaba. */
 async function abrirRutina<T extends { id: string }>(b: B.Batuta, t: B.Tarea, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<T>) {
-  const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: B.encargoDePaso(t.encargo), nombre: t.nombre, programada: true, rutina: t.id }));
+  const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: B.encargoDeRutina(t.encargo), nombre: t.nombre, programada: true, rutina: t.id }));
   B.marcarTarea(t.id, { last_session: s.id });
   B.empezarMarcha(s.id, t.id);
   return s;
@@ -40,35 +40,22 @@ type Turno = { id: string; row: { name: string; batuta_rutina?: string | null } 
 export type DepsRutina = {
   /** Último mensaje del agente. */ texto: (s: Turno) => string;
   /** ¿Acabó el turno con un error del agente? */ error: (s: Turno) => boolean;
-  enviar: (s: Turno, mensaje: string) => Promise<unknown>;
   avisar: (titulo: string, cuerpo: string, s: Turno) => void;
 };
-const ESTADO_AVISO = { avisos: 'avisos', fallo: 'fallo' } as const;
 const resumenDe = (t: string) => (t.match(/\*\*Resumen:?\*\*:?\s*([\s\S]+)/)?.[1] || t).replace(/^[\s*_>#-]*estado\s*[*_]*:.*$/gim, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
 
 /**
- * Una rutina terminó un turno: si le queda un paso que toca, se lo envía en la misma sesión; si no, la da por acabada
- * y avisa al móvil cuando no fue bien. Devuelve true si se ha ocupado (y el aviso normal de «ha terminado» sobra).
+ * Una rutina terminó su primer turno: si dijo cómo fue, avisa al móvil solo cuando no fue OK.
+ * Devuelve true si se ha ocupado (y el aviso normal de «ha terminado» sobra). Después, la sesión es una más.
  */
 export function alTerminarRutina(s: Turno, deps: DepsRutina): boolean {
-  if (!s.row.batuta_rutina) return false;
-  const m = B.marcha(s.id);
-  if (!m) return false;
-  if (deps.error(s)) { B.acabarMarcha(s.id); return false; }
+  if (!s.row.batuta_rutina || !B.enMarcha(s.id)) return false;
+  B.acabarMarcha(s.id);
+  if (deps.error(s)) return false;
   const texto = deps.texto(s);
   const e = B.estadoDe(texto);
-  const acum = B.peor(m.estado, e);
-  const t = B.tarea(m.tarea_id);
-  const i = t ? B.siguientePaso(t.pasos, m.paso, acum) : -1;
-  if (i >= 0) {
-    B.avanzarMarcha(s.id, i, acum);
-    deps.enviar(s, `[Orquesta] Siguiente paso de la rutina «${t!.nombre}»:\n\n${B.encargoDePaso(t!.pasos[i].encargo)}`)
-      .catch((err: any) => console.error('rutina', s.id, err?.message));
-    return true;
-  }
-  B.acabarMarcha(s.id);
-  if (!acum) return false;
-  if (acum !== 'ok') deps.avisar(`${s.row.name}: ${ESTADO_AVISO[acum]}`, resumenDe(texto).slice(0, 180) || (acum === 'fallo' ? 'Algo ha fallado' : 'Hay algo que vigilar'), s);
+  if (!e) return false;
+  if (e !== 'ok') deps.avisar(`${s.row.name}: ${e === 'fallo' ? 'fallo' : 'avisos'}`, resumenDe(texto).slice(0, 180) || (e === 'fallo' ? 'Algo ha fallado' : 'Hay algo que vigilar'), s);
   return true;
 }
 
