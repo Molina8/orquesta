@@ -332,7 +332,7 @@ export function cuentaAtras(ts: number) {
 // ---------- agente y cuenta de cada sesión ----------
 const NOMBRE_AGENTE: Record<string, string> = { claude: 'Claude', antigravity: 'Antigravity', codex: 'Codex', opencode: 'OpenCode' };
 const CUENTA_PROPIA: Record<string, string> = { claude: 'Tu suscripción', antigravity: 'Cuenta de Google', codex: 'Cuenta de ChatGPT', opencode: 'Modelos de OpenCode' };
-export const PROVEEDOR: Record<string, string> = { openrouter: 'OpenRouter', xai: 'xAI', openai: 'OpenAI' };
+export const PROVEEDOR: Record<string, string> = { anthropic: 'Anthropic', openrouter: 'OpenRouter', xai: 'xAI', openai: 'OpenAI' };
 export type CuentaSesion = { agente: string; nombre: string; cuenta: string; clave: string };
 
 /** Con qué agente y con qué cuenta trabaja una sesión. `clave` agrupa las sesiones que gastan la misma cuota. */

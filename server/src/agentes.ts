@@ -11,7 +11,7 @@ import { CFG, CLAUDE, DATA, HOME, saveCfg } from './config.ts';
 import { probarSesion } from './acp.ts';
 
 export type AgentId = 'claude' | 'antigravity' | 'codex' | 'opencode';
-export type ProviderId = 'openrouter' | 'xai' | 'openai';
+export type ProviderId = 'anthropic' | 'openrouter' | 'xai' | 'openai';
 
 export type AgentDef = {
   id: AgentId; label: string; engine: 'claude' | 'acp'; bin: string; args: string[];
@@ -51,14 +51,21 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     install: 'npm install -g --prefix ~/.local @agentclientprotocol/codex-acp @openai/codex', web: 'https://developers.openai.com/codex',
   },
   opencode: {
-    id: 'opencode', label: 'OpenCode', engine: 'acp', bin: 'opencode', args: ['acp'], providers: ['xai', 'openrouter', 'openai'], ownLogin: true,
+    id: 'opencode', label: 'OpenCode', engine: 'acp', bin: 'opencode', args: ['acp'],
+    login: ['opencode', 'auth', 'login'], loginHint: 'Elige el proveedor (Anthropic, OpenAI, xAI…) y pega tu clave de API o inicia sesión.',
+    providers: ['anthropic', 'xai', 'openrouter', 'openai'], ownLogin: true,
     install: 'npm install -g --prefix ~/.local opencode-ai', web: 'https://opencode.ai/docs',
-    note: 'Agente de código abierto que trabaja con tu clave de API: Grok (xAI), OpenRouter, OpenAI… y algunos modelos gratuitos.',
+    note: 'Agente de código abierto que trabaja con tu clave de API: Anthropic (Claude), xAI (Grok), OpenRouter, OpenAI… y algunos modelos gratuitos.',
   },
 };
 
 export type ProviderDef = { id: ProviderId; label: string; env: string; keyUrl: string; hint: string; anthropicBase?: string; models: string[] };
 export const PROVIDERS: Record<ProviderId, ProviderDef> = {
+  anthropic: {
+    id: 'anthropic', label: 'Anthropic', env: 'ANTHROPIC_API_KEY', keyUrl: 'https://platform.claude.com/settings/keys',
+    hint: 'Tus créditos de la plataforma de Anthropic, con modelos de Claude a través de OpenCode.',
+    models: ['anthropic/claude-sonnet-4-6', 'anthropic/claude-opus-4-6', 'anthropic/claude-haiku-4-5', 'anthropic/claude-sonnet-5-5', 'anthropic/claude-opus-5-5'],
+  },
   openrouter: {
     id: 'openrouter', label: 'OpenRouter', env: 'OPENROUTER_API_KEY', keyUrl: 'https://openrouter.ai/settings/keys', anthropicBase: 'https://openrouter.ai/api',
     hint: 'Cientos de modelos con una sola clave. En Claude Code, mejor con modelos de Anthropic: con otros puede fallar el uso de herramientas.',
@@ -102,7 +109,7 @@ const comprobando = new Map<AgentId, Promise<void>>();
 export function marcarSesion(a: AgentId, ok: boolean) { login.set(a, { ok, at: Date.now() }); }
 export function comprobarSesion(a: AgentId, forzar = false): Promise<void> {
   const def = AGENTS[a];
-  if (!def?.login || !findBin(def.bin)) return Promise.resolve();
+  if (!def?.login || a === 'opencode' || !findBin(def.bin)) return Promise.resolve();
   const c = login.get(a);
   if (!forzar && c && Date.now() - c.at < LOGIN_TTL) return Promise.resolve();
   if (comprobando.has(a)) return comprobando.get(a)!;
@@ -174,9 +181,15 @@ export function claudeProviderEnv(provider: ProviderId, model: string | null): R
 export async function testProvider(p: ProviderId): Promise<{ ok: boolean; detail: string }> {
   const k = providerKey(p);
   if (!k) return { ok: false, detail: 'No hay clave guardada' };
-  const url = p === 'openrouter' ? 'https://openrouter.ai/api/v1/key' : p === 'xai' ? 'https://api.x.ai/v1/models' : 'https://api.openai.com/v1/models';
+  const url = p === 'openrouter' ? 'https://openrouter.ai/api/v1/key'
+    : p === 'xai' ? 'https://api.x.ai/v1/models'
+    : p === 'anthropic' ? 'https://api.anthropic.com/v1/models'
+    : 'https://api.openai.com/v1/models';
+  const headers: Record<string, string> = p === 'anthropic'
+    ? { 'x-api-key': k, 'anthropic-version': '2023-06-01' }
+    : { Authorization: `Bearer ${k}` };
   try {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${k}` }, signal: AbortSignal.timeout(10e3) });
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(10e3) });
     if (r.status === 401 || r.status === 403) return { ok: false, detail: 'La clave no es válida o no tiene permiso' };
     if (!r.ok) return { ok: false, detail: `El proveedor respondió ${r.status}` };
     const j: any = await r.json().catch(() => ({}));

@@ -11,7 +11,7 @@ import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { ADJ_DIR, BASE, CFG, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
-import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta } from './batutas.ts';
+import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta, marcarChat } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
@@ -20,7 +20,7 @@ import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, esPeticionSeguraAcp, resolverModoAcp, type AcpInfo } from './acp.ts';
 import { aplicarModoExterno } from './externo.ts';
-import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe } from './traspaso.ts';
+import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe, type HijaRelevo } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 import { refrescarCuotaAntigravity } from './cuotas.ts';
 import { herramientas } from './mcp.ts';
@@ -309,7 +309,7 @@ export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n 
 
 function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
-export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string };
+export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string; rama?: string | null; continuaDe?: string | null };
 export const startQueued = (s: Session) => { s.retenida = false; return launch(s, false); };
 
 export async function createSession(o: CreateOpts) {
@@ -318,20 +318,25 @@ export async function createSession(o: CreateOpts) {
   if (!fs.statSync(cwd).isDirectory()) throw new Error('La carpeta no existe');
   const agent = (o.agent && AGENTS[o.agent as AgentId] ? o.agent : 'claude') as AgentId;
   const provider = o.provider && PROVIDERS[o.provider as ProviderId] && AGENTS[agent].providers.includes(o.provider as ProviderId) ? o.provider as ProviderId : null;
-  if (provider && agent === 'claude') claudeProviderEnv(provider, o.model || null); // falla ya si falta la clave
-  if (AGENTS[agent].engine === 'acp') acpEnv(agent, provider, o.model || null);
+  const model = o.model || (agent === 'opencode' && provider ? PROVIDERS[provider].models[0] : undefined) || null;
+  if (provider && agent === 'claude') claudeProviderEnv(provider, model); // falla ya si falta la clave
+  if (AGENTS[agent].engine === 'acp') acpEnv(agent, provider, model);
   const id = crypto.randomUUID();
   const given = (o.name || '').trim();
   const name = given || titleFrom(o.prompt) || 'Sesión nueva';
   let rama: Rama | null = null;
-  const r = o.branch === 'auto' ? await ramaSiSePuede(cwd, name, id) : o.branch ? await createBranch(cwd, name, id) : null;
-  if (r) { rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
+  if (o.rama) {
+    try { rama = JSON.parse(o.rama); } catch { /* sin rama */ }
+  } else {
+    const r = o.branch === 'auto' ? await ramaSiSePuede(cwd, name, id) : o.branch ? await createBranch(cwd, name, id) : null;
+    if (r) { rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
+  }
   const row: SessionRow = {
     id, project_id: project.id, parent_id: o.parentId || null, name, cwd, token: crypto.randomBytes(24).toString('hex'),
     tmux_name: `orq-${id.slice(0, 8)}`, created_at: Date.now(), transcript_path: null, status: 'starting',
-    model: o.model || null, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
+    model, effort: EFFORTS.includes(o.effort || '') ? o.effort! : null, mode: o.mode || null, statusline: null, last_activity: Date.now(), seen_at: Date.now(), stopped_at: null, archived: 0, sort: Date.now(),
     name_auto: given ? 0 : 1, role: o.role || null, rama: rama ? JSON.stringify(rama) : null,
-    agent: agent === 'claude' ? null : agent, provider, origin: o.origin ?? null, origin_client: o.origin ? o.originClient ?? null : null,
+    agent: agent === 'claude' ? null : agent, provider, continua_de: o.continuaDe || null, origin: o.origin ?? null, origin_client: o.origin ? o.originClient ?? null : null,
     batuta_id: o.batutaId || null, batuta_rutina: o.batutaId ? o.rutina || null : null,
   };
   if (agent !== 'claude' || provider) { row.effort = agent === 'claude' ? null : row.effort; }
@@ -905,6 +910,7 @@ export function start() {
     if (s.isAcp) { acpFor(s); if (s.status !== 'queued') s.save({ status: 'ended' }); }
     register(s);
   }
+  repararHuerfanas();
   setInterval(async () => {
     for (const s of sessions.values()) {
       if (s.isAcp) continue;
@@ -998,12 +1004,75 @@ const familiaClaude = (m?: string | null) => m?.toLowerCase().match(/opus|sonnet
 const gitCorto = (cwd: string) => new Promise<string>((ok) => execFile('git', ['-C', cwd, 'status', '--short'], { timeout: 8000 }, (e, out) => ok(e ? '' : out)));
 export type Destino = { agent: AgentId; provider?: string | null; model?: string | null };
 const nombreAgente = (agent: AgentId, model?: string | null) => `${AGENTS[agent].label}${model ? ` (${model})` : ''}`;
+const ESTADO_RELEVO: Record<string, string> = { starting: 'arrancando', idle: 'en reposo', working: 'trabajando', needs_you: 'esperando al usuario', ended: 'cerrada', queued: 'en cola' };
+
+/** Reasigna las hijas de una sesión archivada por relevo a su continuación. */
+export function reparentChildren(oldParentId: string, newParentId: string) {
+  for (const c of sessions.values()) if (c.row.parent_id === oldParentId) c.save({ parent_id: newParentId });
+  q.reparent(oldParentId, newParentId);
+}
+
+/** Enlaza (o suelta, con null) una sesión como hija de otra sesión activa. */
+export function setParent(s: Session, parentId: string | null) {
+  if (parentId) {
+    const padre = sessions.get(parentId);
+    if (!padre) throw new Error('Esa sesión directora no está activa');
+    if (padre.id === s.id) throw new Error('Una sesión no puede ser hija de sí misma');
+    let cur: string | null = padre.row.parent_id;
+    let d = 0;
+    while (cur && d++ < 20) {
+      if (cur === s.id) throw new Error('No se puede enlazar así porque crearía un bucle');
+      cur = sessions.get(cur)?.row.parent_id || q.session(cur)?.parent_id || null;
+    }
+  }
+  s.save({ parent_id: parentId || null });
+  changed();
+}
+
+/** Si una sesión hija apunta a una madre ya archivada por cambio de agente, la reenlaza a su continuación activa. */
+export function repararHuerfanas() {
+  const reemplazo = new Map<string, string>();
+  for (const s of sessions.values()) {
+    let cur = s.row.continua_de || null;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur) && seen.size < 20) {
+      seen.add(cur);
+      if (!sessions.has(cur)) reemplazo.set(cur, s.id);
+      cur = q.session(cur)?.continua_de || null;
+    }
+  }
+  let tocar = false;
+  for (const c of sessions.values()) {
+    const oldP = c.row.parent_id;
+    if (!oldP || sessions.has(oldP)) continue;
+    const nuevoP = reemplazo.get(oldP);
+    if (!nuevoP) continue;
+    c.save({ parent_id: nuevoP });
+    q.reparent(oldP, nuevoP);
+    tocar = true;
+  }
+  if (tocar) changed();
+}
+
+function hijasDeParaRelevo(parentId: string): HijaRelevo[] {
+  return [...sessions.values()].filter((x) => x.row.parent_id === parentId).map((x) => {
+    const modelo = x.statusline.model || x.acpInfo?.models.find((m) => m.id === x.acpInfo?.model)?.label || x.row.model || null;
+    const resumen = [...sessionItems(x)].reverse().find((i) => i.kind === 'assistant' && i.text?.trim())?.text?.trim() || null;
+    return {
+      id: x.id, nombre: x.row.name, estado: ESTADO_RELEVO[x.status] || x.status, agente: AGENTS[x.agent].label,
+      modelo, rama: x.rama?.branch || null,
+      pendiente: x.pending.size ? [...x.pending.values()].map((p) => titular(p.view)).join('; ') : null,
+      resumen,
+    };
+  });
+}
 
 async function datosRelevo(s: Session, d: Destino) {
   const items = sessionItems(s);
   const project = q.project(s.row.project_id || '');
   const modelo = s.statusline.model || s.acpInfo?.models.find((m) => m.id === s.acpInfo?.model)?.label || s.row.model;
-  const ctx = { de: nombreAgente(s.agent, modelo), a: nombreAgente(d.agent, d.model), proyecto: project?.name || path.basename(s.row.cwd), cwd: s.row.cwd, rama: s.rama?.branch || null, cambios: await gitCorto(s.row.cwd) };
+  const hijas = hijasDeParaRelevo(s.id);
+  const ctx = { de: nombreAgente(s.agent, modelo), a: nombreAgente(d.agent, d.model), proyecto: project?.name || path.basename(s.row.cwd), cwd: s.row.cwd, rama: s.rama?.branch || null, cambios: await gitCorto(s.row.cwd), hijas };
   const ventana = d.provider ? { tokens: 128_000, segura: false } : ventanaDe(d.agent, d.agent === 'claude' ? familiaClaude(d.model) : d.model);
   return { items, ctx, ventana };
 }
@@ -1015,7 +1084,7 @@ export async function previsualizarCambio(s: Session, d: Destino) {
   const completo = relevo(items, ctx, Number.MAX_SAFE_INTEGER);
   const reciente = relevo(items, ctx, Math.floor(ventana.tokens * 0.3));
   return {
-    de: ctx.de, a: ctx.a,
+    de: ctx.de, a: ctx.a, hijas: ctx.hijas?.length || 0,
     conversacion: s.isAcp ? s.acpInfo?.usados ?? null : s.statusline.tokens ?? null,
     relevo: completo.tokens, mensajes: completo.total, ventana: ventana.tokens, ventanaSegura: ventana.segura,
     valoracion: valorar(completo.tokens, ventana.tokens),
@@ -1023,15 +1092,27 @@ export async function previsualizarCambio(s: Session, d: Destino) {
   };
 }
 
-/** Cambia de agente: abre el nuevo en la misma carpeta y rama con el relevo, y guarda la anterior (archivada y enlazada). */
-export async function cambiarAgente(s: Session, d: Destino & { modo: 'completo' | 'reciente' | 'limpio' }) {
+/** Cambia de agente: abre el nuevo en la misma carpeta y rama con el relevo, conserva (o migra) las hijas y archiva la anterior. */
+export async function cambiarAgente(s: Session, d: Destino & { modo: 'completo' | 'reciente' | 'limpio'; migrarHijas?: boolean }) {
   if (!AGENTS[d.agent]) throw new Error('Ese agente no existe');
   const { items, ctx, ventana } = await datosRelevo(s, d);
   const presupuesto = d.modo === 'reciente' ? Math.floor(ventana.tokens * 0.3) : Math.floor(ventana.tokens * 0.8);
   const r = relevo(items, ctx, presupuesto, d.modo === 'limpio' ? 'limpio' : 'completo');
-  const nueva = await createSession({ projectId: s.row.project_id || undefined, cwd: s.row.cwd, name: s.row.name, agent: d.agent, provider: d.provider || undefined, model: d.model || undefined, prompt: r.texto });
-  nueva.save({ name_auto: 0, sort: s.row.sort, pinned: s.row.pinned || 0, rama: s.row.rama || null, continua_de: s.id, parent_id: s.row.parent_id, role: s.row.role || null });
+  const nueva = await createSession({
+    projectId: s.row.project_id || undefined, cwd: s.row.cwd, name: s.row.name, agent: d.agent,
+    provider: d.provider || undefined, model: d.model || undefined, prompt: r.texto,
+    parentId: s.row.parent_id || undefined, role: s.row.role || undefined,
+    batutaId: s.row.batuta_id || undefined, rutina: s.row.batuta_rutina || undefined,
+    rama: s.row.rama || null, continuaDe: s.id,
+  });
+  nueva.save({ name_auto: 0, sort: s.row.sort, pinned: s.row.pinned || 0, rama: s.row.rama || null, continua_de: s.id });
+  const hijas = [...sessions.values()].filter((x) => x.row.parent_id === s.id);
+  reparentChildren(s.id, nueva.id);
+  if (esChatDeBatuta(s.row) && s.row.batuta_id) marcarChat(s.row.batuta_id, nueva.id);
   await archive(s);
+  if (d.migrarHijas) {
+    for (const h of hijas) await cambiarAgente(h, d);
+  }
   changed();
   return nueva;
 }
