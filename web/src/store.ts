@@ -2,8 +2,8 @@
 import { cambiarServidor, ruta, servidorActual, wsUrl } from './servidor';
 /** 401: en el principal, a iniciar sesión; en otro servidor (p. ej. le cambiaron la contraseña), de vuelta al principal. */
 const sinAcceso = () => { if (servidorActual()) { alert('Ese servidor ya no acepta la conexión: vuelve a añadirlo.'); cambiarServidor(''); } else location.href = '/login.html'; };
-import { useSyncExternalStore } from 'react';
-import { setSessionNames } from './util';
+import { useMemo, useSyncExternalStore } from 'react';
+import { proyectosReales, setSessionNames } from './util';
 import { asentar, type Pendiente } from './outbox';
 import { nativeNotify } from './native';
 
@@ -77,6 +77,11 @@ export const useEsDirectora = (s: { id?: string; role?: string | null } | undefi
 
 export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => sel(state));
+}
+/** Los proyectos que se pueden elegir (sin el grupo de chats). */
+export function useProyectos() {
+  const todos = useStore((s) => s.projects);
+  return useMemo(() => proyectosReales(todos), [todos]);
 }
 
 // ---------- conexión ----------

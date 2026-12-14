@@ -3,12 +3,12 @@ import { StatusBar } from './StatusBar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
 import { Conectores } from './Conectores';
-import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
+import { CHATS, MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
 import { Viewer, openViewer } from './Media';
@@ -198,7 +198,7 @@ function Gone() {
 
 function Welcome() {
   const sessions = useStore((s) => s.sessions);
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const needs = sessions.filter((s) => s.pending.length);
   return (
     <div className="splash"><div className="box">
@@ -207,6 +207,7 @@ function Welcome() {
       {needs.map((s) => <button key={s.id} className="pick" style={{ marginTop: 8, borderColor: 'var(--att-border)' }} onClick={() => go(`s/${s.id}`)}><Status ind="needs" />{s.name}<span className="t2">{ago(s.pending[0]?.at)}</span></button>)}
       <div className="btns" style={{ marginTop: 16, flexWrap: 'nowrap', justifyContent: 'center' }}>
         <button className="btn go" onClick={() => go('nueva')}><Icon n="plus" size={14} />Nueva sesión</button>
+        <button className="btn" onClick={() => go(`nueva/${CHATS}`)} title="Sin proyecto, para preguntar o probar algo"><Icon n="message" size={14} />Chat suelto</button>
         <button className="btn" onClick={() => openProjectDialog()}>Nuevo proyecto</button>
         <button className="btn" onClick={() => go('recetas')}><Icon n="timer" size={14} />Tareas programadas</button>
       </div>
@@ -217,8 +218,9 @@ function Welcome() {
 
 // ---------- nueva sesión ----------
 function NewSession({ projectId }: { projectId?: string }) {
-  const projects = useStore((s) => s.projects);
-  const [pid, setPid] = useState(projectId || projects[0]?.id);
+  const projects = useProyectos();
+  const [pid, setPid] = useState(projectId || projects[0]?.id || CHATS);
+  const suelto = pid === CHATS; // sin proyecto: en su propia carpeta
   const [name, setName] = useState('');
   const [model, setModel] = useState<string | null>(localStorage.getItem('orq-modelo'));
   const [effort, setEffort] = useState<string | null>(localStorage.getItem('orq-razonamiento'));
@@ -244,10 +246,10 @@ function NewSession({ projectId }: { projectId?: string }) {
   useEffect(() => { if (projectId) setPid(projectId); }, [projectId]);
   const p = projects.find((x) => x.id === pid);
   const start = async (prompt: string, attachments: string[], urls: string[] = []) => {
-    if (!p) { openProjectDialog(); return; }
+    if (!p && !suelto) { openProjectDialog(); return; }
     setBusy(true);
     try {
-      const s = await api('/api/sessions', { body: { projectId: p.id, name: name || undefined, prompt, attachments, branch: branch ? 'auto' : undefined,
+      const s = await api('/api/sessions', { body: { projectId: suelto ? CHATS : p!.id, name: name || undefined, prompt, attachments, branch: branch && !suelto ? 'auto' : undefined,
         agent, provider: provider || undefined,
         model: (custom ? agentModel.trim() : model) || undefined, effort: custom ? undefined : effort || undefined, mode: mode || undefined } });
       if (custom && agentModel.trim()) localStorage.setItem(`orq-modelo-${agent}-${provider}`, agentModel.trim());
@@ -260,9 +262,9 @@ function NewSession({ projectId }: { projectId?: string }) {
     <div className="splash"><div className="box">
       <SessionIcon s={{ agent }} size="big" />
       <h2>{AGENT_LABEL[agent]}</h2>
-      <div className="t2" style={{ fontSize: 12.5 }}>{p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
+      <div className="t2" style={{ fontSize: 12.5 }}>{suelto ? 'En una carpeta propia; luego puedes convertirlo en proyecto' : p ? p.path.replace(/^\/home\/[^/]+/, '~') : 'Elige dónde va a trabajar'}</div>
       <button className="pick" style={{ marginTop: 14 }} onClick={pick.open}>
-        {p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
+        {suelto ? <><ProjIcon icon="message" color="gray" />Chat suelto, sin proyecto</> : p ? <><ProjIcon icon={p.icon} color={p.color} />{p.name}</> : 'Elegir proyecto'}<span className="t2"><Icon n="updown" size={13} /></span>
       </button>
       <button className="pick" style={{ marginTop: 8 }} onClick={agentMenu.open} title="Qué agente hace el trabajo">
         <Marca id={agent} size={15} />{AGENT_LABEL[agent]}<span className="t2"><Icon n="updown" size={13} /></span>
@@ -278,11 +280,11 @@ function NewSession({ projectId }: { projectId?: string }) {
       {!accounts.some((a) => a.ok) && adef?.installed && <div className="t2" style={{ fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>Para usar {adef.label} añade una clave de API en Servidor → Agentes y proveedores.</div>}
       <input className="field" style={{ marginTop: 8 }} placeholder="Título (opcional: si no, sale de tu primer mensaje)" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="t3" style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>Si el encargo crece y se puede dividir, {AGENT_LABEL[agent]} lo repartirá entre varias sesiones a la vez. Pídeselo o dile que lo haga solo.</div>
-      <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
+      {!suelto && <button className="opt-row" role="switch" aria-checked={branch} onClick={() => setBranch(!branch)}>
         <Icon n="branch" size={14} /><span><b>Rama propia y pull request</b><small>Trabaja en una copia aparte, en su propia rama, y te abre una pull request para que la revises antes de llevarla a la principal. Si la carpeta no usa git, trabaja directamente en ella.</small></span>
         <span className={'switch' + (branch ? ' on' : '')}><i /></span>
-      </button>
-      <RecipeChips projectId={p?.id} />
+      </button>}
+      {!suelto && <RecipeChips projectId={p?.id} />}
       {busy && <div className="checks"><div className="cur"><span className="st working" style={{ width: 14, height: 14 }} />Arrancando {AGENT_LABEL[agent]}</div></div>}
     </div></div>
     <Composer onSend={start} model={model} effort={effort} mode={mode} autoFocus placeholder="¿Qué hacemos?"
@@ -296,6 +298,8 @@ function NewSession({ projectId }: { projectId?: string }) {
         onClick={() => { agentMenu.close(); setAgent(a.id); }} />)}
     </Popover>}
     {pick.anchor && <Popover anchor={pick.anchor} onClose={pick.close}>
+      <MenuItem label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ProjIcon icon="message" color="gray" />Chat suelto, sin proyecto</span>} on={suelto} onClick={() => { setPid(CHATS); pick.close(); }} />
+      <div className="sep" />
       {projects.map((x) => <MenuItem key={x.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ProjIcon icon={x.icon} color={x.color} />{x.name}</span>} on={x.id === pid} onClick={() => { setPid(x.id); pick.close(); }} />)}
       <div className="sep" />
       <MenuItem icon="plus" label="Nuevo proyecto" onClick={() => { pick.close(); openProjectDialog(undefined, (np) => setPid(np.id)); }} />

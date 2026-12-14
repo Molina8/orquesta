@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator } from '../util';
 import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, diasCortos, proximaRutina, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
@@ -386,7 +386,7 @@ type Pestana = 'rutinas' | 'cuaderno' | 'ajustes';
 function Ficha({ b }: { b?: Batuta }) {
   const [tab, setTab] = useState<Pestana>(b ? 'rutinas' : 'ajustes');
   const e = useEstadoBatuta(b?.id || '');
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const [draft, setDraft] = useState<Partial<Batuta>>(() => b || { nombre: '', rol: '', forma: 'timbal', color: 'ambar', instrucciones: '', proyectos: projects[0] ? [projects[0].id] : [], mode: 'acceptEdits' });
   const proyectosDe = (b?.proyectos || []).map((pid) => projects.find((p) => p.id === pid)?.name).filter(Boolean);
   return <div className="page"><div className="page-in">
@@ -435,7 +435,7 @@ const Opcion = ({ lb, lh, children }: { lb: string; lh: string; children: React.
   <div className="limit bt-op"><div className="bt-op-t"><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
 
 function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; setDraft: (d: Partial<Batuta>) => void }) {
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const models = useStore((s) => s.models);
   const sessions = useStore((s) => s.sessions);
   const agents = useAgents();

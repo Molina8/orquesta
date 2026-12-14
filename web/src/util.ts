@@ -412,3 +412,10 @@ export const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n < 100 ? n.toFixe
 /** Las novedades de una versión son la descripción de su pull request: fuera las firmas, que no le dicen nada al usuario. */
 export const limpiarNovedades = (md?: string) => (md || '').replace(/\r\n?/g, '\n')
   .split('\n').filter((l) => !/^\s*(🤖\s*Generated with|Co-Authored-By:)/i.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/** El grupo de los chats sueltos (sesiones sin proyecto). Para el servidor es un proyecto más, pero no se elige como tal. */
+export const CHATS = 'chats';
+export const proyectosReales = <P extends { id: string }>(ps: P[]) => ps.filter((p) => p.id !== CHATS);
+/** Los de la barra lateral: «Chats» solo si tiene alguna sesión, y al final. */
+export const proyectosVisibles = <P extends { id: string }>(ps: P[], sesiones: { projectId: string | null }[]) =>
+  [...proyectosReales(ps), ...(sesiones.some((s) => s.projectId === CHATS) ? ps.filter((p) => p.id === CHATS) : [])];

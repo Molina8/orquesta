@@ -282,6 +282,8 @@ export function Version() {
     api<Update>('/api/actualizaciones?force=1').then((x) => { setUpdate(x); if (!x.newer && !x.error) toast(`Tienes la última versión (${x.current})`, 'ok'); })
       .catch((e) => toast(e.message, 'err')).finally(() => setBusy(false));
   };
+  // Al abrir el apartado se mira si hace falta (el servidor solo pregunta a GitHub si su dato es viejo).
+  useEffect(() => { api<Update>('/api/actualizaciones').then(setUpdate).catch(() => {}); }, []);
   const [instalando, setInstalando] = useState(false);
   const instalar = async () => {
     if (!u || !(await ask({ title: `¿Actualizar a Orquesta ${u.latest}?`, text: 'El servidor descarga la versión nueva y se reinicia (tarda un minuto). Tus sesiones siguen vivas: viven en tmux.', ok: 'Actualizar ahora' }))) return;
@@ -296,14 +298,14 @@ export function Version() {
     };
     setTimeout(mirar, 5000);
   };
-  const status = !u ? 'Sin comprobar todavía'
+  const status = !u?.checkedAt ? 'Sin comprobar todavía'
     : u.error ? u.error
     : u.newer ? `Hay una versión nueva: ${u.latest}`
     : `Es la última (${u.latest})`;
   const notas = limpiarNovedades(u?.notes);
   return <>
     <div className={'version' + (u?.newer ? ' new' : '')}>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="version-t">
         <div><b>Orquesta {u?.current || ''}</b> · <span className={u?.newer ? '' : 't2'}>{status}</span></div>
         <div className="t3" style={{ fontSize: 12.5, marginTop: 2 }}>
           {u?.checkedAt ? `Comprobado ${ago(u.checkedAt)} en ` : 'Se mira al arrancar y cada hora en '}

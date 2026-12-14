@@ -93,7 +93,8 @@ export function Palette() {
       const ind = s.status === 'ended' ? 'ended' : indicator(s, items[s.id]);
       out.push({ id: 's' + s.id, label: s.name, hint: `${projects.find((p) => p.id === s.projectId)?.name || ''} · ${STATUS_TEXT[ind]}`, icon: s.role === 'directora' ? 'batuta' : 'claude', run: () => go(`s/${s.id}`) });
     }
-    for (const p of projects) out.push({ id: 'p' + p.id, label: `Nueva sesión en ${p.name}`, hint: p.path.replace(/^\/home\/[^/]+/, '~'), icon: 'plus', run: () => go(`nueva/${p.id}`) });
+    out.push({ id: 'chat', label: 'Nuevo chat suelto', hint: 'Sin proyecto, para preguntar o probar algo', icon: 'message', run: () => go('nueva/chats') });
+    for (const p of projects.filter((x) => x.id !== 'chats')) out.push({ id: 'p' + p.id, label: `Nueva sesión en ${p.name}`, hint: p.path.replace(/^\/home\/[^/]+/, '~'), icon: 'plus', run: () => go(`nueva/${p.id}`) });
     return out;
   }, [sessions, projects, items, prefs]);
 

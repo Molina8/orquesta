@@ -3,7 +3,7 @@
 // con los proyectos en los que puede encargar: cada uno los suyos. Las conexiones nuevas se aprueban aquí.
 import { useEffect, useState } from 'react';
 import { Icon } from '../icons';
-import { api, toast, useStore } from '../store';
+import { useProyectos, api, toast, useStore } from '../store';
 import { ago } from '../util';
 import { ask } from './ui';
 
@@ -18,7 +18,7 @@ export function AgentePersonal() {
   const [url, setUrl] = useState('');
   const [tunel, setTunel] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const load = () => api<Estado>('/api/externo').then((d) => { setE(d); setUrl((u) => u || d.url || ''); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
   const guardar = (b: Record<string, unknown>) =>

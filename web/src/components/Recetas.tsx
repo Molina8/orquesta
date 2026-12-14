@@ -1,7 +1,7 @@
 // Tareas (encargos guardados, antes «recetas»), sus horarios para lanzarse solas y el parte de la mañana.
 import { useEffect, useState } from 'react';
 import { Icon, PROJECT_ICONS, ProjIcon, glyphOf } from '../icons';
-import { AGENT_LABEL, api, go, toast, useStore, type AgentId, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, api, go, toast, useStore, type AgentId, type Session } from '../store';
 import { Marca } from '../marcas';
 import { useAgents } from './Agentes';
 import { EFFORTS, MODES, ago, colorBg, modelName } from '../util';
@@ -113,7 +113,7 @@ function RecipeDialog({ r, schedules, onClose, onSaved }: { r: Partial<Recipe>; 
   const [dias, setDias] = useState(new Set((horario?.days || '1,2,3,4,5').split(',').map(Number)));
   const [hora, setHora] = useState(horario?.time || '09:00');
   const toggleDia = (x: number) => { const n = new Set(dias); if (n.has(x)) n.delete(x); else n.add(x); setDias(n); };
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const models = useStore((s) => s.models);
   const sessions = useStore((s) => s.sessions);
   const agents = useAgents();
@@ -181,7 +181,7 @@ function RecipeDialog({ r, schedules, onClose, onSaved }: { r: Partial<Recipe>; 
 
 function ScheduleDialog({ s, recipes, onClose, onSaved }: { s: Partial<Schedule>; recipes: Recipe[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<Partial<Schedule>>(s);
-  const projects = useStore((st) => st.projects);
+  const projects = useProyectos();
   const days = new Set((f.days || '').split(',').filter(Boolean).map(Number));
   const toggle = (d: number) => { const n = new Set(days); if (n.has(d)) n.delete(d); else n.add(d); setF({ ...f, days: [...n].join(',') }); };
   const save = () => api('/api/schedules', { body: f }).then(() => { onSaved(); onClose(); }).catch((e) => toast(e.message, 'err'));

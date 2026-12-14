@@ -9,13 +9,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { ADJ_DIR, BASE, CFG, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { ADJ_DIR, BASE, CFG, CHATS_DIR, inside, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta, marcarChat } from './batutas.ts';
 import { logStatus, q, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
-import { projectFor } from './projects.ts';
+import { projectFor, CHATS_ID, carpetaNueva, createProject, iniciarGit } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
 import { AcpAgent, esPeticionSeguraAcp, resolverModoAcp, type AcpInfo } from './acp.ts';
@@ -314,20 +314,24 @@ export const startQueued = (s: Session) => { s.retenida = false; return launch(s
 
 export async function createSession(o: CreateOpts) {
   const project = projectFor(o.projectId, o.cwd);
+  const id = crypto.randomUUID();
   let cwd = o.cwd ? path.resolve(o.cwd) : project.path;
+  if (project.id === CHATS_ID && !o.cwd) {
+    cwd = path.join(CHATS_DIR, id.slice(0, 8));
+    fs.mkdirSync(cwd, { recursive: true });
+  }
   if (!fs.statSync(cwd).isDirectory()) throw new Error('La carpeta no existe');
   const agent = (o.agent && AGENTS[o.agent as AgentId] ? o.agent : 'claude') as AgentId;
   const provider = o.provider && PROVIDERS[o.provider as ProviderId] && AGENTS[agent].providers.includes(o.provider as ProviderId) ? o.provider as ProviderId : null;
   const model = o.model || (agent === 'opencode' && provider ? PROVIDERS[provider].models[0] : undefined) || null;
   if (provider && agent === 'claude') claudeProviderEnv(provider, model); // falla ya si falta la clave
   if (AGENTS[agent].engine === 'acp') acpEnv(agent, provider, model);
-  const id = crypto.randomUUID();
   const given = (o.name || '').trim();
   const name = given || titleFrom(o.prompt) || 'Sesión nueva';
   let rama: Rama | null = null;
   if (o.rama) {
     try { rama = JSON.parse(o.rama); } catch { /* sin rama */ }
-  } else {
+  } else if (!carpetaDeChat(cwd)) { // un chat suelto no tiene repositorio del que sacar una rama
     const r = o.branch === 'auto' ? await ramaSiSePuede(cwd, name, id) : o.branch ? await createBranch(cwd, name, id) : null;
     if (r) { rama = { branch: r.branch, base: r.base, root: r.root, dir: r.dir }; cwd = r.cwd; }
   }
@@ -667,7 +671,60 @@ export async function borrar(id: string, o: { forzar?: boolean } = {}) {
   for (const f of conversacionDe(row)) fs.rmSync(f, { recursive: true, force: true });
   fs.rmSync(path.join(SESS_DIR, id), { recursive: true, force: true });
   q.deleteSession(id);
+  const chat = carpetaDeChat(row.cwd);
+  if (chat && !q.todas().some((x) => carpetaDeChat(x.cwd) === chat)) fs.rmSync(chat, { recursive: true, force: true });
   changed();
+}
+
+/** La carpeta del chat suelto en el que está `cwd`, o null si no es de ningún chat. */
+function carpetaDeChat(cwd: string): string | null {
+  if (!inside(cwd, CHATS_DIR)) return null;
+  return path.join(CHATS_DIR, path.relative(CHATS_DIR, cwd).split(path.sep)[0]);
+}
+
+/** Cómo llama Claude Code a la carpeta donde guarda las conversaciones de un directorio. */
+const conversDe = (cwd: string) => path.join(CLAUDE_PROYECTOS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
+
+function moverCarpeta(de: string, a: string) {
+  fs.mkdirSync(path.dirname(a), { recursive: true });
+  try { fs.renameSync(de, a); } catch (e: any) {
+    if (e.code !== 'EXDEV') throw e; // ~/.orquesta y ~/proyectos en discos distintos
+    fs.cpSync(de, a, { recursive: true, verbatimSymlinks: true });
+    fs.rmSync(de, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Un chat suelto pasa a ser proyecto: su carpeta se va a ~/proyectos/<nombre> (con git) y con ella sus sesiones.
+ * Las conversaciones de Claude Code van por carpeta, así que también se mueven para poder reanudarlas.
+ */
+export async function convertirEnProyecto(s: Session, nombre: string) {
+  const origen = s.row.project_id === CHATS_ID ? carpetaDeChat(s.row.cwd) : null;
+  if (!origen) throw new Error('Esa sesión no es un chat suelto');
+  const destino = carpetaNueva(nombre);
+  const filas = q.todas().filter((r) => carpetaDeChat(r.cwd) === origen);
+  const abiertas = filas.map((r) => sessions.get(r.id)).filter((x): x is Session => !!x);
+  if (abiertas.some((x) => x.status === 'working' || x.status === 'starting' || x.status === 'needs_you')) throw new Error('Espera a que termine lo que está haciendo y vuelve a intentarlo');
+  if (filas.some((r) => r.rama)) throw new Error('Alguna de sus sesiones tiene una rama propia: ciérrala antes de convertirlo');
+  for (const x of abiertas) if (x.alive) await kill(x);
+  const nuevaDe = (cwd: string) => path.join(destino, path.relative(origen, cwd));
+  const antes = filas.map((r) => ({ r, de: conversDe(real(r.cwd)) }));
+  moverCarpeta(origen, destino);
+  await iniciarGit(destino);
+  const p = await createProject({ path: destino, name: nombre });
+  for (const { r, de } of antes) {
+    const cwd = nuevaDe(r.cwd), a = conversDe(real(cwd));
+    if (fs.existsSync(de) && !fs.existsSync(a)) moverCarpeta(de, a);
+    const transcript = r.transcript_path?.startsWith(de + path.sep) ? a + r.transcript_path.slice(de.length) : r.transcript_path;
+    const f = { cwd, project_id: p.id, transcript_path: transcript };
+    q.updateSession(r.id, f);
+    // Se rehace la sesión en memoria: la conversación y el agente se vuelven a abrir desde la carpeta nueva.
+    const viva = sessions.get(r.id);
+    if (viva) { const n = new Session({ ...viva.row, ...f }); n.queue = viva.queue; register(n); }
+  }
+  changed();
+  return p;
 }
 
 /** El historial de Claude Code de una sesión (.jsonl y su carpeta de subagentes), solo si está donde Claude Code los guarda. */

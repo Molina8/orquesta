@@ -11,7 +11,9 @@ export const DATA = process.env.ORQ_DATA || path.join(HOME, '.orquesta');
 export const SESS_DIR = path.join(DATA, 'sesiones');
 export const ADJ_DIR = path.join(DATA, 'adjuntos');
 export const CACHE_DIR = path.join(DATA, 'cache');
-export const PROJECTS_DIR = path.join(HOME, 'proyectos');
+export const PROJECTS_DIR = process.env.ORQ_PROYECTOS || path.join(HOME, 'proyectos');
+/** Chats sueltos, sin proyecto: cada uno trabaja en su propia carpeta de aquí dentro. */
+export const CHATS_DIR = path.join(DATA, 'chats');
 /** Donde guarda Claude Code sus conversaciones (.jsonl). */
 export const CLAUDE_PROYECTOS = process.env.ORQ_CLAUDE_PROYECTOS || path.join(HOME, '.claude', 'projects');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
@@ -24,7 +26,7 @@ export const CLAUDE = process.env.ORQ_CLAUDE || path.join(HOME, '.local/bin/clau
 export const BASE = `http://127.0.0.1:${PORT}`;
 export const MACHINE = process.env.ORQ_NOMBRE || os.hostname();
 
-for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR, PROJECTS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR, PROJECTS_DIR, CHATS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 // Datos privados: tokens de sesión, claves de API y conversaciones. Aunque tu carpeta personal sea legible por otros
 // usuarios del sistema, estas no lo son (también se corrigen instalaciones antiguas creadas con permisos abiertos).
 for (const d of [DATA, SESS_DIR, ADJ_DIR, CACHE_DIR]) try { fs.chmodSync(d, 0o700); } catch { /* sin permiso */ }

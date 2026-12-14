@@ -775,6 +775,7 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 /* Versión y actualizaciones */
 .version { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--s1); font-size: 13.5px; }
 .version.new { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.version-t { flex: 1 1 210px; min-width: 0; }
 .version a.btn { text-decoration: none; }
 .version a:not(.btn) { color: inherit; text-decoration: underline; text-decoration-color: var(--border-2); }
 .version-notes { font-size: 13.5px; overflow-wrap: anywhere; }

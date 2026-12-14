@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { HOME, PROJECTS_DIR, inside } from './config.ts';
+import { CHATS_DIR, HOME, PROJECTS_DIR, inside } from './config.ts';
 import { q, type ProjectRow } from './db.ts';
 
 const run = promisify(execFile);
@@ -14,18 +14,35 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 
 export function listProjects() { return q.projects(); }
 
+/** El grupo de los chats sueltos: por dentro es un proyecto más, así que todo lo demás funciona igual con ellos. */
+export const CHATS_ID = 'chats';
+export function proyectoChats(): ProjectRow {
+  const ya = q.project(CHATS_ID);
+  if (ya) return ya;
+  const row: ProjectRow = { id: CHATS_ID, name: 'Chats', path: CHATS_DIR, icon: 'message', color: 'gray', sort: Number.MAX_SAFE_INTEGER, collapsed: 0, created_at: Date.now() };
+  q.insertProject(row);
+  return row;
+}
+
+/** Carpeta para un proyecto nuevo con ese nombre, en ~/proyectos (sin crearla). Falla si ya existe. */
+export function carpetaNueva(nombre: string) {
+  const name = nombre.trim();
+  if (!name) throw new Error('Ponle un nombre al proyecto');
+  const dir = path.join(PROJECTS_DIR, slug(name) || 'proyecto');
+  if (fs.existsSync(dir)) throw new Error(`Ya existe la carpeta ${dir}`);
+  return dir;
+}
+export const iniciarGit = (dir: string) => run('git', ['init', '-q', '-b', 'main'], { cwd: dir }).catch(() => {});
+
 export async function createProject(o: { name?: string; path?: string; icon?: string; color?: string; git?: boolean }) {
   let dir: string;
   if (o.path) {
     dir = path.resolve(o.path.replace(/^~(?=\/|$)/, HOME));
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error('Esa carpeta no existe');
   } else {
-    const name = (o.name || '').trim();
-    if (!name) throw new Error('Ponle un nombre al proyecto');
-    dir = path.join(PROJECTS_DIR, slug(name) || 'proyecto');
-    if (fs.existsSync(dir)) throw new Error(`Ya existe la carpeta ${dir}`);
+    dir = carpetaNueva(o.name || '');
     fs.mkdirSync(dir, { recursive: true });
-    if (o.git !== false) await run('git', ['init', '-q', '-b', 'main'], { cwd: dir }).catch(() => {});
+    if (o.git !== false) await iniciarGit(dir);
   }
   const existing = q.projectByPath(dir);
   if (existing) return existing;
@@ -40,6 +57,7 @@ export async function createProject(o: { name?: string; path?: string; icon?: st
 
 export function updateProject(id: string, f: { name?: string; icon?: string; color?: string; sort?: number; collapsed?: boolean }) {
   if (!q.project(id)) throw new Error('No existe ese proyecto');
+  if (id === CHATS_ID) f = { collapsed: f.collapsed, sort: f.sort };
   q.updateProject(id, {
     name: f.name?.trim() || undefined, icon: f.icon || undefined,
     color: f.color && COLORS.includes(f.color) ? f.color : undefined, sort: f.sort,
@@ -49,10 +67,14 @@ export function updateProject(id: string, f: { name?: string; icon?: string; col
 }
 
 /** Quita el proyecto de Orquesta; la carpeta no se toca. */
-export function removeProject(id: string) { q.deleteProject(id); }
+export function removeProject(id: string) {
+  if (id === CHATS_ID) throw new Error('El grupo de chats no se puede quitar');
+  q.deleteProject(id);
+}
 
 /** Proyecto para una sesión: el indicado, o el que contiene la carpeta (registrándola si hace falta). */
 export function projectFor(id?: string, cwd?: string): ProjectRow {
+  if (id === CHATS_ID) return proyectoChats();
   if (id) { const p = q.project(id); if (p) return p; throw new Error('No existe ese proyecto'); }
   if (!cwd) throw new Error('Elige un proyecto');
   const dir = path.resolve(cwd);

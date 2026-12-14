@@ -119,7 +119,7 @@ export async function brief(hours = 12) {
   const queued = live.filter((s) => s.status === 'queued').length;
   // Proyectos con cambios sin guardar en git.
   const dirty: { id: string; name: string; icon: string; color: string; files: number }[] = [];
-  await Promise.all(q.projects().map(async (p) => {
+  await Promise.all(q.projects().filter((p) => p.id !== 'chats').map(async (p) => {
     try {
       const { stdout } = await run('git', ['-C', p.path, 'status', '--porcelain'], { timeout: 4000 });
       const n = stdout.split('\n').filter(Boolean).length;

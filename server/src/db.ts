@@ -73,6 +73,7 @@ export const q = {
   sessionsMeta: () => db.prepare('SELECT id, name, project_id, parent_id, role, archived FROM sessions').all(),
   session: (id: string) => db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined,
   archived: () => db.prepare('SELECT * FROM sessions WHERE archived = 1 ORDER BY last_activity DESC LIMIT 300').all() as SessionRow[],
+  todas: () => db.prepare('SELECT * FROM sessions').all() as SessionRow[],
   allIds: () => new Map((db.prepare('SELECT id, archived FROM sessions').all() as { id: string; archived: number }[]).map((r) => [r.id, r.archived])),
   insertSession: (s: SessionRow) =>
     db.prepare(`INSERT INTO sessions (id, project_id, parent_id, name, cwd, token, tmux_name, created_at, transcript_path, status,
