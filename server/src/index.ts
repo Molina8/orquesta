@@ -210,10 +210,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
         const d = method === 'POST' ? b : Object.fromEntries(url.searchParams);
         const destino = { agent: d.agent as AgentId, provider: d.provider || null, model: d.model || null };
         if (method !== 'POST') return json(res, 200, await S.previsualizarCambio(s, destino));
-        const nueva = await S.cambiarAgente(s, { ...destino, modo: ['reciente', 'limpio'].includes(d.modo) ? d.modo : 'completo' });
+        const nueva = await S.cambiarAgente(s, { ...destino, modo: ['reciente', 'limpio'].includes(d.modo) ? d.modo : 'completo', migrarHijas: !!d.migrarHijas });
         pushProjects();
         return json(res, 200, nueva.view());
       }
+      case 'parent': S.setParent(s, b.parentId ? String(b.parentId) : null); pushProjects(); return json(res, 200, s.view());
       case 'items': return json(res, 200, JSON.parse(B.tapar(JSON.stringify({ items: S.sessionItems(s) }))));
       case 'send': await S.send(s, b.text || '', b.attachments || [], ['cola', 'parar'].includes(b.how) ? b.how : 'ahora'); return json(res, 200, { ok: true });
       case 'queue': await S.queueAction(s, String(b.id || ''), b.action === 'now' ? 'now' : 'remove'); return json(res, 200, { ok: true });

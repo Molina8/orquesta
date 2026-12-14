@@ -7,7 +7,11 @@ import { DATA } from './config.ts';
 import type { Item } from './transcript.ts';
 
 export const MARCA_RELEVO = '# Relevo de Orquesta';
-export type Contexto = { de: string; a: string; proyecto: string; cwd: string; rama?: string | null; cambios?: string };
+export type HijaRelevo = {
+  id: string; nombre: string; estado: string; agente: string;
+  modelo?: string | null; rama?: string | null; pendiente?: string | null; resumen?: string | null;
+};
+export type Contexto = { de: string; a: string; proyecto: string; cwd: string; rama?: string | null; cambios?: string; hijas?: HijaRelevo[] };
 export type Relevo = { texto: string; tokens: number; total: number; incluidos: number; recortado: boolean };
 
 /** Estimación de tokens (≈3,5 caracteres por token). Suficiente para avisar; no es un recuento exacto. */
@@ -31,12 +35,22 @@ function linea(i: Item, de: string, cwd: string): string | null {
 /** Texto del relevo dentro de `presupuesto` tokens. modo 'limpio': solo el encargo y el estado, sin conversación. */
 export function relevo(items: Item[], c: Contexto, presupuesto: number, modo: 'completo' | 'limpio' = 'completo'): Relevo {
   const encargo = items.find((i) => i.kind === 'user' && i.text?.trim());
+  const hijas = c.hijas?.length ? [
+    '## Sesiones hijas',
+    'Estas sesiones hijas siguen enlazadas a ti. Usa `listar_sesiones`, `estado`, `resultado`, `enviar` o `parar` (servidor MCP `orquesta`); cuando alguna termine su turno recibirás un mensaje `[Orquesta]`.',
+    ...c.hijas.map((h) => {
+      const datos = [h.estado, [h.agente, h.modelo].filter(Boolean).join(' '), h.rama ? `rama ${h.rama}` : '', h.pendiente ? `espera: ${h.pendiente}` : ''].filter(Boolean).join(' · ');
+      return `- **${h.nombre}** (\`${h.id}\`): ${datos}${h.resumen ? ` — _${corta(h.resumen.replace(/\s+/g, ' '), 240)}_` : ''}`;
+    }),
+    '',
+  ] : [];
   const cabeza = [
     MARCA_RELEVO, '',
     `Te pasan el relevo de una sesión de trabajo que hasta ahora llevaba **${c.de}**. Continúa desde donde lo dejó: no rehagas lo que ya está hecho y, si algo no está claro, mira los archivos antes de cambiarlos.`, '',
     `- Proyecto: ${c.proyecto}`, `- Carpeta: ${c.cwd}`, ...(c.rama ? [`- Rama: ${c.rama}`] : []), '',
     '## Encargo inicial', encargo ? corta(encargo.text!.trim(), 6000) : '(sin encargo escrito)', '',
     ...(c.cambios?.trim() ? ['## Cambios sin confirmar en git', '```', corta(c.cambios.trim(), 4000), '```', ''] : []),
+    ...hijas,
   ].join('\n');
   const pie = '\n## Ahora\nResponde con un resumen breve de dónde estáis y espera la siguiente instrucción del usuario (o sigue con lo último que pidió, si quedó a medias).';
   const lineas = modo === 'limpio' ? [] : items.filter((i) => i !== encargo).map((i) => linea(i, c.de, c.cwd)).filter((l): l is string => !!l);

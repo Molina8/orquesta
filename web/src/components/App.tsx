@@ -6,7 +6,7 @@ import { Marca } from '../marcas';
 import { AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { ServidoresMenu } from './Servidores';
-import { CambiarAgenteHost } from './CambiarAgente';
+import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
 import { Conectores } from './Conectores';
 import { MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
 import { Chat } from './Chat';
@@ -64,6 +64,7 @@ export function App() {
     <ProjectDialog />
     <Dialogs />
     <CambiarAgenteHost />
+    <EnlazarDirectoraHost />
     {!mobile && <Palette />}
   </>;
 }
@@ -238,7 +239,7 @@ function NewSession({ projectId }: { projectId?: string }) {
   // Sin cuenta válida elegida (p. ej. OpenCode sin suscripción), la primera clave que tengas.
   useEffect(() => { if (!agents || !adef) return; if (!accounts.some((a) => a.id === provider && a.ok)) { const first = accounts.find((a) => a.ok); if (first && first.id !== provider) setProvider(first.id); } }, [agents, agent]);
   const custom = agent !== 'claude' || !!provider; // el modelo lo escribe el usuario (o lo elige luego en el chat)
-  const suggestions = provider ? agents?.providers.find((x) => x.id === provider)?.models || [] : [];
+  const suggestions = provider ? agents?.providers.find((x) => x.id === provider)?.models || [] : agent !== 'claude' ? (adef?.models || []).map((m) => m.id) : [];
   useEffect(() => { if (projectId) setPid(projectId); }, [projectId]);
   const p = projects.find((x) => x.id === pid);
   const start = async (prompt: string, attachments: string[], urls: string[] = []) => {
@@ -292,7 +293,7 @@ function NewSession({ projectId }: { projectId?: string }) {
     {agentMenu.anchor && <Popover anchor={agentMenu.anchor} onClose={agentMenu.close}>
       <div className="mh">Agente</div>
       {(agents?.agents || []).map((a) => <MenuItem key={a.id} label={<span style={{ display: 'flex', gap: 9, alignItems: 'center' }}><Marca id={a.id} size={16} />{a.label}</span>} on={a.id === agent}
-        hint={!a.installed ? 'No instalado en el servidor' : a.id === 'claude' ? 'Tu suscripción de Claude u OpenRouter' : a.id === 'antigravity' ? 'Google: Gemini y más, con tu cuenta' : a.id === 'codex' ? 'OpenAI: con tu cuenta de ChatGPT o clave de API' : 'Grok (xAI), OpenRouter u OpenAI con tu clave'}
+        hint={!a.installed ? 'No instalado en el servidor' : a.id === 'claude' ? 'Tu suscripción de Claude u OpenRouter' : a.id === 'antigravity' ? 'Google: Gemini y más, con tu cuenta' : a.id === 'codex' ? 'OpenAI: con tu cuenta de ChatGPT o clave de API' : 'Anthropic (Claude), Grok (xAI), OpenRouter u OpenAI con tu clave'}
         onClick={() => { agentMenu.close(); setAgent(a.id); }} />)}
     </Popover>}
     {pick.anchor && <Popover anchor={pick.anchor} onClose={pick.close}>

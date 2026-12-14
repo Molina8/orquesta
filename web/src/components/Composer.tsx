@@ -229,7 +229,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
           <button className="sendb" onClick={voice.stop} aria-label="Terminar y transcribir"><Icon n="check" /></button>
         </div> : <div className="crow">
           <button className="chip plus" onClick={plus.open} aria-label="Adjuntar"><Icon n="plus" /></button>
-          {acp ? <button className="chip" onClick={acp.models.length ? modelMenu.open : undefined} title={acp.name}>{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{acpModel}</b>{acp.models.length > 0 && <Icon n="down" size={12} />}</button>
+          {acp ? <button className="chip" onClick={modelMenu.open} title={acp.name}>{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{acpModel}</b><Icon n="down" size={12} /></button>
             : fixedModel ? <span className="chip" title="Modelo del proveedor de API (fijado al crear la sesión)">{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{s!.model || 'Modelo'}</b></span>
             : (setModel || s) && <button className="chip" onClick={modelMenu.open}>{s && <Marca id={s.agent || 'claude'} size={13} />}<b>{curModel}</b>{curEffort && ' ' + effortLabel(curEffort)}<Icon n="down" size={12} /></button>}
           {ctx !== undefined && ctx !== null && (s && !s.acp ? <ContextButton s={s} ctx={ctx} /> : <span className="chip" title="Contexto usado"><Ring p={ctx} c={ctx >= 70 ? 'var(--att)' : undefined} />{Math.round(ctx)}%</span>)}
@@ -261,8 +261,10 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
       </Popover>}
       {modelMenu.anchor && acp && <Popover anchor={modelMenu.anchor} onClose={modelMenu.close} up>
         <div className="mh">Modelo de {acp.name || 'el agente'}</div>
-        <div className="acp-models">{acp.models.map((m) => <MenuItem key={m.id} label={m.label} hint={m.label !== m.id ? m.id : undefined} on={acp.model === m.id}
-          onClick={() => { modelMenu.close(); if (acp.model !== m.id) change({ model: m.id }); }} />)}</div>
+        {acp.models.length > 0
+          ? <div className="acp-models">{acp.models.map((m) => <MenuItem key={m.id} label={m.label} hint={m.label !== m.id ? m.id : undefined} on={acp.model === m.id}
+              onClick={() => { modelMenu.close(); if (acp.model !== m.id) change({ model: m.id }); }} />)}</div>
+          : <div className="t3" style={{ padding: '6px 10px', fontSize: 12.5 }}>Abre o escribe en la sesión para ver los modelos disponibles.</div>}
         {s && <><div className="sep" /><MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { modelMenu.close(); cambiarAgente(s); }} /></>}
       </Popover>}
       {modeMenu.anchor && acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
