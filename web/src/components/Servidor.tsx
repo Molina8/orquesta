@@ -3,7 +3,8 @@ import { ruta } from '../servidor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
-import { ago, bytes, dur, hhmm, normalizarUso, resetWhen, untilText } from '../util';
+import { Markdown } from './Markdown';
+import { ago, bytes, dur, hhmm, limpiarNovedades, normalizarUso, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
 import { VerAvanzado } from './Avanzado';
 import { abrirAjustes } from '../ajustes-estado';
@@ -299,6 +300,7 @@ export function Version() {
     : u.error ? u.error
     : u.newer ? `Hay una versión nueva: ${u.latest}`
     : `Es la última (${u.latest})`;
+  const notas = limpiarNovedades(u?.notes);
   return <>
     <div className={'version' + (u?.newer ? ' new' : '')}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -309,11 +311,12 @@ export function Version() {
         </div>
       </div>
       {u?.newer && <button className="btn go" onClick={instalar} disabled={instalando}><Icon n="download" size={14} />{instalando ? 'Actualizando…' : 'Actualizar ahora'}</button>}
-      {u?.newer && u.url && <a className="btn" href={u.url} target="_blank" rel="noreferrer">Novedades</a>}
       {!u?.newer && <button className="btn" onClick={check} disabled={busy}><Icon n="refresh" size={14} />{busy ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
     </div>
-    {u?.newer && <>
-      {u.notes && <div className="version-notes">{u.notes}</div>}
+    {notas && <>
+      <h2 className="aj-g">Novedades de la {u!.latest}</h2>
+      <div className="version-notes"><Markdown text={notas} /></div>
+      {u!.url && <div className="aj-nota"><a href={u!.url} target="_blank" rel="noreferrer">Ver esta versión en GitHub</a></div>}
     </>}
   </>;
 }

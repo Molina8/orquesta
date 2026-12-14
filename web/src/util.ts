@@ -408,3 +408,7 @@ export function dondeConseguir(donde: string): { antes: string; url: string | nu
 
 /** Dólares: «$0.49», «$12.3», «$128». */
 export const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : Math.round(n)}`;
+
+/** Las novedades de una versión son la descripción de su pull request: fuera las firmas, que no le dicen nada al usuario. */
+export const limpiarNovedades = (md?: string) => (md || '').replace(/\r\n?/g, '\n')
+  .split('\n').filter((l) => !/^\s*(🤖\s*Generated with|Co-Authored-By:)/i.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();

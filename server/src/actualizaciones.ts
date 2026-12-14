@@ -39,7 +39,7 @@ async function fetchLatest(): Promise<Update> {
       .sort((a, b) => (isNewer(a.tag_name, b.tag_name) ? -1 : isNewer(b.tag_name, a.tag_name) ? 1 : 0))[0];
     if (!rel) return { ...base, error: 'Aún no hay ninguna release publicada' };
     const latest = rel.tag_name.replace(/^v/, '');
-    return { ...base, latest, newer: isNewer(latest, VERSION), name: rel.name || rel.tag_name, url: rel.html_url, notes: String(rel.body || '').trim().slice(0, 4000), publishedAt: rel.published_at };
+    return { ...base, latest, newer: isNewer(latest, VERSION), name: rel.name || rel.tag_name, url: rel.html_url, notes: String(rel.body || '').trim().slice(0, 20000), publishedAt: rel.published_at };
   } catch (e: any) {
     return { ...base, error: e.name === 'TimeoutError' ? 'GitHub no responde' : `Sin conexión con GitHub (${e.message})` };
   }

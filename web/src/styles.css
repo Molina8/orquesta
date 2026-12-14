@@ -777,7 +777,10 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .version.new { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .version a.btn { text-decoration: none; }
 .version a:not(.btn) { color: inherit; text-decoration: underline; text-decoration-color: var(--border-2); }
-.version-notes { margin-top: 8px; padding: 10px 14px; border-radius: 10px; background: var(--s1); font-size: 12.5px; color: var(--t2); white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.version-notes { font-size: 13.5px; overflow-wrap: anywhere; }
+.version-notes .a { margin: 0; }
+.version-notes .a h1, .version-notes .a h2, .version-notes .a h3 { font-size: 14px; margin: 16px 0 6px; }
+.version-notes .a > div > :first-child > :first-child { margin-top: 0; }
 .update-note { color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 
 /* Cola de mensajes (encima del composer) y forma de enviar mientras trabaja */
