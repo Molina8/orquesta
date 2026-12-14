@@ -23,6 +23,8 @@ db.exec(`
 
 // Su chat (una sesión que dura siempre) y su sitio en la lista.
 for (const c of ['chat_id TEXT', 'grupo TEXT', 'fijada INTEGER NOT NULL DEFAULT 0']) { try { db.exec(`ALTER TABLE batutas ADD COLUMN ${c}`); } catch { /* ya existe */ } }
+// Rutinas lanzadas que aún no han dicho cómo fueron (sobrevive a un reinicio).
+db.exec('CREATE TABLE IF NOT EXISTS rutina_marcha (session_id TEXT PRIMARY KEY, tarea_id TEXT NOT NULL, at INTEGER NOT NULL)');
 
 export const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 export const COLORES = ['ambar', 'lila', 'menta', 'azul', 'coral'];
@@ -91,6 +93,7 @@ export const marcarChat = (id: string, chatId: string | null) => db.prepare('UPD
 
 export function borrarBatuta(id: string) {
   db.prepare('DELETE FROM batuta_notas WHERE batuta_id = ?').run(id);
+  db.prepare('DELETE FROM rutina_marcha WHERE tarea_id IN (SELECT id FROM batuta_tareas WHERE batuta_id = ?)').run(id);
   db.prepare('DELETE FROM batuta_tareas WHERE batuta_id = ?').run(id);
   db.prepare('DELETE FROM batutas WHERE id = ?').run(id);
   // Sus trabajos pasados se quedan como sesiones normales.
@@ -283,3 +286,22 @@ export function toca(t: Tarea, now = new Date()): 'si' | 'no' | 'tarde' {
   const due = new Date(now); due.setHours(h, m, 0, 0);
   return now.getTime() - due.getTime() > 2 * 3600e3 ? 'tarde' : 'si';
 }
+
+// ---------- cómo fue una rutina ----------
+/** Cómo fue una rutina, según la línea «Estado:» con la que la cierra el agente. */
+export type EstadoRutina = 'ok' | 'avisos' | 'fallo';
+/** La última línea «Estado: OK | AVISOS | FALLO» de un mensaje (con o sin negrita), o null si no la hay. */
+export function estadoDe(t: string): EstadoRutina | null {
+  const ms = [...String(t || '').matchAll(/^[\s*_>#-]*estado\s*[*_]*\s*:\s*[*_]*\s*(ok|avisos?|fallo|fallos)\b/gim)];
+  const v = ms.at(-1)?.[1].toLowerCase();
+  return !v ? null : v === 'ok' ? 'ok' : v.startsWith('aviso') ? 'avisos' : 'fallo';
+}
+/** El encargo de una rutina, con la petición de cerrarla con su línea de estado. */
+export const encargoDeRutina = (encargo: string) => `${encargo}
+
+Al terminar, cierra tu mensaje con una línea \`Estado: OK\`, \`Estado: AVISOS\` o \`Estado: FALLO\` (OK: todo bien; AVISOS: algo a vigilar; FALLO: algo roto o que no has podido hacer). Orquesta avisa al usuario al móvil si no es OK: no hace falta que uses \`avisar\`.`;
+
+export const empezarMarcha = (sessionId: string, tareaId: string) =>
+  db.prepare('INSERT OR REPLACE INTO rutina_marcha (session_id, tarea_id, at) VALUES (?, ?, ?)').run(sessionId, tareaId, Date.now());
+export const enMarcha = (sessionId: string) => !!db.prepare('SELECT 1 FROM rutina_marcha WHERE session_id = ?').get(sessionId);
+export const acabarMarcha = (sessionId: string) => db.prepare('DELETE FROM rutina_marcha WHERE session_id = ?').run(sessionId);

@@ -559,7 +559,7 @@ function Tareas({ b }: { b: Batuta }) {
   const lanzar = (t: Tarea) => api<Session>(`/api/batutas/tareas/${t.id}/lanzar`, { body: {} }).then((s) => go(`s/${s.id}`)).catch((e) => toast(e.message, 'err'));
   return <>
     {h2('Programadas', b.tareas.length)}
-    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa al terminar. También se las puedes pedir en su chat.</div>
+    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa si algo no va bien. También se las puedes pedir en su chat.</div>
     {b.tareas.length > 0 && <div className="cn-list">{b.tareas.map((t) => <div key={t.id} className="cn-row bt-nota">
       <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
       <button className={'switch' + (t.enabled ? ' on' : '')} role="switch" aria-checked={!!t.enabled} title={t.enabled ? 'Activa' : 'Pausada'} onClick={() => api('/api/batutas/tareas', { body: { ...t, enabled: t.enabled ? 0 : 1 } }).catch((e) => toast(e.message, 'err'))}><i /></button>

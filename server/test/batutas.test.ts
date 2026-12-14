@@ -137,7 +137,8 @@ test('batutas: el programador lanza la tarea que toca con el modelo de las progr
   const mias = lanzadas.filter((o) => o.batutaId === b.id);
   assert.equal(mias.length, 1);
   assert.equal(mias[0].model, 'haiku');
-  assert.equal(mias[0].prompt, 'Comprueba');
+  assert.ok(mias[0].prompt.startsWith('Comprueba'));
+  assert.match(mias[0].prompt, /Estado: OK/);
   assert.equal(mias[0].rutina, t.id);
   const hecha = B.tareas(b.id).find((x) => x.id === t.id)!;
   assert.equal(hecha.last_session, 'ses-1');

@@ -17,15 +17,46 @@ export async function chatDe(id: string, deps: { crear?: (o: any) => Promise<{ i
   return s.id;
 }
 
+/** Abre la sesión de una rutina con su encargo y la apunta en marcha para saber cómo acaba. */
+async function abrirRutina<T extends { id: string }>(b: B.Batuta, t: B.Tarea, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<T>) {
+  const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: B.encargoDeRutina(t.encargo), nombre: t.nombre, programada: true, rutina: t.id }));
+  B.marcarTarea(t.id, { last_session: s.id });
+  B.empezarMarcha(s.id, t.id);
+  return s;
+}
+
 /** Lanza ya una tarea programada, sin esperar a su hora. */
-export async function lanzarTarea(id: string) {
-  const t = B.tareas().find((x) => x.id === id);
+export async function lanzarTarea(id: string): Promise<S.Session>;
+export async function lanzarTarea<T extends { id: string }>(id: string, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<T>): Promise<T>;
+export async function lanzarTarea(id: string, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<{ id: string }> = (o) => S.createSession(o)) {
+  const t = B.tarea(id);
   if (!t) throw new Error('Esa tarea ya no existe');
   const b = B.batuta(t.batuta_id);
   if (!b) throw new Error('Esa batuta ya no existe');
-  const s = await S.createSession(B.opcionesDeTrabajo(b, { encargo: t.encargo, nombre: t.nombre, programada: true, rutina: t.id }));
-  B.marcarTarea(t.id, { last_session: s.id });
-  return s;
+  return abrirRutina(b, t, lanzar);
+}
+
+type Turno = { id: string; row: { name: string; batuta_rutina?: string | null } };
+export type DepsRutina = {
+  /** Último mensaje del agente. */ texto: (s: Turno) => string;
+  /** ¿Acabó el turno con un error del agente? */ error: (s: Turno) => boolean;
+  avisar: (titulo: string, cuerpo: string, s: Turno) => void;
+};
+const resumenDe = (t: string) => (t.match(/\*\*Resumen:?\*\*:?\s*([\s\S]+)/)?.[1] || t).replace(/^[\s*_>#-]*estado\s*[*_]*:.*$/gim, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Una rutina terminó su primer turno: si dijo cómo fue, avisa al móvil solo cuando no fue OK.
+ * Devuelve true si se ha ocupado (y el aviso normal de «ha terminado» sobra). Después, la sesión es una más.
+ */
+export function alTerminarRutina(s: Turno, deps: DepsRutina): boolean {
+  if (!s.row.batuta_rutina || !B.enMarcha(s.id)) return false;
+  B.acabarMarcha(s.id);
+  if (deps.error(s)) return false;
+  const texto = deps.texto(s);
+  const e = B.estadoDe(texto);
+  if (!e) return false;
+  if (e !== 'ok') deps.avisar(`${s.row.name}: ${e === 'fallo' ? 'fallo' : 'avisos'}`, resumenDe(texto).slice(0, 180) || (e === 'fallo' ? 'Algo ha fallado' : 'Hay algo que vigilar'), s);
+  return true;
 }
 
 /** Cada 30 s: las tareas de las batutas que tocan ahora. */
@@ -38,8 +69,7 @@ export async function tickBatutas(now = new Date(), lanzar: Lanzar = crear) {
     const b = B.batuta(t.batuta_id);
     if (!b) continue;
     try {
-      const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: t.encargo, nombre: t.nombre, programada: true, rutina: t.id }));
-      B.marcarTarea(t.id, { last_session: s.id });
+      await abrirRutina(b, t, lanzar);
       console.log('batuta', b.nombre, '→', t.nombre);
     } catch (e: any) { console.error('batuta', b.nombre, t.nombre, e.message); }
   }
