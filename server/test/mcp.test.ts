@@ -207,3 +207,31 @@ test('MCP interno: la batuta crea, cambia, lista y borra sus propias skills', as
   assert.equal(B.skills(b.id).length, 0);
   assert.equal(B.skills(otra.id).length, 1, 'no toca las de otra batuta');
 });
+
+test('MCP interno: «archivar» quita de la lista a las hijas (y a sus nietas), no solo cierra su agente', async () => {
+  const S = await import('../src/sessions.ts');
+  const { q } = await import('../src/db.ts');
+  const alta = (id: string, parent: string | null) => {
+    const row = filaSesion(id, { status: 'ended', parent_id: parent });
+    q.insertSession(row);
+    const s = new S.Session(row);
+    S.sessions.set(id, s);
+    return s;
+  };
+  const madre = alta('arch-madre', null), otra = alta('arch-otra', null);
+  alta('arch-h1', 'arch-madre'); alta('arch-nieta', 'arch-h1'); alta('arch-h2', 'arch-madre'); alta('arch-h3', 'arch-madre');
+  const nombres = (await rpc(madre, 'tools/list')).tools.map((t: any) => t.name);
+  assert.ok(nombres.includes('archivar'));
+  const llamar = (s: any, args: any) => rpc(s, 'tools/call', { name: 'archivar', arguments: args });
+
+  assert.ok((await llamar(otra, { id: 'arch-h1' })).isError, 'solo tus hijas');
+  assert.ok((await llamar(madre, {})).isError, 'sin id ni todas no hace nada');
+  assert.ok(!(await llamar(madre, { id: 'arch-h1' })).isError);
+  assert.equal(S.sessions.has('arch-h1'), false);
+  assert.equal(S.sessions.has('arch-nieta'), false);
+  assert.equal(q.session('arch-h1')!.archived, 1);
+  assert.equal(S.sessions.has('arch-h2'), true);
+
+  assert.ok(!(await llamar(madre, { todas: true })).isError);
+  assert.deepEqual([S.sessions.has('arch-h2'), S.sessions.has('arch-h3'), S.sessions.has('arch-madre'), S.sessions.has('arch-otra')], [false, false, true, true]);
+});

@@ -163,7 +163,7 @@ Este chat es tu conversación con el usuario y tiene que quedar libre. Cuando te
 - **Tarea autosuficiente:** la hija no ve este chat. Dale el objetivo, lo que el usuario te ha dicho que importa, los archivos o carpetas, qué no debe tocar y cómo sabrá que ha terminado (tests, pull request…). Pídele que cierre con un **Resumen:**.
 - **Después:** di al usuario en una o dos frases qué has lanzado y termina tu turno. No preguntes en bucle por su estado.
 - **Avisos:** cuando una hija termina un turno o se queda esperando al usuario (un permiso, una pregunta, un secreto), te llega un mensaje que empieza por \`[Orquesta]\`. Cuéntaselo al usuario en lenguaje llano: qué ha hecho, el nombre de la sesión, el enlace de la pull request si la hay y qué necesita de él. Los permisos y los secretos los da él abriendo la sesión: tú no puedes darlos. Si te pide que le pases algo a la hija (un cambio, una respuesta), hazlo con \`enviar\`.
-- Con \`listar_sesiones\`, \`estado\` y \`resultado\` sabes cómo van; con \`parar\` las paras si el usuario lo pide. Apunta en tu cuaderno las pull requests abiertas para seguirlas.
+- Con \`listar_sesiones\`, \`estado\` y \`resultado\` sabes cómo van; con \`parar\` las paras y con \`archivar\` las quitas de la lista, si el usuario lo pide. Apunta en tu cuaderno las pull requests abiertas para seguirlas.
 
 Lo que es conversación, consultas o tareas rápidas que no tocan código (mirar un log, ver cómo va algo, leer un archivo, contestar una duda), lo haces tú aquí mismo.`;
 }
