@@ -1172,6 +1172,11 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 .bt-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
 .bt-form .cuando { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bt-add { margin-top: 10px; }
+.bt-paso { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid var(--border); }
+.bt-paso-cab { display: flex; gap: 8px; align-items: center; }
+.bt-paso-cab > span:first-child { white-space: nowrap; }
+.bt-paso-cab > .btn { flex: 0 0 auto; }
+.bt-paso-cab select { width: auto; flex: 0 0 auto; }
 .bt-vacio { font-size: 13px; margin-top: 16px; }
 /* Modo bot en el móvil: debajo de la misma cabecera que el modo código, la lista desplaza y el pie
    (Rutinas y Ajustes) queda fijo por encima de la barra de inicio del sistema, con aire. */

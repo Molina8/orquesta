@@ -23,6 +23,9 @@ db.exec(`
 
 // Su chat (una sesión que dura siempre) y su sitio en la lista.
 for (const c of ['chat_id TEXT', 'grupo TEXT', 'fijada INTEGER NOT NULL DEFAULT 0']) { try { db.exec(`ALTER TABLE batutas ADD COLUMN ${c}`); } catch { /* ya existe */ } }
+// Rutinas con pasos: los que siguen al encargo principal, y en qué paso va cada rutina lanzada (sobrevive a un reinicio).
+try { db.exec('ALTER TABLE batuta_tareas ADD COLUMN pasos TEXT'); } catch { /* ya existe */ }
+db.exec('CREATE TABLE IF NOT EXISTS rutina_marcha (session_id TEXT PRIMARY KEY, tarea_id TEXT NOT NULL, paso INTEGER NOT NULL, estado TEXT, at INTEGER NOT NULL)');
 
 export const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 export const COLORES = ['ambar', 'lila', 'menta', 'azul', 'coral'];
@@ -43,7 +46,14 @@ export type Batuta = {
   chat_id: string | null; grupo: string | null; fijada: number;
 };
 export type Nota = { id: string; batuta_id: string; texto: string; at: number };
-export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number };
+export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number; pasos: Paso[] };
+/** Cómo fue un paso de rutina, según la línea «Estado:» con la que lo cierra el agente. */
+export type EstadoRutina = 'ok' | 'avisos' | 'fallo';
+/** Cuándo se hace un paso: siempre, o según el peor estado visto hasta entonces. */
+export type Condicion = 'siempre' | 'ok' | 'avisos' | 'fallo' | 'no_ok';
+export type Paso = { encargo: string; si: Condicion };
+export const CONDICIONES: Condicion[] = ['siempre', 'ok', 'avisos', 'fallo', 'no_ok'];
+export const MAX_PASOS = 8;
 export type Skill = { nombre: string; descripcion: string; contenido: string };
 
 const deFila = (f: Fila | undefined): Batuta | undefined => {
@@ -91,6 +101,7 @@ export const marcarChat = (id: string, chatId: string | null) => db.prepare('UPD
 
 export function borrarBatuta(id: string) {
   db.prepare('DELETE FROM batuta_notas WHERE batuta_id = ?').run(id);
+  db.prepare('DELETE FROM rutina_marcha WHERE tarea_id IN (SELECT id FROM batuta_tareas WHERE batuta_id = ?)').run(id);
   db.prepare('DELETE FROM batuta_tareas WHERE batuta_id = ?').run(id);
   db.prepare('DELETE FROM batutas WHERE id = ?').run(id);
   // Sus trabajos pasados se quedan como sesiones normales.
@@ -229,9 +240,18 @@ export function borrarSkill(batutaId: string, nombre: string) {
 }
 
 // ---------- tareas programadas ----------
-export const tareas = (batutaId?: string) => (batutaId
+type FilaTarea = Omit<Tarea, 'pasos'> & { pasos: string | null };
+const deTarea = (f: FilaTarea | undefined): Tarea | undefined => (f ? { ...f, pasos: pasosDe(f.pasos) } : undefined);
+/** Pasos válidos: con encargo, condición conocida (si no, «siempre») y como mucho MAX_PASOS. Aceptan texto JSON. */
+export function pasosDe(x: unknown): Paso[] {
+  let v: unknown = x;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = []; } }
+  if (!Array.isArray(v)) return [];
+  return v.map((p: any) => ({ encargo: texto(p?.encargo, 8000), si: CONDICIONES.includes(p?.si) ? p.si : 'siempre' as Condicion })).filter((p) => p.encargo);
+}
+export const tareas = (batutaId?: string) => ((batutaId
   ? db.prepare('SELECT * FROM batuta_tareas WHERE batuta_id = ? ORDER BY time').all(batutaId)
-  : db.prepare('SELECT * FROM batuta_tareas ORDER BY time').all()) as Tarea[];
+  : db.prepare('SELECT * FROM batuta_tareas ORDER BY time').all()) as FilaTarea[]).map((f) => deTarea(f)!);
 export function guardarTarea(t: Partial<Tarea>): Tarea {
   if (!t.batuta_id || !batuta(t.batuta_id)) throw new Error('Esa batuta ya no existe');
   const nombre = texto(t.nombre, 60), encargo = texto(t.encargo, 8000);
@@ -239,11 +259,15 @@ export function guardarTarea(t: Partial<Tarea>): Tarea {
   if (!/^\d{2}:\d{2}$/.test(t.time || '')) throw new Error('Hora no válida');
   const days = String(t.days || '').split(',').filter((d) => /^[0-6]$/.test(d)).join(',');
   if (!days) throw new Error('Elige al menos un día');
-  const prev = t.id ? (db.prepare('SELECT * FROM batuta_tareas WHERE id = ?').get(t.id) as Tarea | undefined) : undefined;
+  const pasos = t.pasos === undefined ? undefined : pasosDe(t.pasos);
+  if (pasos && pasos.length > MAX_PASOS) throw new Error(`Una rutina admite como mucho ${MAX_PASOS} pasos además del encargo`);
+  const prev = t.id ? tarea(t.id) : undefined;
   const fila: Tarea = { id: prev?.id || crypto.randomUUID().slice(0, 8), batuta_id: t.batuta_id, nombre, encargo, days, time: t.time!,
-    enabled: t.enabled === 0 ? 0 : 1, last_run: prev?.last_run ?? null, last_session: prev?.last_session ?? null, created_at: prev?.created_at || Date.now() };
-  db.prepare(`INSERT OR REPLACE INTO batuta_tareas (id, batuta_id, nombre, encargo, days, time, enabled, last_run, last_session, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(fila.id, fila.batuta_id, fila.nombre, fila.encargo, fila.days, fila.time, fila.enabled, fila.last_run, fila.last_session, fila.created_at);
+    enabled: t.enabled === 0 ? 0 : 1, last_run: prev?.last_run ?? null, last_session: prev?.last_session ?? null, created_at: prev?.created_at || Date.now(),
+    pasos: pasos ?? prev?.pasos ?? [] };
+  db.prepare(`INSERT OR REPLACE INTO batuta_tareas (id, batuta_id, nombre, encargo, days, time, enabled, last_run, last_session, created_at, pasos)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(fila.id, fila.batuta_id, fila.nombre, fila.encargo, fila.days, fila.time, fila.enabled, fila.last_run, fila.last_session, fila.created_at,
+    fila.pasos.length ? JSON.stringify(fila.pasos) : null);
   return fila;
 }
 /** Días como los dice una persona («lunes, miércoles y viernes», ['lun', 'vie'], 'L,X,V', 'laborables', [1, 3]) → '1,3,5' (0 = domingo). */
@@ -267,7 +291,7 @@ export function diasDe(x: unknown): string {
 }
 /** Hora como «9:00», «9», «09:30» → 'HH:MM'. */
 export const horaDe = (x: unknown) => { const m = String(x ?? '').trim().match(/^(\d{1,2})(?:[:.h](\d{2}))?$/); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : String(x ?? ''); };
-export const tarea = (id: string) => db.prepare('SELECT * FROM batuta_tareas WHERE id = ?').get(id) as Tarea | undefined;
+export function tarea(id: string) { return deTarea(db.prepare('SELECT * FROM batuta_tareas WHERE id = ?').get(id) as FilaTarea | undefined); }
 export const borrarTarea = (id: string) => db.prepare('DELETE FROM batuta_tareas WHERE id = ?').run(id);
 export const marcarTarea = (id: string, f: { last_run?: number; last_session?: string }) => {
   if (f.last_run !== undefined) db.prepare('UPDATE batuta_tareas SET last_run = ? WHERE id = ?').run(f.last_run, id);
@@ -283,3 +307,31 @@ export function toca(t: Tarea, now = new Date()): 'si' | 'no' | 'tarde' {
   const due = new Date(now); due.setHours(h, m, 0, 0);
   return now.getTime() - due.getTime() > 2 * 3600e3 ? 'tarde' : 'si';
 }
+
+// ---------- rutinas con pasos ----------
+const GRAVEDAD: Record<EstadoRutina, number> = { ok: 0, avisos: 1, fallo: 2 };
+/** La última línea «Estado: OK | AVISOS | FALLO» de un mensaje (con o sin negrita), o null si no la hay. */
+export function estadoDe(t: string): EstadoRutina | null {
+  const ms = [...String(t || '').matchAll(/^[\s*_>#-]*estado\s*[*_]*\s*:\s*[*_]*\s*(ok|avisos?|fallo|fallos)\b/gim)];
+  const v = ms.at(-1)?.[1].toLowerCase();
+  return !v ? null : v === 'ok' ? 'ok' : v.startsWith('aviso') ? 'avisos' : 'fallo';
+}
+export const peor = (a: EstadoRutina | null, b: EstadoRutina | null): EstadoRutina | null => (!a ? b : !b ? a : GRAVEDAD[b] > GRAVEDAD[a] ? b : a);
+const cumple = (si: Condicion, e: EstadoRutina | null) => si === 'siempre' || (!!e && (si === 'no_ok' ? e !== 'ok' : si === e));
+/** El siguiente paso tras `desde` (-1 = el encargo principal) que toca con el peor estado visto; -1 si no queda ninguno. */
+export function siguientePaso(pasos: Paso[], desde: number, e: EstadoRutina | null) {
+  for (let i = desde + 1; i < pasos.length; i++) if (cumple(pasos[i].si, e)) return i;
+  return -1;
+}
+/** El encargo de un paso, con la petición de cerrarlo con su línea de estado. */
+export const encargoDePaso = (encargo: string) => `${encargo}
+
+Al terminar, cierra tu mensaje con una línea \`Estado: OK\`, \`Estado: AVISOS\` o \`Estado: FALLO\` (OK: todo bien; AVISOS: algo a vigilar; FALLO: algo roto o que no has podido hacer). Orquesta la usa para decidir el siguiente paso y para avisar al usuario al móvil si no es OK: no hace falta que uses \`avisar\`.`;
+
+export type Marcha = { session_id: string; tarea_id: string; paso: number; estado: EstadoRutina | null; at: number };
+export const empezarMarcha = (sessionId: string, tareaId: string) =>
+  db.prepare('INSERT OR REPLACE INTO rutina_marcha (session_id, tarea_id, paso, estado, at) VALUES (?, ?, -1, NULL, ?)').run(sessionId, tareaId, Date.now());
+export const marcha = (sessionId: string) => db.prepare('SELECT * FROM rutina_marcha WHERE session_id = ?').get(sessionId) as Marcha | undefined;
+export const avanzarMarcha = (sessionId: string, paso: number, estado: EstadoRutina | null) =>
+  db.prepare('UPDATE rutina_marcha SET paso = ?, estado = ?, at = ? WHERE session_id = ?').run(paso, estado, Date.now(), sessionId);
+export const acabarMarcha = (sessionId: string) => db.prepare('DELETE FROM rutina_marcha WHERE session_id = ?').run(sessionId);

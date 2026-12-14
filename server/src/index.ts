@@ -441,7 +441,15 @@ S.bus.on('notice', (s: S.Session, text: string) => all({ t: 'notice', id: s.id, 
 const watched = (id: string) => [...clients].some((c) => c.viewing === id);
 S.bus.on('attention', (s: S.Session, v: any) => { if (!watched(s.id)) push({ title: s.row.name, body: S.titular(v), url: `/#/s/${s.id}`, tag: s.id }); });
 const aviso = (k: string) => CFG.avisos?.[k] !== false;
+/** Las rutinas de las batutas encadenan sus pasos y avisan solo si algo no fue bien. */
+const depsRutina: BTT.DepsRutina = {
+  texto: (r) => { const s = S.sessions.get(r.id); return s ? [...s.transcript.visible].reverse().find((i) => i.kind === 'assistant')?.text || '' : ''; },
+  error: (r) => { const t = S.sessions.get(r.id)?.transcript.visible.at(-1); return t?.kind === 'event' && t.event === 'error'; },
+  enviar: (r, m) => { const s = S.sessions.get(r.id); return s ? S.send(s, m) : Promise.resolve(); },
+  avisar: (titulo, cuerpo, r) => { if (!watched(r.id) && aviso('fallo')) push({ title: titulo, body: cuerpo, url: `/#/s/${r.id}`, tag: r.id }); },
+};
 S.bus.on('finished', (s: S.Session) => {
+  if (BTT.alTerminarRutina(s, depsRutina)) return;
   if (s.row.parent_id || watched(s.id)) return; // las hijas informan a su directora
   const vis = s.transcript.visible;
   const tail = vis[vis.length - 1];

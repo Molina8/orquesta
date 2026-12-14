@@ -94,6 +94,14 @@ export const TOOLS_BATUTA = [
         dias: { description: 'Qué días: ["lunes","miércoles"], "lunes, miércoles y viernes", "laborables", "todos los días" o números (0 = domingo).', anyOf: [{ type: 'string' }, { type: 'array', items: {} }] },
         hora: { type: 'string', description: 'Hora local en HH:MM (p. ej. 09:00).' },
         activa: { type: 'boolean', description: 'false para dejarla en pausa (por defecto, activa).' },
+        pasos: {
+          type: 'array', maxItems: 8,
+          description: 'Opcional: pasos que siguen al encargo, en la misma conversación. Cada paso cierra con una línea «Estado: OK | AVISOS | FALLO» y Orquesta envía el siguiente que cumpla su condición según el peor estado visto hasta entonces. Al acabar, Orquesta avisa al móvil si no fue OK. Al cambiar una rutina, pasa [] para quitarlos.',
+          items: { type: 'object', properties: {
+            encargo: { type: 'string', description: 'Qué hacer en este paso.' },
+            si: { type: 'string', enum: ['siempre', 'ok', 'avisos', 'fallo', 'no_ok'], description: 'Cuándo se hace: siempre, o si el peor estado hasta ahora es ok, avisos, fallo o cualquiera que no sea ok (no_ok).' },
+          }, required: ['encargo'] },
+        },
       },
     },
   },
@@ -250,7 +258,7 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       if (name === 'rutinas_programadas') {
         const ts = BT.tareas(b.id);
         return ts.length ? JSON.stringify(ts.map((t) => ({ id: t.id, nombre: t.nombre, dias: t.days, hora: t.time, activa: !!t.enabled,
-          ultima_vez: t.last_run ? new Date(t.last_run).toLocaleString('es-ES') : undefined, encargo: t.encargo }))) + '\n(días: 0 = domingo, 1 = lunes … 6 = sábado)' : 'No tienes rutinas programadas.';
+          ultima_vez: t.last_run ? new Date(t.last_run).toLocaleString('es-ES') : undefined, encargo: t.encargo, pasos: t.pasos.length ? t.pasos : undefined }))) + '\n(días: 0 = domingo, 1 = lunes … 6 = sábado)' : 'No tienes rutinas programadas.';
       }
       const prev = a.id ? BT.tarea(String(a.id)) : undefined;
       if (a.id && (!prev || prev.batuta_id !== b.id)) throw new Error(`No tienes ninguna rutina con id ${a.id}`);
@@ -258,10 +266,10 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       const t = BT.guardarTarea({
         id: prev?.id, batuta_id: b.id, nombre: a.nombre ?? prev?.nombre, encargo: a.encargo ?? prev?.encargo,
         days: a.dias !== undefined ? BT.diasDe(a.dias) : prev?.days, time: a.hora !== undefined ? BT.horaDe(a.hora) : prev?.time,
-        enabled: a.activa === false ? 0 : a.activa === true ? 1 : prev ? prev.enabled : 1,
+        enabled: a.activa === false ? 0 : a.activa === true ? 1 : prev ? prev.enabled : 1, pasos: a.pasos,
       });
       S.bus.emit('batutas');
-      return `Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${t.days} a las ${t.time}${t.enabled ? '' : ', en pausa'}. El usuario ya la ve en tu panel de Orquesta.`;
+      return `Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${t.days} a las ${t.time}${t.pasos.length ? `, con ${t.pasos.length} ${t.pasos.length === 1 ? 'paso' : 'pasos'} más` : ''}${t.enabled ? '' : ', en pausa'}. El usuario ya la ve en tu panel de Orquesta.`;
     }
     case 'skills_propias': case 'skill_guardar': case 'skill_borrar': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;
