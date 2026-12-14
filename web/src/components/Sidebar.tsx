@@ -3,7 +3,7 @@ import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, toast, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usd, usoPorCuenta, type Indicator } from '../util';
+import { CHATS, proyectosVisibles, STATUS_TEXT, ago, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usd, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
 import { COLOR_MARCA, Marca } from '../marcas';
@@ -42,7 +42,7 @@ export function useGrouped() {
     // Las hijas que lanza el chat de una batuta (que vive en el modo bot) salen sueltas en el proyecto donde trabajan.
     const { roots, kids } = arbolSesiones(sorted);
     const best = (pid: string) => Math.min(5, ...sessions.filter((s) => s.projectId === pid).map(rank));
-    const projs = [...projects].sort((a, b) => prefs.sort === 'prioridad' ? (best(a.id) - best(b.id)) || a.sort - b.sort : (prefs.sort === 'reciente'
+    const projs = proyectosVisibles(projects, sessions).sort((a, b) => prefs.sort === 'prioridad' ? (best(a.id) - best(b.id)) || a.sort - b.sort : (prefs.sort === 'reciente'
       ? Math.max(0, ...sessions.filter((s) => s.projectId === b.id).map((s) => s.lastActivity || 0)) - Math.max(0, ...sessions.filter((s) => s.projectId === a.id).map((s) => s.lastActivity || 0))
       : a.sort - b.sort));
     return { projects: projs, roots, kids, sessions: sorted };
@@ -140,6 +140,7 @@ export function Sidebar({ sel }: { sel?: string }) {
 
       {add.anchor && <Popover anchor={add.anchor} onClose={add.close} align="right">
         <MenuItem icon="claude" label="Nueva sesión" onClick={() => { add.close(); go('nueva'); }} />
+        <MenuItem icon="message" label="Chat suelto" hint="Sin proyecto, para preguntar o probar algo" onClick={() => { add.close(); go(`nueva/${CHATS}`); }} />
         <MenuItem icon="folder" label="Nuevo proyecto" hint="Carpeta nueva en ~/proyectos o una que ya tengas" onClick={() => { add.close(); openProjectDialog(); }} />
       </Popover>}
       {sort.anchor && <SortMenu anchor={sort.anchor} onClose={sort.close} />}
@@ -201,6 +202,11 @@ function ProjectHeader({ p, list, items }: { p: Project; list: Session[]; items:
 /** Acciones de un proyecto (tres puntos o clic derecho): las comparten el escritorio y el móvil. */
 export function ProjectMenu({ p, anchor, onClose, align }: { p: Project; anchor: any; onClose: () => void; align?: 'right' }) {
   const toggle = () => api(`/api/projects/${p.id}`, { method: 'PATCH', body: { collapsed: !p.collapsed } });
+  if (p.id === CHATS) return <Popover anchor={anchor} onClose={onClose} align={align}>
+    <div className="mh">Chats sin proyecto</div>
+    <MenuItem icon="message" label="Nuevo chat suelto" onClick={() => { onClose(); go(`nueva/${CHATS}`); }} />
+    <MenuItem icon={p.collapsed ? 'down' : 'right'} label={p.collapsed ? 'Desplegar' : 'Plegar'} onClick={() => { onClose(); toggle(); }} />
+  </Popover>;
   return <Popover anchor={anchor} onClose={onClose} align={align}>
     <div className="mh" title={p.path}>{p.path.replace(/^\/home\/[^/]+/, '~')}</div>
     <MenuItem icon="claude" label="Nueva sesión" onClick={() => { onClose(); go(`nueva/${p.id}`); }} />
@@ -248,9 +254,16 @@ function useDeBatuta(s: Session) {
   return batutaId ? bs?.find((b) => b.id === batutaId)?.nombre || 'una batuta' : null;
 }
 
+async function convertirEnProyecto(s: Session) {
+  const nombre = await ask({ title: 'Convertir en proyecto', text: 'Ponle nombre: su carpeta se mueve a ~/proyectos, con git, y la conversación sigue donde estaba.', input: s.name, ok: 'Crear proyecto' });
+  if (!nombre) return;
+  api(`/api/sessions/${s.id}/convertir`, { body: { nombre } }).then(() => toast('Ya es un proyecto', 'ok')).catch((e) => toast(e.message, 'err'));
+}
+
 /** Borra una conversación para siempre. Si su rama tiene trabajo sin llevar a ningún sitio, lo avisa y vuelve a preguntar. */
-export async function borrarSesion(x: { id: string; name: string }) {
-  if (!(await ask({ title: `¿Borrar «${x.name}» para siempre?`, text: 'Se borra de Orquesta y también la conversación guardada de Claude Code. No se puede deshacer.', ok: 'Borrar', danger: true }))) return false;
+export async function borrarSesion(x: { id: string; name: string; projectId?: string | null }) {
+  const suelto = x.projectId === CHATS ? ' También su carpeta, con lo que haya dentro.' : '';
+  if (!(await ask({ title: `¿Borrar «${x.name}» para siempre?`, text: 'Se borra de Orquesta y también la conversación guardada de Claude Code.' + suelto + ' No se puede deshacer.', ok: 'Borrar', danger: true }))) return false;
   const borrar = (forzar: boolean) => api(`/api/sessions/${x.id}${forzar ? '?forzar=1' : ''}`, { method: 'DELETE' });
   try { await borrar(false); } catch (e: any) {
     if (e.status !== 409) { toast(e.message, 'err'); return false; }
@@ -265,6 +278,7 @@ export function SessionMenu({ s, anchor, onClose, align }: { s: Session; anchor:
   return (
     <Popover anchor={anchor} onClose={onClose} align={align}>
       <MenuItem icon="pencil" label="Renombrar" onClick={() => { onClose(); ask({ title: 'Renombrar sesión', input: s.name, ok: 'Guardar' }).then((n) => { if (n) act(s.id, 'rename', { name: n }); }); }} />
+      {s.projectId === CHATS && !s.parentId && <MenuItem icon="folder" label="Convertir en proyecto…" hint="Su carpeta pasa a ~/proyectos y la conversación sigue" onClick={() => { onClose(); convertirEnProyecto(s); }} />}
       <MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { onClose(); cambiarAgente(s); }} />
       <MenuItem icon="link" label={s.parentId ? 'Cambiar directora…' : 'Enlazar a directora…'} hint="Une esta sesión como hija de otra" onClick={() => { onClose(); enlazarDirectora(s); }} />
       <MenuItem icon="pin" label={s.pinned ? 'Dejar de fijar' : 'Fijar arriba'} onClick={() => { onClose(); act(s.id, 'pin', { pinned: !s.pinned }); }} />
@@ -286,7 +300,7 @@ export function Usage({ onClick }: { onClick?: () => void }) {
   // Uso de la suscripción principal: la lectura más reciente y cuándo se reinicia cada ventana.
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
-  const uClaude = useMemo(() => claudeUsage(sessions), [sessions, tick]);
+  const uClaude = useMemo(() => normalizarUso(cuotas.claude), [cuotas.claude, tick]);
   const uAgy = useMemo(() => normalizarUso(cuotas.antigravity), [cuotas.antigravity, tick]);
   const usarAgy = !uClaude && !!uAgy && (uAgy.h5 !== undefined || uAgy.d7 !== undefined);
   const agente = usarAgy ? 'antigravity' : 'claude';

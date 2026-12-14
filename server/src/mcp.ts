@@ -45,8 +45,12 @@ export const TOOLS = [
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
   },
   {
-    name: 'parar', description: 'Interrumpe lo que esté haciendo una hija. Con cerrar=true además cierra su agente.',
+    name: 'parar', description: 'Interrumpe lo que esté haciendo una hija. Con cerrar=true además cierra su agente, pero la hija SIGUE en la lista del usuario: para quitarla usa `archivar`.',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, cerrar: { type: 'boolean' } } },
+  },
+  {
+    name: 'archivar', description: 'Quita hijas tuyas de Orquesta (lo que el usuario suele llamar borrarlas, quitarlas o limpiarlas): cierra su agente y desaparecen de la lista, con sus propias hijas. La conversación queda en Historial y su rama no se toca. Pasa un id, o todas=true para quitarlas todas.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, todas: { type: 'boolean' } } },
   },
   {
     name: 'pedir_secreto',
@@ -242,6 +246,16 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       const c = resolveChild(me, a.id);
       if (a.cerrar) await S.kill(c); else await S.interrupt(c);
       return a.cerrar ? 'Cerrada.' : 'Interrumpida.';
+    }
+    case 'archivar': {
+      if (!a.id && a.todas !== true) throw new Error('Di qué hija (id) o pasa todas=true');
+      const hijasDe = (id: string) => [...S.sessions.values()].filter((x) => x.row.parent_id === id);
+      const lista = a.id ? [resolveChild(me, String(a.id))] : hijasDe(me.id);
+      let n = 0;
+      // Primero las de más abajo, para que ninguna se quede sin madre en la lista.
+      const quitar = async (s: S.Session) => { for (const h of hijasDe(s.id)) await quitar(h); await S.archive(s); n++; };
+      for (const c of lista) await quitar(c);
+      return n ? `${n === 1 ? 'Quitada 1 sesión' : `Quitadas ${n} sesiones`} de la lista. Siguen en Historial.` : 'No tienes ninguna hija en la lista.';
     }
     case 'avisar': S.bus.emit('push', me, String(a.mensaje || '').slice(0, 200)); return 'Aviso enviado.';
     case 'rutinas_programadas': case 'rutina_guardar': case 'rutina_borrar': {

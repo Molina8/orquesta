@@ -10,7 +10,7 @@ import {
   ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, PORT, WEB_DIST, checkPassword, inside, isAuthed,
 } from './config.ts';
 import * as S from './sessions.ts';
-import { createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
+import { CHATS_ID, createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
 import { gitDiff, gitStatus, listDir, readText } from './files.ts';
 import { cabeceraDescarga } from './descarga.ts';
 import { systemStats } from './system.ts';
@@ -186,6 +186,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
   if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {
     if (method === 'PATCH') { const r = updateProject(m[1], await body(req)); pushProjects(); return json(res, 200, r); }
     if (method === 'DELETE') {
+      if (m[1] === CHATS_ID) return json(res, 400, { error: 'El grupo de chats no se puede quitar' });
       for (const s of [...S.sessions.values()].filter((x) => x.row.project_id === m![1])) await S.archive(s);
       removeProject(m[1]); pushProjects(); return json(res, 200, { ok: true });
     }
@@ -231,6 +232,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
       case 'rename': S.rename(s, b.name || ''); return json(res, 200, { ok: true });
       case 'sort': s.save({ sort: Number(b.sort) || Date.now(), ...(b.projectId && q.project(b.projectId) ? { project_id: b.projectId } : {}) }); S.changed(); return json(res, 200, { ok: true });
       case 'pin': S.pin(s, !!b.pinned); return json(res, 200, { ok: true });
+      case 'convertir': { const p = await S.convertirEnProyecto(s, String(b.nombre || '')); pushProjects(); return json(res, 200, p); }
       case 'start': if (s.status === 'queued') await S.startQueued(s); return json(res, 200, { ok: true });
       case 'context': return json(res, 200, await S.requestContext(s));
       // Lo que lleva escrito una tarea en segundo plano.

@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
-import { AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator } from '../util';
 import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, diasCortos, proximaRutina, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
 import { sessionSubtitle } from './Sidebar';
+import { SelCuenta } from './SelCuenta';
 import { MenuItem, Popover, SessionGlyph, ask, useMenu } from './ui';
 import { abrirAjustes } from '../ajustes-estado';
 
@@ -385,7 +386,7 @@ type Pestana = 'rutinas' | 'cuaderno' | 'ajustes';
 function Ficha({ b }: { b?: Batuta }) {
   const [tab, setTab] = useState<Pestana>(b ? 'rutinas' : 'ajustes');
   const e = useEstadoBatuta(b?.id || '');
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const [draft, setDraft] = useState<Partial<Batuta>>(() => b || { nombre: '', rol: '', forma: 'timbal', color: 'ambar', instrucciones: '', proyectos: projects[0] ? [projects[0].id] : [], mode: 'acceptEdits' });
   const proyectosDe = (b?.proyectos || []).map((pid) => projects.find((p) => p.id === pid)?.name).filter(Boolean);
   return <div className="page"><div className="page-in">
@@ -434,7 +435,7 @@ const Opcion = ({ lb, lh, children }: { lb: string; lh: string; children: React.
   <div className="limit bt-op"><div className="bt-op-t"><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
 
 function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; setDraft: (d: Partial<Batuta>) => void }) {
-  const projects = useStore((s) => s.projects);
+  const projects = useProyectos();
   const models = useStore((s) => s.models);
   const sessions = useStore((s) => s.sessions);
   const agents = useAgents();
@@ -506,7 +507,7 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
           <Marca id={a.id} size={18} /><span>{a.label}</span></button>))}</div>
     </Opcion>
     {cuentas.length > 1 && <Opcion lb="Cuenta" lh="Con qué cuenta trabaja">
-      <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={(draft.provider || '') === c.id ? 'on' : ''} onClick={() => set({ provider: c.id || null, model: null, model_programado: null })}>{c.label}</button>)}</div>
+      <SelCuenta cuentas={cuentas} value={draft.provider || ''} onChange={(id) => set({ provider: id || null, model: null, model_programado: null })} />
     </Opcion>}
     <Opcion lb="Modelo por defecto" lh="Para lo que le encargas tú">{selModelo('model', 'effort', 'Por defecto')}</Opcion>
     <Opcion lb="Modelo para las tareas programadas" lh="Uno más ligero gasta menos de tu cuota">{selModelo('model_programado', 'effort_programado', 'El mismo')}</Opcion>

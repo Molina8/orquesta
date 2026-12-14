@@ -316,7 +316,7 @@ button.chip:hover { background: var(--s2); }
 .ended-bar .btn { margin-left: auto; }
 
 /* ---------- menús, diálogos, avisos ---------- */
-.menu { position: fixed; z-index: 50; min-width: 200px; max-width: 320px; background: var(--bg-menu); border: 1px solid var(--border-2); border-radius: 11px; box-shadow: var(--shadow); padding: 5px; font-size: 13.5px; }
+.menu { position: fixed; z-index: 71; min-width: 200px; max-width: 320px; background: var(--bg-menu); border: 1px solid var(--border-2); border-radius: 11px; box-shadow: var(--shadow); padding: 5px; font-size: 13.5px; }
 .menu .mi { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: left; }
 .menu .mi:hover, .menu .mi.on { background: var(--s2); }
 .menu .mi small { display: block; color: var(--t2); font-size: 12px; line-height: 1.35; }
@@ -324,7 +324,7 @@ button.chip:hover { background: var(--s2); }
 .menu .mi.danger { color: var(--err); }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 6px; }
 .menu .mh { font-size: 11.5px; color: var(--t3); padding: 6px 10px 3px; }
-.scrim { position: fixed; inset: 0; z-index: 40; }
+.scrim { position: fixed; inset: 0; z-index: 70; } /* los desplegables van por encima de los diálogos */
 .modal-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 20px; }
 [data-theme="light"] .modal-scrim { background: rgba(0,0,0,.22); }
 .modal { width: min(460px, 100%); max-height: calc(100% - 40px); overflow: auto; background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 16px; box-shadow: var(--shadow); padding: 20px; }
@@ -775,9 +775,13 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 /* Versión y actualizaciones */
 .version { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--s1); font-size: 13.5px; }
 .version.new { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.version-t { flex: 1 1 210px; min-width: 0; }
 .version a.btn { text-decoration: none; }
 .version a:not(.btn) { color: inherit; text-decoration: underline; text-decoration-color: var(--border-2); }
-.version-notes { margin-top: 8px; padding: 10px 14px; border-radius: 10px; background: var(--s1); font-size: 12.5px; color: var(--t2); white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.version-notes { font-size: 13.5px; overflow-wrap: anywhere; }
+.version-notes .a { margin: 0; }
+.version-notes .a h1, .version-notes .a h2, .version-notes .a h3 { font-size: 14px; margin: 16px 0 6px; }
+.version-notes .a > div > :first-child > :first-child { margin-top: 0; }
 .update-note { color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 
 /* Cola de mensajes (encima del composer) y forma de enviar mientras trabaja */
@@ -819,7 +823,8 @@ kbd { font: 500 11px var(--mono); color: var(--t2); background: var(--s2); borde
 .ico.ag-antigravity { background: rgba(122,162,247,.16); color: var(--work); } .ico.big.ag-antigravity { background: var(--work); color: #fff; }
 .ico.ag-codex { background: rgba(74,222,128,.14); color: var(--ok); } .ico.big.ag-codex { background: #10A37F; color: #fff; }
 .ico.ag-opencode { background: rgba(157,140,240,.16); color: var(--queue); } .ico.big.ag-opencode { background: var(--queue); color: #fff; }
-.acc-seg { width: 100%; } .acc-seg button { flex: 1; font-size: 12.5px; } .acc-seg button:disabled { opacity: .45; }
+.mi-off .mi { opacity: .55; }
+.modal .sel-cuenta, .page .sel-cuenta { max-width: 100%; }
 .acp-models { max-height: min(50vh, 380px); overflow: auto; }
 
 .brand { display: flex; flex-direction: column; align-items: center; gap: 14px; }

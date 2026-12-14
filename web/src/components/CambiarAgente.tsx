@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { api, go, toast, useStore, type AgentId, type Session } from '../store';
-import { claudeUsage, normalizarUso, resetWhen, untilText } from '../util';
+import { normalizarUso, resetWhen, untilText } from '../util';
 import { LoginButton, useAgents } from './Agentes';
+import { SelCuenta } from './SelCuenta';
 import { Modal, SessionIcon } from './ui';
 
 type Vista = { de: string; a: string; hijas?: number; conversacion: number | null; relevo: number; mensajes: number; ventana: number; ventanaSegura: boolean; valoracion: 'cabe' | 'justo' | 'no-cabe'; reciente: { tokens: number; incluidos: number } };
@@ -59,7 +60,7 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
     api<Vista>(`/api/sessions/${s.id}/cambiar?${qs}`).then((x) => { setV(x); setModo(x.valoracion === 'no-cabe' ? 'reciente' : 'completo'); }).catch((e) => toast(e.message, 'err'));
   }, [agent, provider, model, mismo, adef?.installed]);
 
-  const usoActual = !s.provider ? (actual === 'claude' ? claudeUsage(sessions) : actual === 'antigravity' ? normalizarUso(cuotas.antigravity) : null) : null;
+  const usoActual = !s.provider ? (actual === 'claude' ? normalizarUso(cuotas.claude) : actual === 'antigravity' ? normalizarUso(cuotas.antigravity) : null) : null;
   const sinCuota = usoActual && ((usoActual.h5 ?? 0) >= 100 || (usoActual.d7 ?? 0) >= 100);
   const vuelve = usoActual ? ((usoActual.d7 ?? 0) >= 100 ? usoActual.r7 : usoActual.r5) : undefined;
   const nombreActual = actual === 'antigravity' ? 'Antigravity' : 'Claude';
@@ -89,7 +90,7 @@ function Dialogo({ s, onClose }: { s: Session; onClose: () => void }) {
       </div>
       {cuentas.length > 1 && <>
         <label>Cuenta</label>
-        <div className="seg">{cuentas.map((c) => <button key={c.id || 'propia'} className={provider === c.id ? 'on' : ''} onClick={() => setProvider(c.id)}>{c.label}</button>)}</div>
+        <SelCuenta cuentas={cuentas} value={provider} onChange={setProvider} />
       </>}
       {modelos.length > 0 && <>
         <label>Modelo</label>
