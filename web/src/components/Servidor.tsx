@@ -3,7 +3,7 @@ import { ruta } from '../servidor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
 import { api, go, setUpdate, toast, useStore, type Update } from '../store';
-import { ago, bytes, claudeUsage, dur, hhmm, resetWhen, untilText } from '../util';
+import { ago, bytes, dur, hhmm, normalizarUso, resetWhen, untilText } from '../util';
 import { Ring, ask } from './ui';
 import { VerAvanzado } from './Avanzado';
 import { abrirAjustes } from '../ajustes-estado';
@@ -48,10 +48,10 @@ export function Monitor() {
   const elegir = (x: Rango) => { setRange(x); localStorage.setItem('orq-monitor-rango', x); };
   const { r, load } = useReport(range);
   const sys = useStore((s) => s.system);
-  const sessions = useStore((s) => s.sessions);
+  const cuotaClaude = useStore((s) => s.cuotas.claude);
   const pts = r?.history || [];
   const span = r?.desde && r.now ? { t0: r.desde, t1: r.now.at } : null;
-  const usage = useMemo(() => claudeUsage(sessions), [sessions, r]);
+  const usage = useMemo(() => normalizarUso(cuotaClaude), [cuotaClaude, r]);
   const claudeTotal = r ? r.sessions.reduce((a, s) => a + s.rss, 0) + r.others.reduce((a, s) => a + s.rss, 0) : 0;
   const maxRss = r ? Math.max(1, ...r.sessions.map((s) => s.rss), ...r.others.map((o) => o.rss)) : 1;
   return <>

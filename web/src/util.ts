@@ -283,7 +283,6 @@ export const colorBg = (c: string) => `color-mix(in srgb, ${COLOR_HEX[c] || COLO
 
 // ---------- uso de las suscripciones (ventana de 5 horas y semanal) ----------
 export type AgentUsage = { h5?: number; d7?: number; r5?: number; r7?: number; at?: number };
-export type ClaudeUsage = AgentUsage;
 /** Normaliza una lectura de cuota (5 h y semanal). Si una ventana ya se reinició, vale 0 hasta la próxima lectura. */
 export function normalizarUso(x: { h5?: number; d7?: number; r5?: number; r7?: number; at?: number } | null | undefined): AgentUsage | null {
   if (!x || !x.at) return null;
@@ -295,25 +294,6 @@ export function normalizarUso(x: { h5?: number; d7?: number; r5?: number; r7?: n
   };
   const a = win(x.h5, x.r5, 5 * 3600e3), b = win(x.d7, x.r7, 7 * 864e5);
   return { h5: a.v, r5: a.r, d7: b.v, r7: b.r };
-}
-/** La lectura más reciente de cualquier sesión de Claude. Si la ventana ya se reinició, vale 0 hasta la próxima lectura. */
-export function claudeUsage(sessions: Session[]): ClaudeUsage | null {
-  const l = sessions.map((s) => s.statusline).filter((x) => x && x.rate5h !== undefined && x.at).sort((a, b) => b!.at! - a!.at!) as NonNullable<Session['statusline']>[];
-  if (!l.length) return null;
-  // Todas las sesiones comparten cuenta, pero cada una guarda su última lectura: una vieja no debe pisar a la vigente.
-  // Gana la más reciente con ventana vigente y, entre las de esa misma ventana (mismo reinicio), el mayor uso: solo sube hasta reiniciarse.
-  const ahora = Date.now();
-  const n = l.map((x) => normalizarUso({ h5: x.rate5h, d7: x.rate7d, r5: x.reset5h, r7: x.reset7d, at: x.at })!);
-  const ventana = (v: 'h5' | 'd7', r: 'r5' | 'r7') => {
-    const con = n.filter((x) => x[v] !== undefined);
-    const vivas = con.filter((x) => x[r] && x[r]! > ahora);
-    const ref = vivas[0] || con[0];
-    if (!ref) return { v: undefined, r: undefined };
-    const misma = ref[r] ? vivas.filter((x) => Math.abs(x[r]! - ref[r]!) < 60e3) : [ref];
-    return { v: Math.max(...misma.map((x) => x[v]!)), r: ref[r] };
-  };
-  const a = ventana('h5', 'r5'), d = ventana('d7', 'r7');
-  return { h5: a.v, r5: a.r, d7: d.v, r7: d.r };
 }
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 /** «hoy a las 18:40», «mañana a las 09:00», «el jueves a las 10:00». Corto: «18:40», «mañ», «jue». */
@@ -363,11 +343,11 @@ export function lineaSesion(s: Session) {
 
 export type UsoCuenta = CuentaSesion & { sesiones: number; tipo: 'ventanas' | 'sin-datos' | 'pago-por-uso'; uso?: AgentUsage | null };
 /** Uso por cuenta: Claude y Antigravity con sus ventanas, las claves de API pagan por uso y del resto no hay cuota oficial. */
-export function usoPorCuenta(sessions: Session[], cuotas?: { antigravity?: AgentUsage }): UsoCuenta[] {
+export function usoPorCuenta(sessions: Session[], cuotas?: { claude?: AgentUsage; antigravity?: AgentUsage }): UsoCuenta[] {
   const abiertas = sessions.filter((s) => s.status !== 'ended');
   const m = new Map<string, UsoCuenta>();
   const claude = cuentaSesion({});
-  m.set('claude', { ...claude, sesiones: 0, tipo: 'ventanas', uso: claudeUsage(sessions.filter((s) => cuentaSesion(s).clave === 'claude')) });
+  m.set('claude', { ...claude, sesiones: 0, tipo: 'ventanas', uso: normalizarUso(cuotas?.claude) });
   const agyUso = normalizarUso(cuotas?.antigravity);
   if (agyUso && (agyUso.h5 !== undefined || agyUso.d7 !== undefined)) {
     m.set('antigravity', { ...cuentaSesion({ agent: 'antigravity' }), sesiones: 0, tipo: 'ventanas', uso: agyUso });

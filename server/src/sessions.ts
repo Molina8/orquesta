@@ -22,7 +22,7 @@ import { AcpAgent, esPeticionSeguraAcp, resolverModoAcp, type AcpInfo } from './
 import { aplicarModoExterno } from './externo.ts';
 import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe, type HijaRelevo } from './traspaso.ts';
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
-import { refrescarCuotaAntigravity } from './cuotas.ts';
+import { apuntarCuotaClaude, cuotasSnapshot, refrescarCuotaAntigravity } from './cuotas.ts';
 import { herramientas } from './mcp.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
@@ -30,7 +30,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
 type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void; /** Diálogo leído de la terminal (el gancho se cortó). */ pantalla?: boolean };
-export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; at?: number };
+export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; apiMs?: number; at?: number };
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(100);
@@ -866,7 +866,9 @@ export function checkUsage(h5?: number, d7?: number, agente = 'claude') {
 }
 
 export function statusline(s: Session, d: any) {
+  const antes = s.statusline.apiMs, apiMs: number | undefined = d.cost?.total_api_duration_ms;
   s.statusline = {
+    apiMs,
     model: d.model?.display_name, context: d.context_window?.used_percentage,
     tokens: d.context_window?.total_input_tokens, ventana: d.context_window?.context_window_size,
     rate5h: d.rate_limits?.five_hour?.used_percentage, rate7d: d.rate_limits?.seven_day?.used_percentage,
@@ -877,7 +879,13 @@ export function statusline(s: Session, d: any) {
   };
   s.save({ statusline: JSON.stringify(s.statusline) });
   if (!s.row.provider && s.statusline.ventana) apuntarVentana('claude', familiaClaude(d.model?.id || s.row.model), s.statusline.ventana);
-  checkUsage(s.statusline.rate5h, s.statusline.rate7d);
+  if (!s.row.provider && s.agent === 'claude') {
+    const l = s.statusline;
+    apuntarCuotaClaude({ h5: l.rate5h, d7: l.rate7d, r5: l.reset5h, r7: l.reset7d }, { fresh: antes !== undefined && apiMs !== undefined && apiMs > antes });
+    const c = cuotasSnapshot().claude;
+    const viva = (v?: number, r?: number) => (r && r <= Date.now() ? 0 : v);
+    checkUsage(viva(c?.h5, c?.r5), viva(c?.d7, c?.r7));
+  }
   if (s.status === 'starting') setStatus(s, 'idle');
   changed();
 }
@@ -902,7 +910,17 @@ function importLegacy() {
   }
 }
 
+/** La primera vez, la cuota de la cuenta sale de lo que ya habían apuntado las sesiones (también las archivadas). */
+function sembrarCuotaClaude() {
+  if (cuotasSnapshot().claude) return;
+  const lecturas = [...q.sessions(), ...q.archived()].filter((r) => !r.provider && !r.agent && r.statusline)
+    .map((r) => { try { return JSON.parse(r.statusline!) as Statusline; } catch { return {} as Statusline; } })
+    .filter((l) => l.at).sort((a, b) => a.at! - b.at!);
+  for (const l of lecturas) apuntarCuotaClaude({ h5: l.rate5h, d7: l.rate7d, r5: l.reset5h, r7: l.reset7d }, { now: Date.now() });
+}
+
 export function start() {
+  sembrarCuotaClaude();
   importLegacy();
   for (const row of q.sessions()) {
     const s = new Session({ ...row, status: row.status === 'needs_you' ? 'working' : row.status });

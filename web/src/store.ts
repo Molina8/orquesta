@@ -49,7 +49,7 @@ export type SendHow = 'ahora' | 'cola' | 'parar';
 export type Outbox = Pendiente;
 
 export type AgentUsage = { h5?: number; d7?: number; r5?: number; r7?: number; at?: number };
-export type Cuotas = { antigravity?: AgentUsage };
+export type Cuotas = { claude?: AgentUsage; antigravity?: AgentUsage };
 /** Dólares gastados con claves de API (OpenCode), por proveedor. */
 export type Gasto = Record<string, { hoy: number; mes: number; total: number }>;
 

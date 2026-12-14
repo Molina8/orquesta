@@ -1,30 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acpModes, claudeUsage, resetWhen, untilText, usoPorCuenta } from '../src/util.ts';
+import { acpModes, normalizarUso, resetWhen, untilText, usoPorCuenta } from '../src/util.ts';
 
 const H = 3600e3;
-const ses = (sl: any) => ({ statusline: sl }) as any;
 
-test('claudeUsage coge la lectura más reciente con sus reinicios', () => {
+test('normalizarUso: una ventana ya reiniciada vale 0 y sin hora', () => {
   const now = Date.now();
-  const u = claudeUsage([
-    ses({ rate5h: 10, rate7d: 5, reset5h: now + 4 * H, reset7d: now + 50 * H, at: now - 2 * H }),
-    ses({ rate5h: 84, rate7d: 41, reset5h: now + H, reset7d: now + 48 * H, at: now - 60e3 }),
-  ])!;
-  assert.deepEqual(u, { h5: 84, r5: now + H, d7: 41, r7: now + 48 * H });
-});
-
-test('si la ventana ya se reinició, el uso vale 0 y no hay hora', () => {
-  const now = Date.now();
-  const u = claudeUsage([ses({ rate5h: 90, rate7d: 41, reset5h: now - 60e3, reset7d: now + H, at: now - 3 * H })])!;
+  const u = normalizarUso({ h5: 90, d7: 41, r5: now - 60e3, r7: now + H, at: now - 3 * H })!;
   assert.equal(u.h5, 0); assert.equal(u.r5, undefined); assert.equal(u.d7, 41);
 });
 
-test('lecturas antiguas sin hora de reinicio caducan a las 5 horas', () => {
+test('normalizarUso: lecturas antiguas sin hora de reinicio caducan a las 5 horas', () => {
   const now = Date.now();
-  assert.equal(claudeUsage([ses({ rate5h: 50, rate7d: 20, at: now - 6 * H })])!.h5, undefined);
-  assert.equal(claudeUsage([ses({ rate5h: 50, rate7d: 20, at: now - H })])!.h5, 50);
-  assert.equal(claudeUsage([]), null);
+  assert.equal(normalizarUso({ h5: 50, d7: 20, at: now - 6 * H })!.h5, undefined);
+  assert.equal(normalizarUso({ h5: 50, d7: 20, at: now - H })!.h5, 50);
+  assert.equal(normalizarUso(undefined), null);
+});
+
+test('usoPorCuenta: la cuota de Claude es la de la cuenta, no la de las sesiones que haya en la lista', () => {
+  const now = Date.now();
+  const vieja = { agent: 'claude', provider: null, status: 'idle', statusline: { rate7d: 24, reset7d: now + 48 * H, at: now } } as any;
+  const claude = usoPorCuenta([vieja], { claude: { d7: 41, r7: now + 48 * H, at: now - 10e3 } }).find((c) => c.clave === 'claude')!;
+  assert.equal(claude.uso?.d7, 41);
+  assert.equal(usoPorCuenta([], { claude: { d7: 41, r7: now + 48 * H, at: now } })[0].uso?.d7, 41);
 });
 
 test('resetWhen dice hoy, mañana o el día de la semana', () => {
@@ -66,12 +64,3 @@ test('acpModes añade Auto de Orquesta si el agente ACP no lo ofrece', () => {
   assert.deepEqual(conAuto.map((m) => m.id), ['default', 'auto']);
 });
 
-test('claudeUsage: una lectura caducada o de menos uso en la misma ventana no pisa al 100 %', () => {
-  const now = Date.now();
-  const u = claudeUsage([
-    ses({ rate5h: 12, rate7d: 38, reset5h: now - H, reset7d: now + 80 * H, at: now - 10e3 }), // ventana ya reiniciada
-    ses({ rate5h: 100, rate7d: 38, reset5h: now + H, reset7d: now + 80 * H, at: now - 60e3 }),
-    ses({ rate5h: 97, rate7d: 37, reset5h: now + H + 5e3, reset7d: now + 80 * H, at: now - 30e3 }), // misma ventana, lectura anterior
-  ])!;
-  assert.equal(u.h5, 100); assert.equal(u.d7, 38);
-});

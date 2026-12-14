@@ -6,6 +6,7 @@ import { CFG, saveCfg } from './config.ts';
 import { db, q } from './db.ts';
 import * as S from './sessions.ts';
 import { push } from './push.ts';
+import { cuotasSnapshot } from './cuotas.ts';
 import { tickBatutas } from './batutas-trabajo.ts';
 
 const run = promisify(execFile);
@@ -127,7 +128,8 @@ export async function brief(hours = 12) {
   }));
   const upcoming = schedules().filter((s) => s.enabled && s.days.split(',').includes(String(new Date().getDay())) && s.time > hhmm())
     .map((s) => ({ time: s.time, name: recipe(s.recipe_id)?.name || '?' }));
-  const sl = live.map((s) => s.statusline).filter((x) => x.rate5h !== undefined && x.at).sort((a, b) => b.at! - a.at!)[0];
+  const sl = cuotasSnapshot().claude;
+  const vigente = (v?: number, r?: number) => (v === undefined ? null : r && r <= Date.now() ? 0 : v);
   const parts = [
     finished.length ? `${finished.length} ${finished.length === 1 ? 'sesión terminó' : 'sesiones terminaron'}` : '',
     needs.length ? `${needs.length} te ${needs.length === 1 ? 'necesita' : 'necesitan'}` : '',
@@ -136,7 +138,7 @@ export async function brief(hours = 12) {
   ].filter(Boolean);
   return {
     hours, finished, needs, working, queued, dirty: dirty.sort((a, b) => b.files - a.files), upcoming,
-    usage: sl ? { h5: Date.now() - sl.at! < 5 * 3600e3 ? sl.rate5h : null, d7: sl.rate7d } : null,
+    usage: sl ? { h5: vigente(sl.h5, sl.r5), d7: vigente(sl.d7, sl.r7) } : null,
     line: parts.length ? parts.join(', ') + '.' : 'Todo tranquilo: nada nuevo en las últimas horas.',
   };
 }

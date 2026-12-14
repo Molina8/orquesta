@@ -1,4 +1,5 @@
-// Consulta y caché de cuotas de suscripción para agentes externos (por ahora Antigravity via `agy usage --json`).
+// Cuotas de suscripción, una por cuenta: la de Claude la dan las statusline de sus sesiones y la de Antigravity,
+// `agy usage --json`. Se guardan aquí para que no dependan de qué sesiones estén abiertas, archivadas o borradas.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import { DATA } from './config.ts';
 import { agentBin, hasAgentBin } from './agentes.ts';
 
 export type CuotaAgente = { h5?: number; d7?: number; r5?: number; r7?: number; at: number };
-export type CuotasMap = { antigravity?: CuotaAgente };
+export type CuotasMap = { claude?: CuotaAgente; antigravity?: CuotaAgente };
 
 const CACHE_FILE = path.join(DATA, 'cache', 'cuotas.json');
 const MIN_GAP_MS = 30_000;
@@ -55,7 +56,46 @@ export function parseAgyUsage(raw: string, now = Date.now()): CuotaAgente | null
 }
 
 export function cuotasSnapshot(): CuotasMap {
-  return cache.antigravity ? { antigravity: { ...cache.antigravity } } : {};
+  return {
+    ...(cache.claude ? { claude: { ...cache.claude } } : {}),
+    ...(cache.antigravity ? { antigravity: { ...cache.antigravity } } : {}),
+  };
+}
+
+/** Bajada que, en una lectura de ahora y dentro de la misma ventana, solo puede ser un reinicio anticipado. */
+const BAJADA_REAL = 10;
+/**
+ * Mezcla la lectura de una sesión de Claude Code con la de la cuenta. Todas comparten cuota, pero cada una repite la
+ * última que vio: una parada desde hace horas manda datos viejos como si fueran nuevos. Por eso una lectura vieja solo
+ * cuenta si abre una ventana posterior o si, en la misma, marca más uso (que solo sube hasta que se reinicia).
+ * `fresh`: la sesión acaba de recibir una respuesta de la API, así que su dato es el de ahora.
+ */
+export function apuntarCuotaClaude(x: { h5?: number; d7?: number; r5?: number; r7?: number }, o: { fresh?: boolean; now?: number } = {}) {
+  const now = o.now ?? Date.now();
+  const prev = cache.claude;
+  const next: CuotaAgente = { ...prev, at: prev?.at ?? now };
+  let cambia = false;
+  for (const [v, r] of [['h5', 'r5'], ['d7', 'r7']] as const) {
+    const uso = x[v], fin = x[r];
+    if (uso === undefined || uso === null || (fin && fin <= now)) continue;
+    const antes = prev?.[v], finAntes = prev?.[r];
+    const vale = antes === undefined || !fin || !finAntes || finAntes <= now ? true
+      : Math.abs(fin - finAntes) < 60e3 ? uso > antes || (!!o.fresh && antes - uso >= BAJADA_REAL)
+      : !!o.fresh || fin > finAntes;
+    if (!vale) continue;
+    next[v] = uso; next[r] = fin; cambia = true;
+  }
+  if (!cambia) return;
+  next.at = now;
+  cache = { ...cache, claude: next };
+  guardarCache();
+  avisar();
+}
+export function olvidarCuotaClaude() { delete cache.claude; }
+
+function avisar() {
+  const snap = cuotasSnapshot();
+  for (const fn of listeners) fn(snap);
 }
 
 export function onCuotas(fn: (c: CuotasMap) => void) {
@@ -76,8 +116,7 @@ export function refrescarCuotaAntigravity(force = false): Promise<CuotaAgente | 
       if (!c) return resolve(null);
       cache = { ...cache, antigravity: c };
       guardarCache();
-      const snap = cuotasSnapshot();
-      for (const fn of listeners) fn(snap);
+      avisar();
       resolve(c);
     });
   }).finally(() => { inFlight = null; });

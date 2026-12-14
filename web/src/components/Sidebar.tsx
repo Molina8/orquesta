@@ -3,7 +3,7 @@ import { abrirAjustes } from '../ajustes-estado';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, ProjIcon } from '../icons';
 import { act, agentName, api, go, setPrefs, toast, useEsDirectora, usePrefs, useStore, type Project, type Session } from '../store';
-import { STATUS_TEXT, ago, claudeUsage, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usd, usoPorCuenta, type Indicator } from '../util';
+import { STATUS_TEXT, ago, colorBg, cuentaSesion, indicator, lineaSesion, normalizarUso, resetWhen, untilText, usd, usoPorCuenta, type Indicator } from '../util';
 import { pendingHeadline } from './Pending';
 import { MenuItem, Popover, Ring, SessionGlyph, Status, ask, useMenu } from './ui';
 import { COLOR_MARCA, Marca } from '../marcas';
@@ -286,7 +286,7 @@ export function Usage({ onClick }: { onClick?: () => void }) {
   // Uso de la suscripción principal: la lectura más reciente y cuándo se reinicia cada ventana.
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60e3); return () => clearInterval(t); }, []);
-  const uClaude = useMemo(() => claudeUsage(sessions), [sessions, tick]);
+  const uClaude = useMemo(() => normalizarUso(cuotas.claude), [cuotas.claude, tick]);
   const uAgy = useMemo(() => normalizarUso(cuotas.antigravity), [cuotas.antigravity, tick]);
   const usarAgy = !uClaude && !!uAgy && (uAgy.h5 !== undefined || uAgy.d7 !== undefined);
   const agente = usarAgy ? 'antigravity' : 'claude';

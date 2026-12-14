@@ -30,7 +30,7 @@ test('usoPorCuenta: Claude con sus ventanas; el resto dice qué se sabe de su cu
     ses({ id: 'a', statusline: { rate5h: 40, rate7d: 10, reset5h: now + 3600e3, reset7d: now + 864e5, at: now } }),
     ses({ id: 'b', agent: 'antigravity' }), ses({ id: 'c', agent: 'antigravity', status: 'ended' }),
     ses({ id: 'd', agent: 'opencode', provider: 'openrouter' }),
-  ]);
+  ], { claude: { h5: 40, d7: 10, r5: now + 3600e3, r7: now + 864e5, at: now } });
   assert.deepEqual(l.map((c) => [c.clave, c.sesiones, c.tipo]), [['claude', 1, 'ventanas'], ['antigravity', 1, 'sin-datos'], ['openrouter', 1, 'pago-por-uso']]);
   assert.equal(l[0].uso?.h5, 40);
   assert.equal(usoPorCuenta([])[0].clave, 'claude', 'Claude aparece siempre');
