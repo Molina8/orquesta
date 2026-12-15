@@ -170,7 +170,7 @@ const server = http.createServer(async (req, res) => {
     }
     return serveFile(req, res, path.join(WEB_DIST, 'index.html'), { 'Cache-Control': 'no-cache' });
   } catch (e: any) {
-    if (!res.headersSent) json(res, e.status === 409 ? 409 : 400, { error: e.message });
+    if (!res.headersSent) json(res, e.status === 409 ? 409 : 400, { error: e.message, autorizar: e.autorizar });
     else res.end();
   }
 });

@@ -200,7 +200,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   });
   if (r.status === 401) { sinAcceso(); throw new Error('Inicia sesión'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status, autorizar: data.autorizar as string | undefined });
   return data;
 }
 /** Carga el tramo de mensajes anterior al primero que tenemos (al subir en el chat). */

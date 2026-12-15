@@ -49,14 +49,16 @@ export function MenuItem({ icon, label, hint, on, danger, onClick }: { icon?: st
   );
 }
 
-export function Modal({ onClose, children, width }: { onClose: () => void; children: ReactNode; width?: number }) {
+/** Diálogo. Con `fijo` no se cierra al pulsar fuera (formularios en los que perderías lo escrito).
+ *  Nunca dentro de un Popover: su capa de cierre queda por encima y cualquier clic lo cerraría. */
+export function Modal({ onClose, children, width, fijo }: { onClose: () => void; children: ReactNode; width?: number; fijo?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return createPortal(
-    <div className="modal-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="modal-scrim" onMouseDown={(e) => { if (!fijo && e.target === e.currentTarget) onClose(); }}>
       <div className="modal" role="dialog" style={width ? { width: `min(${width}px, 100%)` } : undefined}>{children}</div>
     </div>, document.body);
 }
