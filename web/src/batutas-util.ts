@@ -93,10 +93,15 @@ export function proximaRutina(t: { days: string; time: string; enabled: number; 
   for (let i = 0; i < 8; i++) {
     const d = new Date(ahora); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
     if (!dias.includes(d.getDay())) continue;
-    if (i === 0 && (d.getTime() <= ahora.getTime() || (t.last_run && new Date(t.last_run).toDateString() === ahora.toDateString()))) continue;
+    if (i === 0 && d.getTime() <= ahora.getTime()) continue;
     return { at: d.getTime(), texto: `${i === 0 ? 'hoy' : i === 1 ? 'mañana' : DIAS_CORTOS[d.getDay()]} ${t.time}` };
   }
   return null;
+}
+/** Las rutinas de todas las batutas, por cuándo les toca; las que están en pausa, al final. */
+export function rutinasProgramadas<T extends Parameters<typeof proximaRutina>[0], B extends { tareas: T[] }>(bs: B[], ahora = new Date()) {
+  const at = (t: T) => proximaRutina(t, ahora)?.at ?? Infinity;
+  return bs.flatMap((b) => b.tareas.map((t) => ({ b, t: t as B['tareas'][number] }))).sort((x, y) => { const a = at(x.t), c = at(y.t); return a === c ? 0 : a - c; });
 }
 /** Días de una rutina en corto, de lunes a domingo: «lun, mié, vie», «laborables», «cada día». */
 export function diasCortos(days: string) {

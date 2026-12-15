@@ -5,7 +5,7 @@ import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { useProyectos, AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator } from '../util';
-import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, diasCortos, proximaRutina, seccionesLista, trabajosDeBatuta } from '../batutas-util';
+import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
@@ -158,6 +158,7 @@ export function BatutasLateral({ sel }: { sel?: string }) {
   const abrirMenu = (b: Batuta, el: HTMLElement) => { setDeMenu(b); menu.open({ currentTarget: el } as any); };
   const fila = (b: Batuta, grande = false) => <FilaBatuta key={b.id} b={b} sel={selB === b.id} arr={arr} setArr={setArr} soltar={soltar} onMenu={abrirMenu} grande={grande} />;
   const rutinasHoy = sessions.filter((s) => s.rutina && s.createdAt > new Date().setHours(0, 0, 0, 0));
+  const rutinasActivas = (bs || []).flatMap((b) => b.tareas).filter((t) => t.enabled).length;
   const rutinasMal = rutinasHoy.filter((s) => s.pending.length || s.status === 'needs_you').length;
   return <>
     <div className="side-list bt-lista">
@@ -176,7 +177,7 @@ export function BatutasLateral({ sel }: { sel?: string }) {
       {bs && !bs.length && <div className="empty-side">Una batuta es un asistente fijo: le hablas en su chat, trabaja en sus proyectos con su modelo, recuerda lo importante en su cuaderno y hace sus rutinas a su hora.</div>}
     </div>
     <div className="side-links">
-      <button className={'side-link' + (route.view === 'rutinas' ? ' on' : '')} onClick={() => go('rutinas')}><Icon n="timer" size={15} />Rutinas{rutinasHoy.length > 0 && <span className="t3">{rutinasHoy.length} hoy</span>}{rutinasMal > 0 && <i className="pt pregunta" />}</button>
+      <button className={'side-link' + (route.view === 'rutinas' ? ' on' : '')} onClick={() => go('rutinas')}><Icon n="timer" size={15} />Rutinas{rutinasActivas > 0 && <span className="t3" title="Rutinas activas">{rutinasActivas}</span>}{rutinasMal > 0 && <i className="pt pregunta" />}</button>
       <button className="side-link solo-ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
     </div>
     {menu.anchor && deMenu && <Popover anchor={menu.anchor} onClose={menu.close}>
@@ -336,11 +337,11 @@ function ListaRutinas({ batutaId }: { batutaId?: string }) {
   const items = useStore((s) => s.items);
   const porId = new Map((bs || []).map((b) => [b.id, b]));
   const rs = sessions.filter((s) => s.rutina && s.batutaId && porId.has(s.batutaId) && (!batutaId || s.batutaId === batutaId)).sort((a, b) => b.createdAt - a.createdAt);
-  if (!rs.length) return <div className="t2 bt-vacio">{batutaId ? 'Todavía no ha hecho ninguna rutina.' : 'Todavía no hay rutinas. Pídeselas a una batuta en su chat («cada lunes a las 9, …») o añádelas en su ficha, en la pestaña Rutinas.'}</div>;
+  if (!rs.length) return <div className="t2 bt-vacio">{batutaId ? 'Todavía no ha hecho ninguna rutina.' : 'Todavía no se ha hecho ninguna.'}</div>;
   const dias: { d: string; l: Session[] }[] = [];
   for (const s of rs) { const d = dia(s.createdAt); const g = dias.find((x) => x.d === d); if (g) g.l.push(s); else dias.push({ d, l: [s] }); }
   return <>{dias.map((g) => <div key={g.d}>
-    <h2 className="sub-h bt-h2">{g.d}</h2>
+    <h3 className="bt-dia">{g.d}</h3>
     <div className="cn-list">{g.l.map((s) => {
       const b = porId.get(s.batutaId!)!;
       const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
@@ -353,10 +354,40 @@ function ListaRutinas({ batutaId }: { batutaId?: string }) {
   </div>)}</>;
 }
 
+const cambiarRutina = (t: Tarea, o: Partial<Tarea>) => api('/api/batutas/tareas', { body: { ...t, ...o } }).catch((e) => toast(e.message, 'err'));
+const lanzarRutina = (t: Tarea) => api<Session>(`/api/batutas/tareas/${t.id}/lanzar`, { body: {} }).then((s) => go(`s/${s.id}`)).catch((e) => toast(e.message, 'err'));
+/** Activar o pausar una rutina, y lanzarla ya: igual en la página Rutinas y en la ficha. */
+function MandosRutina({ t }: { t: Tarea }) {
+  return <>
+    <button className={'switch' + (t.enabled ? ' on' : '')} role="switch" aria-checked={!!t.enabled} aria-label={`Rutina «${t.nombre}» activa`} title={t.enabled ? 'Activa' : 'En pausa'} onClick={() => cambiarRutina(t, { enabled: t.enabled ? 0 : 1 })}><i /></button>
+    <button className="tb-btn" title="Lanzar ahora" aria-label={`Lanzar «${t.nombre}» ahora`} onClick={() => lanzarRutina(t)}><Icon n="play" size={14} /></button>
+  </>;
+}
+
+/** Lo programado de todas las batutas, también lo que se programan ellas. Pulsar una abre la ficha de su batuta. */
+function RutinasProgramadas({ bs }: { bs: Batuta[] }) {
+  const l = rutinasProgramadas<Tarea, Batuta>(bs);
+  if (!l.length) return <div className="t2 bt-vacio">Nada programado. Pídeselo a una batuta en su chat («cada lunes a las 9, …») o añádelo en su ficha, en la pestaña Rutinas.</div>;
+  return <div className="cn-list">{l.map(({ b, t }) => {
+    const prox = proximaRutina(t);
+    return <div key={t.id} className={'cn-row bt-fila bt-prog' + (t.enabled ? '' : ' pausa')}>
+      <button className="bt-prog-b" onClick={() => go(`b/${b.id}`)} title={`Abrir la ficha de ${b.nombre}`}>
+        <Muneco forma={b.forma} color={b.color} s={26} />
+        <span className="bt-rutina-t"><b>{t.nombre}</b><span className="t2"> · {b.nombre}</span><small>{daysText(t.days)} a las {t.time}{prox ? ` · próxima: ${prox.texto}` : ' · en pausa'}</small></span>
+      </button>
+      <MandosRutina t={t} />
+    </div>;
+  })}</div>;
+}
+
 export function RutinasPagina() {
+  const bs = useBatutas();
   return <div className="page"><div className="page-in">
     <div className="page-h"><h1>Rutinas</h1></div>
-    <div className="t2" style={{ fontSize: 13, marginBottom: 6 }}>Lo que han hecho tus batutas a su hora. Abre una para ver qué hizo paso a paso y por qué falló, si falló.</div>
+    <div className="t2" style={{ fontSize: 13, marginBottom: 6 }}>Lo que tus batutas hacen solas a su hora, lo programes tú o se lo programen ellas.</div>
+    {h2('Programadas')}
+    {bs && <RutinasProgramadas bs={bs} />}
+    {h2('Hechas')}
     <ListaRutinas />
   </div></div>;
 }
@@ -556,14 +587,12 @@ function Tareas({ b }: { b: Batuta }) {
   const dias = new Set((f?.days || '').split(',').filter(Boolean).map(Number));
   const toggle = (d: number) => { const n = new Set(dias); if (n.has(d)) n.delete(d); else n.add(d); setF({ ...f, days: [...n].join(',') }); };
   const guardar = () => api('/api/batutas/tareas', { body: { ...f, batuta_id: b.id } }).then(() => setF(null)).catch((e) => toast(e.message, 'err'));
-  const lanzar = (t: Tarea) => api<Session>(`/api/batutas/tareas/${t.id}/lanzar`, { body: {} }).then((s) => go(`s/${s.id}`)).catch((e) => toast(e.message, 'err'));
   return <>
     {h2('Programadas', b.tareas.length)}
-    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa si algo no va bien. También se las puedes pedir en su chat.</div>
+    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa si algo no va bien. También se las puedes pedir en su chat.{b.mode !== 'auto' && ' Con sus permisos actuales se para a pedirte permiso para ejecutar comandos; si quieres que no te espere, elige «Trabaja sola» en Ajustes.'}</div>
     {b.tareas.length > 0 && <div className="cn-list">{b.tareas.map((t) => <div key={t.id} className="cn-row bt-nota">
-      <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
-      <button className={'switch' + (t.enabled ? ' on' : '')} role="switch" aria-checked={!!t.enabled} title={t.enabled ? 'Activa' : 'Pausada'} onClick={() => api('/api/batutas/tareas', { body: { ...t, enabled: t.enabled ? 0 : 1 } }).catch((e) => toast(e.message, 'err'))}><i /></button>
-      <button className="tb-btn" title="Lanzar ahora" aria-label="Lanzar ahora" onClick={() => lanzar(t)}><Icon n="play" size={14} /></button>
+      <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run && t.last_session ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
+      <MandosRutina t={t} />
       <button className="tb-btn" title="Editar" aria-label="Editar" onClick={() => setF(t)}><Icon n="pencil" size={14} /></button>
       <button className="tb-btn" title="Borrar" aria-label="Borrar" onClick={() => ask({ title: `¿Borrar la rutina «${t.nombre}»?`, ok: 'Borrar', danger: true }).then((y) => { if (y) api(`/api/batutas/tareas/${t.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err')); })}><Icon n="trash" size={14} /></button>
     </div>)}</div>}

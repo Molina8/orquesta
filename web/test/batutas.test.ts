@@ -136,8 +136,8 @@ test('proximaRutina: la próxima vez que toca, con texto corto', async () => {
   assert.equal(proximaRutina(t({}), mie10)?.texto, 'vie 09:00');
   assert.equal(proximaRutina(t({ time: '11:30' }), mie10)?.texto, 'hoy 11:30');
   assert.equal(proximaRutina(t({ days: '4' }), mie10)?.texto, 'mañana 09:00');
-  // Hoy ya se hizo: la siguiente.
-  assert.equal(proximaRutina(t({ time: '11:30', last_run: new Date(2026, 11, 9, 8).getTime() }), mie10)?.texto, 'vie 11:30');
+  // Se hizo a las 8 y luego se cambió a las 11:30: hoy le toca otra vez.
+  assert.equal(proximaRutina(t({ time: '11:30', last_run: new Date(2026, 11, 9, 8).getTime() }), mie10)?.texto, 'hoy 11:30');
   assert.equal(proximaRutina(t({ days: '3' }), mie10)?.texto, 'mié 09:00');
   assert.equal(proximaRutina(t({ enabled: 0 }), mie10), null);
 });
@@ -149,4 +149,11 @@ test('diasCortos: días de una rutina en corto', async () => {
   assert.equal(diasCortos('0,1,2,3,4,5,6'), 'cada día');
   assert.equal(diasCortos('0,6'), 'fin de semana');
   assert.equal(diasCortos('0,1'), 'lun, dom');
+});
+
+test('rutinasProgramadas: las de todas las batutas, por próxima vez y las pausadas al final', async () => {
+  const { rutinasProgramadas } = await import('../src/batutas-util.ts');
+  const t = (id: string, o: object) => ({ id, days: '1,3,5', time: '09:00', enabled: 1, last_run: null, ...o });
+  const bs = [{ id: 'a', tareas: [t('vie', {}), t('pausada', { enabled: 0 })] }, { id: 'b', tareas: [t('hoy', { time: '11:30' })] }, { id: 'c', tareas: [] }];
+  assert.deepEqual(rutinasProgramadas(bs, new Date(2026, 11, 9, 10)).map((x) => [x.b.id, x.t.id]), [['b', 'hoy'], ['a', 'vie'], ['a', 'pausada']]);
 });

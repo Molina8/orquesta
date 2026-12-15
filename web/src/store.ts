@@ -90,7 +90,7 @@ let subs: string[] = [];
 let retry = 0;
 export function connect() {
   ws = new WebSocket(wsUrl('/ws'));
-  ws.onopen = () => { retry = 0; set({ connected: true }); sendSubs(); reportView(); loadModels(); };
+  ws.onopen = () => { retry = 0; set({ connected: true }); sendSubs(); reportView(); sendZona(); loadModels(); };
   ws.onclose = () => {
     set({ connected: false });
     fetch(ruta('/api/state')).then((r) => { if (r.status === 401) sinAcceso(); }).catch(() => {});
@@ -106,6 +106,8 @@ export function subscribe(ids: string[]) {
   subs = next; sendSubs();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ws && ws.readyState > 1) connect(); reportView(); });
+/** La hora de las rutinas es la de este dispositivo, no la del servidor (que suele ir en UTC). */
+const sendZona = () => ws?.send(JSON.stringify({ t: 'zona', zona: Intl.DateTimeFormat().resolvedOptions().timeZone }));
 /** Dice al servidor qué sesión estás mirando, para no mandarte avisos de lo que ya ves. */
 function reportView() {
   if (ws?.readyState !== 1) return;

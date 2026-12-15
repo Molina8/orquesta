@@ -8,6 +8,7 @@ import * as S from './sessions.ts';
 import { push } from './push.ts';
 import { cuotasSnapshot } from './cuotas.ts';
 import { tickBatutas } from './batutas-trabajo.ts';
+import { toca } from './batutas.ts';
 
 const run = promisify(execFile);
 
@@ -80,13 +81,8 @@ const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, '0')}:${Str
 async function tick() {
   const now = new Date();
   for (const s of schedules()) {
-    if (!s.enabled || !s.days.split(',').includes(String(now.getDay())) || hhmm(now) < s.time) continue;
-    if (s.last_run && today(new Date(s.last_run)) === today(now)) continue;
-    // Si el servidor estaba apagado a esa hora, solo se recupera si han pasado menos de 2 horas.
-    const [h, m] = s.time.split(':').map(Number);
-    const due = new Date(now); due.setHours(h, m, 0, 0);
+    if (!toca(s, now)) continue;
     db.prepare('UPDATE schedules SET last_run = ? WHERE id = ?').run(Date.now(), s.id);
-    if (now.getTime() - due.getTime() > 2 * 3600e3) continue;
     try {
       const sess = await runRecipe(s.recipe_id, s.project_id || undefined, true);
       db.prepare('UPDATE schedules SET last_session = ? WHERE id = ?').run(sess.id, s.id);

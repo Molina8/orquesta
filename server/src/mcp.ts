@@ -8,6 +8,7 @@ import { db, q } from './db.ts';
 import { falloDe } from './externo.ts';
 import * as B from './boveda.ts';
 import * as BT from './batutas.ts';
+import { zona } from './zona.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_DEPTH = 2; // directora → hija → nieta como mucho
@@ -96,7 +97,7 @@ export const TOOLS_BATUTA = [
         nombre: { type: 'string', description: 'Nombre corto (p. ej. «Informe semanal»).' },
         encargo: { type: 'string', description: 'El encargo completo y autosuficiente: la rutina no ve este chat. Qué hacer, dónde, qué no tocar y cuándo avisar al usuario.' },
         dias: { description: 'Qué días: ["lunes","miércoles"], "lunes, miércoles y viernes", "laborables", "todos los días" o números (0 = domingo).', anyOf: [{ type: 'string' }, { type: 'array', items: {} }] },
-        hora: { type: 'string', description: 'Hora local en HH:MM (p. ej. 09:00).' },
+        hora: { type: 'string', description: 'Hora del usuario en HH:MM (p. ej. 09:00), tal como la dice: no la conviertas a UTC.' },
         activa: { type: 'boolean', description: 'false para dejarla en pausa (por defecto, activa).' },
       },
     },
@@ -170,6 +171,8 @@ function rutinasDe(batutaId: string, n: number) {
     return { nombre: f.name, cuando: new Date(f.created_at).toLocaleString('es-ES'), estado: s ? ESTADO[s.status] || s.status : 'archivada', fallo: falloDe(items) || undefined, resumen: s ? ultimoMensaje(s).slice(-800) : undefined };
   });
 }
+
+const proximaVez = (t: BT.Tarea) => BT.proxima(t)?.toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 const ESTADO: Record<string, string> = { starting: 'arrancando', idle: 'en reposo', working: 'trabajando', needs_you: 'esperando al usuario', ended: 'cerrada', queued: 'en cola' };
 
@@ -264,18 +267,23 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       if (name === 'rutinas_programadas') {
         const ts = BT.tareas(b.id);
         return ts.length ? JSON.stringify(ts.map((t) => ({ id: t.id, nombre: t.nombre, dias: t.days, hora: t.time, activa: !!t.enabled,
-          ultima_vez: t.last_run ? new Date(t.last_run).toLocaleString('es-ES') : undefined, encargo: t.encargo }))) + '\n(días: 0 = domingo, 1 = lunes … 6 = sábado)' : 'No tienes rutinas programadas.';
+          proxima: proximaVez(t), ultima_vez: t.last_run && t.last_session ? new Date(t.last_run).toLocaleString('es-ES') : undefined, encargo: t.encargo }))) + '\n(días: 0 = domingo, 1 = lunes … 6 = sábado)' : 'No tienes rutinas programadas.';
       }
       const prev = a.id ? BT.tarea(String(a.id)) : undefined;
       if (a.id && (!prev || prev.batuta_id !== b.id)) throw new Error(`No tienes ninguna rutina con id ${a.id}`);
       if (name === 'rutina_borrar') { BT.borrarTarea(prev!.id); S.bus.emit('batutas'); return `Rutina «${prev!.nombre}» borrada.`; }
+      const igual = !prev && BT.tareas(b.id).find((x) => x.nombre.toLowerCase() === String(a.nombre || '').trim().toLowerCase());
+      if (igual) throw new Error(`Ya tienes una rutina «${igual.nombre}» (${igual.id}), ${BT.cuandoToca(igual)}. Para cambiarla, pasa ese id; si es otra distinta, ponle otro nombre.`);
       const t = BT.guardarTarea({
         id: prev?.id, batuta_id: b.id, nombre: a.nombre ?? prev?.nombre, encargo: a.encargo ?? prev?.encargo,
         days: a.dias !== undefined ? BT.diasDe(a.dias) : prev?.days, time: a.hora !== undefined ? BT.horaDe(a.hora) : prev?.time,
         enabled: a.activa === false ? 0 : a.activa === true ? 1 : prev ? prev.enabled : 1,
       });
       S.bus.emit('batutas');
-      return `Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${t.days} a las ${t.time}${t.enabled ? '' : ', en pausa'}. El usuario ya la ve en tu panel de Orquesta.`;
+      return [`Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${BT.cuandoToca(t)}${t.enabled ? '' : ', en pausa'}.`,
+        t.enabled ? `Próxima vez: ${proximaVez(t)} (hora de ${zona()}).` : '',
+        'El usuario ya la ve en la página Rutinas y en tu ficha.',
+        b.mode === 'auto' ? '' : 'Con tus permisos actuales se parará a pedir permiso cuando necesite ejecutar comandos: díselo al usuario. Si quiere que la haga sin esperarle, puede elegir «Trabaja sola» en tu ficha, en Ajustes.'].filter(Boolean).join(' ');
     }
     case 'skills_propias': case 'skill_guardar': case 'skill_borrar': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;

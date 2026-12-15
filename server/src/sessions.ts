@@ -245,7 +245,10 @@ function soltarRetenidas() {
   changed();
 }
 
-function hookSettings(s: Session) {
+/** Con qué programaría Claude Code por su cuenta: en una batuta se quitan, porque el usuario no vería esas tareas (usa `rutina_guardar`). */
+const PROGRAMAR_FUERA = ['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'RemoteTrigger'];
+
+export function hookSettings(s: Session) {
   const url = (ev: string) => `${BASE}/hooks/${s.row.token}/${ev}`;
   const h = (ev: string, extra = {}) => [{ matcher: '*', hooks: [{ type: 'http', url: url(ev), ...extra }] }];
   return {
@@ -261,7 +264,9 @@ function hookSettings(s: Session) {
       SessionEnd: h('SessionEnd'),
     },
     statusLine: { type: 'command', command: `${STATUSLINE} ${BASE}/statusline/${s.row.token}` },
-    permissions: { allow: ['mcp__orquesta'] },
+    permissions: { allow: ['mcp__orquesta'], ...(s.row.batuta_id ? { deny: PROGRAMAR_FUERA } : {}) },
+    // Las pull requests, sin la firma «Generated with Claude Code». La coautoría de los commits se queda como la tenga el usuario.
+    attribution: { pr: '' },
     // Proveedor de API y, en las batutas, los secretos de la bóveda: aquí (archivo privado) y no en la línea de órdenes.
     ...(s.row.provider || s.row.batuta_id ? { env: { ...secretosDe(s), ...(s.row.provider ? claudeProviderEnv(s.row.provider as ProviderId, s.row.model) : {}) } } : {}),
   };

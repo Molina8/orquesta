@@ -219,11 +219,9 @@ export function Parte({ compact }: { compact?: boolean }) {
   const sessions = useStore((s) => s.sessions.length);
   useEffect(() => { api<Brief>('/api/brief?h=12').then(setB).catch(() => {}); }, [sessions]);
   if (!b) return null;
-  const hour = new Date().getHours();
-  const hello = hour < 14 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
   return (
     <div className="parte">
-      <button className="parte-h" onClick={() => setOpen(!open)}><b>{hello}</b><span>{b.line}</span><Icon n={open ? 'down' : 'right'} size={13} /></button>
+      <button className="parte-h" onClick={() => setOpen(!open)}><b>Resumen</b><span>{b.line}</span><Icon n={open ? 'down' : 'right'} size={13} /></button>
       {open && <div className="parte-b">
         {b.finished.length > 0 && <div className="pt-sec"><div className="pt-t">Terminó en las últimas {b.hours} h</div>
           {b.finished.slice(0, 6).map((f) => <button key={f.id} className="pt-row" onClick={() => go(`s/${f.id}`)}>
