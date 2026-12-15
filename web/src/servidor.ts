@@ -17,3 +17,9 @@ export function cambiarServidor(id: string) {
   location.hash = '#/';
   location.reload();
 }
+
+/** De dónde sale la vista previa web: el puerto del tailnet o, entrando por 127.0.0.1 (en la propia máquina o por el túnel SSH de la app), el siguiente al de entrada. */
+export function baseVistaPrevia(l: { protocol: string; hostname: string; port: string }, d: { publicPort: number; localPort: number; mainLocal: number }): string {
+  const puerto = l.port === String(d.mainLocal) ? d.localPort : l.hostname === '127.0.0.1' ? Number(l.port) + 1 : d.publicPort;
+  return `${l.protocol}//${l.hostname}:${puerto}`;
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "orquesta-remota",
-  "description": "Tu Orquesta (red Tailscale) puede mandar notificaciones del sistema, abrir enlaces en el navegador y poner el contador en el icono",
+  "description": "Tu Orquesta (red Tailscale) puede mandar notificaciones del sistema, abrir enlaces en el navegador y poner el contador en el icono. De tus servidores solo ve los nombres, y puede pedir que se abra otro",
   "windows": [
     "main"
   ],
@@ -17,6 +17,8 @@
     "notification:default",
     "opener:allow-open-url",
     "opener:allow-default-urls",
-    "core:window:allow-set-badge-count"
+    "core:window:allow-set-badge-count",
+    "allow-mis-servidores",
+    "allow-ir-a-inicio"
   ]
 }

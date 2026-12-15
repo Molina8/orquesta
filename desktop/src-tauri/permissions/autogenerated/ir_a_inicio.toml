@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ir-a-inicio"
+description = "Enables the ir_a_inicio command without any pre-configured scope."
+commands.allow = ["ir_a_inicio"]
+
+[[permission]]
+identifier = "deny-ir-a-inicio"
+description = "Denies the ir_a_inicio command without any pre-configured scope."
+commands.deny = ["ir_a_inicio"]

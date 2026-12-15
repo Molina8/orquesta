@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-comprobar-ssh"
+description = "Enables the comprobar_ssh command without any pre-configured scope."
+commands.allow = ["comprobar_ssh"]
+
+[[permission]]
+identifier = "deny-comprobar-ssh"
+description = "Denies the comprobar_ssh command without any pre-configured scope."
+commands.deny = ["comprobar_ssh"]

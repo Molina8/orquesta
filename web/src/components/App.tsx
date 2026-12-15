@@ -5,7 +5,7 @@ import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
 import { useProyectos, AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
-import { NuevoServidorDialog, ServidoresMenu } from './Servidores';
+import { NuevoServidorDialog, ServidoresMenu, useNombreServidor } from './Servidores';
 import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
 import { Conectores } from './Conectores';
 import { CHATS, MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
@@ -108,7 +108,7 @@ function DesktopShell({ route, current, split = [] }: ShellProps) {
 
 function TitleBar({ current, panel, toggle }: { current?: Session; panel: string | null; toggle: (k: any) => void }) {
   const prefs = usePrefs();
-  const machine = useStore((s) => s.machine);
+  const machine = useNombreServidor(useStore((s) => s.machine));
   const connected = useStore((s) => s.connected);
   const project = useStore((s) => s.projects.find((p) => p.id === current?.projectId));
   const batuta = useNombreBatuta(current?.batutaId);

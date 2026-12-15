@@ -35,3 +35,11 @@ export async function abrirFuera(url: string) {
   }
   window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+/** Los servidores de la app de escritorio: viven en tu ordenador, que se conecta a cada uno directamente. null: navegador o app antigua. */
+export type ServidorApp = { id: string; nombre: string; actual: boolean };
+export async function servidoresApp(): Promise<ServidorApp[] | null> {
+  try { return await (window as any).__TAURI_INTERNALS__.invoke('mis_servidores'); } catch { return null; }
+}
+/** Va a la pantalla de inicio de la app: a entrar en otro servidor, a añadir uno o a la lista. */
+export const irAInicio = (o: { entrar?: string; nuevo?: boolean } = {}): Promise<unknown> => (window as any).__TAURI_INTERNALS__.invoke('ir_a_inicio', o);
