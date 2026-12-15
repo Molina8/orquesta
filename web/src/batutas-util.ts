@@ -1,7 +1,7 @@
 // Estado de una batuta a partir de sus trabajos (sesiones), sin tocar el DOM: se prueba sin navegador.
 import type { Item, Session } from './store';
 import type { Estado } from './munecos';
-import { indicator, type Indicator } from './util';
+import { indicator, type Indicator, type Punto } from './util';
 
 /** Los trabajos de una batuta, lo último primero. */
 export const ordenTrabajos = (sessions: Session[], batutaId: string) =>
@@ -36,6 +36,13 @@ export function estadoBatuta(trabajos: Session[], items: Record<string, Item[]>)
   if (ultimo && indicator(ultimo, items[ultimo.id]) === 'fail') return { estado: 'falla', aviso: 0 };
   if (ind.includes('done')) return { estado: 'listo', aviso: 0 };
   return { estado: 'reposo', aviso: 0 };
+}
+
+/** Su circulito, como el de las sesiones: azul te necesita, amarillo trabaja, rojo falló, verde terminó sin que lo veas; en reposo, ninguno. */
+export function puntoBatuta(trabajos: Session[], items: Record<string, Item[]>): Punto | null {
+  const { estado } = estadoBatuta(trabajos, items);
+  if (estado === 'trabaja' && trabajos.every((s) => !['working', 'starting'].includes(s.status))) return 'cola';
+  return ({ necesita: 'pregunta', trabaja: 'trabaja', falla: 'falla', listo: 'listo', reposo: null } as const)[estado];
 }
 
 type EnLista = { nombre: string; sort: number; grupo: string | null; fijada: number };

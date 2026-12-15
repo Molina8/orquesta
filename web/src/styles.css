@@ -1054,6 +1054,12 @@ button.limit { width: 100%; text-align: left; color: inherit; font: inherit; }
 
 /* ---------- Batutas (bots) ---------- */
 .mu-w { display: contents; }
+/* Circulito de estado de una batuta, con los colores de las sesiones. El borde es del fondo que tenga detrás. */
+.mu-p { --borde: var(--bg); position: relative; display: inline-grid; flex: none; }
+.mu-p > .pt { position: absolute; right: -2px; bottom: 0; width: 11px; height: 11px; box-shadow: 0 0 0 2px var(--borde); }
+.mu-p > .pt.cola { background: var(--borde); }
+.bt-tile .mu-p > .pt { right: 4px; bottom: 3px; width: 13px; height: 13px; } .bt-cab .mu-p > .pt { right: 8px; bottom: 6px; width: 16px; height: 16px; box-shadow: 0 0 0 3px var(--borde); }
+.side .mu-p { --borde: var(--bg-side); } .side :is(.row, .bt-tile):hover .mu-p { --borde: color-mix(in srgb, var(--text) 3.5%, var(--bg-side)); } .side :is(.row, .bt-tile).sel .mu-p { --borde: color-mix(in srgb, var(--text) 6.5%, var(--bg-side)); }
 .mu { position: relative; display: inline-block; width: var(--s); height: var(--s); flex: none; color: var(--t2); }
 .mu svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .mu .cuerpo, .mu .sombra, .mu .ojo, .mu .mirada, .mu .nota-in { transform-box: fill-box; }

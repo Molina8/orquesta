@@ -157,3 +157,15 @@ test('rutinasProgramadas: las de todas las batutas, por próxima vez y las pausa
   const bs = [{ id: 'a', tareas: [t('vie', {}), t('pausada', { enabled: 0 })] }, { id: 'b', tareas: [t('hoy', { time: '11:30' })] }, { id: 'c', tareas: [] }];
   assert.deepEqual(rutinasProgramadas(bs, new Date(2026, 11, 9, 10)).map((x) => [x.b.id, x.t.id]), [['b', 'hoy'], ['a', 'vie'], ['a', 'pausada']]);
 });
+
+test('puntoBatuta: el mismo circulito que las sesiones, con lo más urgente de su chat, sus encargos y sus rutinas', async () => {
+  const { puntoBatuta } = await import('../src/batutas-util.ts');
+  const error = { f: [{ id: '1', ts: 1, kind: 'event', event: 'error', text: 'x' }] } as any;
+  assert.equal(puntoBatuta([], {}), null);
+  assert.equal(puntoBatuta([ses({ stoppedAt: 4, seenAt: 5 })], {}), null, 'en reposo y visto: sin punto');
+  assert.equal(puntoBatuta([ses({ status: 'working' }), ses({ status: 'needs_you' })], {}), 'pregunta');
+  assert.equal(puntoBatuta([ses({ status: 'starting' }), ses({ stoppedAt: 10, seenAt: 5 })], {}), 'trabaja');
+  assert.equal(puntoBatuta([ses({ status: 'queued' })], {}), 'cola', 'en pausa no es trabajando');
+  assert.equal(puntoBatuta([ses({ stoppedAt: 10, seenAt: 5 })], {}), 'listo');
+  assert.equal(puntoBatuta([ses({ id: 'f' })], error), 'falla');
+});

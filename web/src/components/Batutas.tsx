@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { useProyectos, AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
-import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator } from '../util';
-import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
+import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator, type Punto } from '../util';
+import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, puntoBatuta, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
@@ -44,11 +44,17 @@ export function Muneco({ forma, color, estado = 'reposo', s = 48, aviso = 0 }: {
   return <span className="mu-w" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+/** El muñeco con su circulito de estado en la esquina, como los iconos de las sesiones (en reposo, sin circulito). */
+function MunecoPunto({ punto, ...m }: Parameters<typeof Muneco>[0] & { punto: Punto | null }) {
+  return <span className="mu-p"><Muneco {...m} />{punto && <i className={'pt ' + punto} role="img" aria-label={PUNTO_TEXTO[punto]} />}</span>;
+}
+const PUNTO_TEXTO: Record<Punto, string> = { trabaja: 'Trabajando', pregunta: 'Te necesita', listo: 'Por revisar', falla: 'Falló', cola: 'En pausa' };
+
 export function useEstadoBatuta(id: string) {
   const sessions = useStore((s) => s.sessions);
   const items = useStore((s) => s.items);
   // También cuentan las hijas que lanzó desde su chat: si una te necesita, el muñeco lo dice.
-  return useMemo(() => estadoBatuta(trabajosDeBatuta(sessions, id), items), [sessions, items, id]);
+  return useMemo(() => { const t = trabajosDeBatuta(sessions, id); return { ...estadoBatuta(t, items), punto: puntoBatuta(t, items) }; }, [sessions, items, id]);
 }
 
 const ESTADO_TEXTO: Record<Estado, string> = { reposo: 'En reposo', trabaja: 'Trabajando', necesita: 'Te necesita', listo: 'Tiene algo listo para revisar', falla: 'Su última rutina falló' };
@@ -83,7 +89,7 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
   const e = useEstadoBatuta(b.id);
   const chat = useStore((st) => st.sessions.find((x) => x.id === b.chat_id));
   const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
-  const linea = chat ? (chat.pending.length || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
+  const linea = chat ? (chat.pending.length || chat.status === 'needs_you' || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : e.punto === 'pregunta' ? 'Te necesita en otra sesión' : e.punto === 'trabaja' ? 'Trabajando en otra sesión' : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
   const cls = ['row', 'bt-row', sel ? 'sel' : '', arr?.sobre === b.id ? (arr.despues ? 'drop-after' : 'drop-before') : '', arr?.id === b.id ? 'dragging' : ''].join(' ');
   const { saltar, ...largo } = usePulsacionLarga((el) => onMenu(b, el));
   return <div draggable={!esTactil()}
@@ -93,10 +99,10 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
     onDrop={(ev) => { ev.preventDefault(); if (arr && arr.id !== b.id) soltar(b, !!arr.despues); setArr(null); }}>
     {grande ? <button className={'bt-tile' + (sel ? ' sel' : '') + (arr?.sobre === b.id ? (arr.despues ? ' drop-right' : ' drop-left') : '') + (arr?.id === b.id ? ' dragging' : '')}
       {...largo} onClick={(ev) => { if (saltar(ev)) return; abrirChat(b.id); }} onContextMenu={(ev) => { ev.preventDefault(); if (!esTactil()) onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}${b.rol ? ' · ' + b.rol : ''}`}>
-      <Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={60} /><span className="bn">{b.nombre}</span>
+      <MunecoPunto punto={e.punto} forma={b.forma} color={b.color} estado={e.estado} s={60} /><span className="bn">{b.nombre}</span>
     </button> :
     <button className={cls} {...largo} onClick={(ev) => { if (saltar(ev)) return; abrirChat(b.id); }} onContextMenu={(ev) => { ev.preventDefault(); if (!esTactil()) onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
-      <span className="bt-mini"><Muneco forma={b.forma} color={b.color} estado={e.estado} aviso={e.aviso} s={42} /></span>
+      <span className="bt-mini"><MunecoPunto punto={e.punto} forma={b.forma} color={b.color} estado={e.estado} s={42} /></span>
       <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className="rs">{linea}</div></div>
       <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
       <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
@@ -346,7 +352,7 @@ function ListaRutinas({ batutaId }: { batutaId?: string }) {
       const b = porId.get(s.batutaId!)!;
       const ind = s.status === 'ended' ? '' : indicator(s, items[s.id]);
       return <button key={s.id} className="cn-row bt-fila bt-rutina" onClick={() => go(`s/${s.id}`)}>
-        <Muneco forma={b.forma} color={b.color} estado={estadoBatuta([s], items[s.id] ? { [s.id]: items[s.id] } : {}).estado} s={26} />
+        <MunecoPunto punto={puntoBatuta([s], items)} forma={b.forma} color={b.color} estado={estadoBatuta([s], items).estado} s={26} />
         <span className="bt-rutina-t"><b>{s.name.replace(/ · [^·]+$/, '')}</b>{!batutaId && <span className="t2"> · {b.nombre}</span>}<small>{sessionSubtitle(s, ind)}</small></span>
         <span className="cn-tag">{hora(s.createdAt)}</span>
       </button>;
@@ -366,13 +372,16 @@ function MandosRutina({ t }: { t: Tarea }) {
 
 /** Lo programado de todas las batutas, también lo que se programan ellas. Pulsar una abre la ficha de su batuta. */
 function RutinasProgramadas({ bs }: { bs: Batuta[] }) {
+  const sessions = useStore((s) => s.sessions);
+  const items = useStore((s) => s.items);
   const l = rutinasProgramadas<Tarea, Batuta>(bs);
   if (!l.length) return <div className="t2 bt-vacio">Nada programado. Pídeselo a una batuta en su chat («cada lunes a las 9, …») o añádelo en su ficha, en la pestaña Rutinas.</div>;
   return <div className="cn-list">{l.map(({ b, t }) => {
     const prox = proximaRutina(t);
+    const ultima = sessions.filter((s) => s.id === t.last_session); // cómo va o cómo acabó la última vez
     return <div key={t.id} className={'cn-row bt-fila bt-prog' + (t.enabled ? '' : ' pausa')}>
       <button className="bt-prog-b" onClick={() => go(`b/${b.id}`)} title={`Abrir la ficha de ${b.nombre}`}>
-        <Muneco forma={b.forma} color={b.color} s={26} />
+        <MunecoPunto punto={puntoBatuta(ultima, items)} forma={b.forma} color={b.color} estado={estadoBatuta(ultima, items).estado} s={26} />
         <span className="bt-rutina-t"><b>{t.nombre}</b><span className="t2"> · {b.nombre}</span><small>{daysText(t.days)} a las {t.time}{prox ? ` · próxima: ${prox.texto}` : ' · en pausa'}</small></span>
       </button>
       <MandosRutina t={t} />
@@ -422,7 +431,7 @@ function Ficha({ b }: { b?: Batuta }) {
   const proyectosDe = (b?.proyectos || []).map((pid) => projects.find((p) => p.id === pid)?.name).filter(Boolean);
   return <div className="page"><div className="page-in">
     <div className="bt-cab">
-      <Muneco forma={draft.forma || 'timbal'} color={draft.color || 'ambar'} estado={b ? e.estado : 'reposo'} aviso={e.aviso} s={92} />
+      <MunecoPunto punto={b ? e.punto : null} forma={draft.forma || 'timbal'} color={draft.color || 'ambar'} estado={b ? e.estado : 'reposo'} s={92} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <h1>{b ? b.nombre : draft.nombre || 'Nueva batuta'}{(b?.rol || (!b && draft.rol)) && <span className="bt-rol">{b ? b.rol : draft.rol}</span>}</h1>
         <div className="t2" style={{ fontSize: 13.5, marginTop: 6 }}>{b ? `${ESTADO_TEXTO[e.estado]}${proyectosDe.length ? ` · ${proyectosDe.join(', ')}` : ''}` : 'Dale un nombre, sus proyectos y cómo trabaja. Luego hablas con ella en su chat y le pones rutinas a su hora.'}</div>
@@ -614,7 +623,8 @@ export function BatutaDeSesion({ s }: { s: Session }) {
   const b = useBatutas()?.find((x) => x.id === s.batutaId);
   const items = useStore((st) => st.items[s.id]);
   if (!b) return null;
-  return <Muneco forma={b.forma} color={b.color} estado={estadoBatuta([s], items ? { [s.id]: items } : {}).estado} s={26} />;
+  const it = items ? { [s.id]: items } : {};
+  return <MunecoPunto punto={puntoBatuta([s], it)} forma={b.forma} color={b.color} estado={estadoBatuta([s], it).estado} s={26} />;
 }
 /** …y su nombre en lugar del proyecto. */
 export const useNombreBatuta = (id?: string | null) => useBatutas()?.find((x) => x.id === id)?.nombre;
