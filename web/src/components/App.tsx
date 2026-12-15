@@ -5,7 +5,7 @@ import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
 import { useProyectos, AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
-import { ServidoresMenu } from './Servidores';
+import { NuevoServidorDialog, ServidoresMenu } from './Servidores';
 import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
 import { Conectores } from './Conectores';
 import { CHATS, MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
@@ -63,6 +63,7 @@ export function App() {
     <Viewer />
     <AjustesHost mobile={mobile} />
     <ProjectDialog />
+    <NuevoServidorDialog />
     <Dialogs />
     <CambiarAgenteHost />
     <EnlazarDirectoraHost />

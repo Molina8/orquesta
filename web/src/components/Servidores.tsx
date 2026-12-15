@@ -1,5 +1,5 @@
 // Varios servidores: cambiar de máquina desde el selector y añadir otras Orquestas (por SSH o por URL).
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api, toast } from '../store';
 import { cambiarServidor, servidorActual } from '../servidor';
 import { MenuItem, Modal, ask } from './ui';
@@ -8,12 +8,20 @@ import { abrirAjustes } from '../ajustes-estado';
 
 type Vista = { local: string; servidores: { id: string; nombre: string; via: 'ssh' | 'url'; donde: string; error: string | null }[] };
 
+// «Añadir servidor» vive fuera del menú que lo abre: así el menú se cierra sin llevárselo por delante.
+let abierto = false;
+const oyentes = new Set<() => void>();
+const abrirNuevo = (v: boolean) => { abierto = v; oyentes.forEach((l) => l()); };
+export function NuevoServidorDialog() {
+  const on = useSyncExternalStore((l) => { oyentes.add(l); return () => oyentes.delete(l); }, () => abierto);
+  return on ? <NuevoServidor onClose={() => abrirNuevo(false)} /> : null;
+}
+
 const cargar = () => api<Vista>('/api/servidores');
 
 /** El selector de máquina: solo para cambiar entre ellas o añadir otra. Quitar y renombrar, en Ajustes › Otras máquinas. */
 export function ServidoresMenu({ close }: { close: () => void }) {
   const [v, setV] = useState<Vista | null>(null);
-  const [nuevo, setNuevo] = useState(false);
   useEffect(() => { cargar().then(setV).catch(() => {}); }, []);
   const actual = servidorActual();
   if (!v) return <div className="mh">Servidores</div>;
@@ -24,16 +32,14 @@ export function ServidoresMenu({ close }: { close: () => void }) {
       hint={s.error ? `Sin conexión: ${s.error}` : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}
       on={actual === s.id} onClick={() => { close(); if (actual !== s.id) cambiarServidor(s.id); }} />)}
     <div className="sep" />
-    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => setNuevo(true)} />
+    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => { close(); abrirNuevo(true); }} />
     <MenuItem icon="settings" label="Gestionar servidores" hint="En Ajustes" onClick={() => { close(); abrirAjustes('maquinas'); }} />
-    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); close(); }} />}
   </>;
 }
 
 /** Ajustes › Otras máquinas: la lista completa, entrar en una, quitarla o añadir otra. */
 export function Maquinas() {
   const [v, setV] = useState<Vista | null>(null);
-  const [nuevo, setNuevo] = useState(false);
   const load = () => cargar().then(setV).catch(() => {});
   useEffect(() => { load(); }, []);
   const actual = servidorActual();
@@ -61,10 +67,9 @@ export function Maquinas() {
           <button className="btn icon" title={`Quitar ${s.nombre}`} aria-label={`Quitar ${s.nombre}`} onClick={() => quitar(s)}><Icon n="trash" size={14} /></button>
         </div>
       ))}
-      <button className="limit aj-plegable" style={{ color: 'var(--work)' }} onClick={() => setNuevo(true)}><Icon n="plus" size={13} /><span className="lb">Añadir servidor</span></button>
+      <button className="limit aj-plegable" style={{ color: 'var(--work)' }} onClick={() => abrirNuevo(true)}><Icon n="plus" size={13} /><span className="lb">Añadir servidor</span></button>
     </div>
     <div className="aj-nota">Otras máquinas con Orquesta instalada, cada una con su cuenta y sus proyectos. Cambias entre ellas desde el selector de arriba a la izquierda.</div>
-    {nuevo && <NuevoServidor onClose={() => { setNuevo(false); load(); }} />}
   </>;
 }
 
@@ -75,20 +80,21 @@ function NuevoServidor({ onClose }: { onClose: () => void }) {
   const [puerto, setPuerto] = useState('18110');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
+  const [autorizar, setAutorizar] = useState(''); // orden que da permiso a esta máquina en el otro servidor
   const [busy, setBusy] = useState(false);
   const guardar = async () => {
-    setErr(''); setBusy(true);
+    setErr(''); setAutorizar(''); setBusy(true);
     try {
       const body = via === 'ssh' ? { nombre, ssh: donde, puerto: Number(puerto) || 18110, password } : { nombre, url: donde, password };
       const r = await api<Vista>('/api/servidores', { body });
       const s = r.servidores[r.servidores.length - 1];
       toast(`${s.nombre} añadido`, 'ok');
       cambiarServidor(s.id);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e: any) { setErr(e.message); setAutorizar(e.autorizar || ''); } finally { setBusy(false); }
   };
-  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') guardar(); };
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !busy && nombre && donde) guardar(); };
   return (
-    <Modal onClose={onClose} width={480}>
+    <Modal onClose={onClose} width={480} fijo>
       <h3>Añadir servidor</h3>
       <div className="sub">Otra máquina con Orquesta instalada, con su propia cuenta de Claude y sus proyectos. Luego cambias entre ellas desde este selector.</div>
       <div className="seg" style={{ display: 'inline-flex', marginBottom: 4 }}>
@@ -103,15 +109,20 @@ function NuevoServidor({ onClose }: { onClose: () => void }) {
           <input className="input" style={{ flex: 1 }} value={donde} onChange={(e) => setDonde(e.target.value)} placeholder="usuario@taren o un alias de ~/.ssh/config" onKeyDown={enter} />
           <input className="input" style={{ width: 90 }} value={puerto} onChange={(e) => setPuerto(e.target.value.replace(/\D/g, ''))} title="Puerto de Orquesta en ese servidor" onKeyDown={enter} />
         </div>
-        <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>Este servidor abre un túnel SSH hasta el otro, así que necesita poder entrar sin contraseña (con una clave SSH, como haces tú desde la terminal). El número es el puerto de Orquesta allí.</div>
+        <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>Quien se conecta es la máquina donde corre esta Orquesta, no el ordenador desde el que la miras. Si aún no tiene permiso, al conectar te diremos cómo dárselo. El número es el puerto de Orquesta allí.</div>
       </> : <>
         <label>URL</label>
         <input className="input" value={donde} onChange={(e) => setDonde(e.target.value)} placeholder="http://taren:18110 (por Tailscale, por ejemplo)" onKeyDown={enter} />
       </>}
       <label>Contraseña de la Orquesta de ese servidor</label>
       <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={enter} />
-      <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>Solo se usa para entrar una vez: no se guarda.</div>
+      <div className="t3" style={{ fontSize: 12, marginTop: 6 }}>La que usas para entrar en la Orquesta de allí, no la de root. Se usa una vez y no se guarda.</div>
       {err && <div className="err">{err}</div>}
+      {autorizar && <div className="srv-aut">
+        <div>Pega esto en la terminal de un ordenador que ya entre en ese servidor, y vuelve a probar:</div>
+        <pre>{autorizar}</pre>
+        <button className="btn" onClick={() => navigator.clipboard?.writeText(autorizar).then(() => toast('Copiado', 'ok'), () => toast('No se pudo copiar', 'err'))}><Icon n="link" size={14} />Copiar</button>
+      </div>}
       <div className="foot">
         <button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn go" disabled={busy || !nombre || !donde} onClick={guardar}>{busy ? 'Conectando…' : 'Añadir y entrar'}</button>

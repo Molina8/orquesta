@@ -63,7 +63,7 @@ Desde el selector de modelo o el menú de la sesión, «Cambiar de agente…» p
 
 Cada máquina lleva su propia Orquesta, con su cuenta de Claude, sus agentes y sus proyectos. Desde el selector de arriba a la izquierda (el nombre de la máquina) puedes **añadir otros servidores** y cambiar entre ellos sin salir de la app:
 
-- **Por SSH:** el servidor principal abre un túnel SSH hasta el otro y lo mantiene vivo. Necesita poder entrar sin contraseña, con una clave SSH, igual que haces tú desde la terminal. Puedes usar `usuario@host` o un alias de `~/.ssh/config`.
+- **Por SSH:** el servidor principal abre un túnel SSH hasta el otro y lo mantiene vivo. Entra con las claves de `~/.ssh` de esa máquina o con una propia de Orquesta (`~/.orquesta/ssh`); si ninguna tiene permiso, al conectar te da la orden para autorizarla, que pegas en un ordenador que ya entre en ese servidor. La identidad de un servidor nuevo se acepta la primera vez; si luego cambia, no se conecta. Puedes usar `usuario@host` o un alias de `~/.ssh/config`.
 - **Por URL:** si el otro servidor es accesible directamente, por ejemplo por Tailscale (`http://taren:18110`).
 
 La contraseña de la otra Orquesta se usa una sola vez para entrar; luego solo se guarda su credencial, en `~/.orquesta/config.json` (privado). Todo pasa por el servidor principal, así que basta con iniciar sesión en él, también desde el móvil o la app de escritorio. Los avisos push de momento solo llegan del principal.

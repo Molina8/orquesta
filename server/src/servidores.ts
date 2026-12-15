@@ -6,18 +6,56 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import { spawn as spawnReal, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawn as spawnReal, type ChildProcess } from 'node:child_process';
 import type { Duplex } from 'node:stream';
-import { CFG, saveCfg } from './config.ts';
+import { CFG, DATA, HOME, saveCfg } from './config.ts';
 
 export type Servidor = { id: string; nombre: string; url?: string; ssh?: string; puerto?: number; token: string; at: number };
 type Nuevo = { nombre: string; url?: string; ssh?: string; puerto?: number; password: string };
 
 // ---------- túnel SSH ----------
+/** La clave SSH propia de Orquesta (se crea la primera vez). La privada no sale de esta máquina. */
+export function claveSsh(): { ruta: string; publica: string } {
+  const ruta = path.join(DATA, 'ssh', 'id_ed25519');
+  if (!fs.existsSync(ruta)) {
+    fs.mkdirSync(path.dirname(ruta), { recursive: true, mode: 0o700 });
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'orquesta', '-f', ruta], { stdio: 'ignore' });
+  }
+  return { ruta, publica: fs.readFileSync(`${ruta}.pub`, 'utf8').trim() };
+}
+
+/** Claves con las que probar: las de siempre de ~/.ssh (al pasar `-i`, ssh deja de probarlas solo) y la de Orquesta. */
+function identidades(): string[] {
+  const l = ['id_ed25519', 'id_ecdsa', 'id_rsa'].map((f) => path.join(HOME, '.ssh', f)).filter((f) => fs.existsSync(f));
+  try { l.push(claveSsh().ruta); } catch { /* sin ssh-keygen: se prueba con lo que haya */ }
+  return l.flatMap((f) => ['-i', f]);
+}
+
+/** Orden para autorizar la clave de Orquesta, que se pega en un ordenador que ya entra en ese servidor. */
+export const comandoAutorizar = (host: string, publica: string) =>
+  `ssh ${host} "mkdir -p ~/.ssh && (echo; echo '${publica}') >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"`;
+
+/** El error de `ssh`, en claro. Si lo que falta es la clave, lleva en `autorizar` la orden que lo arregla. */
+export function explicaSsh(err: string, host: string): Error & { autorizar?: string } {
+  const t = err.trim();
+  if (/Permission denied|Too many authentication failures/i.test(t)) {
+    const e: Error & { autorizar?: string } = new Error('Esta máquina aún no tiene permiso para entrar por SSH en ese servidor');
+    try { e.autorizar = comandoAutorizar(host, claveSsh().publica); } catch { /* sin ssh-keygen */ }
+    return e;
+  }
+  if (/Host key verification failed|IDENTIFICATION HAS CHANGED/i.test(t)) return new Error('La identidad de ese servidor ha cambiado desde la última vez. Si lo has reinstalado, borra su línea de ~/.ssh/known_hosts en esta máquina');
+  if (/Connection refused/i.test(t)) return new Error('Ese servidor rechaza la conexión SSH: ¿usa otro puerto?');
+  if (/timed out|No route to host|unreachable/i.test(t)) return new Error('Ese servidor no responde por SSH: ¿está encendido y es esa la dirección?');
+  if (/Could not resolve/i.test(t)) return new Error('No se encuentra ese servidor: revisa el nombre');
+  return new Error(t || 'El túnel SSH se ha cerrado');
+}
+
 /** Argumentos de `ssh` para un túnel local → Orquesta remota. Sin preguntas (BatchMode) y sin dejar colar opciones. */
 export function sshArgs(host: string, local: number, remoto: number): string[] {
   if (!/^[A-Za-z0-9_.@:[\]-]+$/.test(host) || host.startsWith('-')) throw new Error('El host SSH no es válido');
-  return ['-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+  return ['-N', ...identidades(), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
     '-o', 'ConnectTimeout=10', '-L', `127.0.0.1:${local}:127.0.0.1:${remoto}`, '--', host];
 }
 
@@ -31,7 +69,7 @@ const esperarPuerto = async (port: number, ms = 15e3) => {
     if (ok) return;
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error('El túnel SSH no llega a abrirse (¿hay clave SSH sin contraseña para ese host?)');
+  throw new Error('El túnel SSH no llega a abrirse');
 };
 
 type TunelOpts = { spawn?: (cmd: string, args: string[]) => ChildProcess; puerto?: () => Promise<number>; espera?: (intento: number) => number; listo?: (port: number) => Promise<void> };
@@ -53,16 +91,23 @@ export class Tunel {
     this.proc = p;
     let err = '';
     p.stderr?.on('data', (d) => { err = (err + d).slice(-500); });
-    p.on('exit', () => {
+    let caido!: (e: Error) => void;
+    const caida = new Promise<never>((_, ko) => { caido = ko; });
+    caida.catch(() => {}); // si se cae ya abierto, lo cuenta `error`
+    const fin = () => {
       if (this.proc !== p) return;
       this.proc = null;
-      this.error = err.trim() || 'El túnel SSH se ha cerrado';
+      const e = explicaSsh(err, this.host);
+      this.error = e.message;
+      caido(e);
       if (this.parado) return;
       const ms = (this.o.espera || ((n) => Math.min(30e3, 1e3 * 2 ** n)))(this.intentos++);
       this.timer = setTimeout(() => { this.start().catch(() => {}); }, ms);
       this.timer.unref?.();
-    });
-    await (this.o.listo || esperarPuerto)(this.port);
+    };
+    p.on('error', (e) => { err ||= e.message; fin(); }); // p. ej. no hay `ssh` instalado
+    p.on('close', fin); // 'close' y no 'exit': así ya se ha leído todo el error
+    await Promise.race([(this.o.listo || esperarPuerto)(this.port), caida]);
     this.intentos = 0;
     this.error = null;
   }
@@ -126,7 +171,7 @@ export async function loginRemoto(url: string, password: string): Promise<string
   const u = new URL('/login', url);
   const r = await new Promise<http.IncomingMessage>((ok, ko) => {
     const q = mod(u).request(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 15e3 }, ok);
-    q.on('error', (e) => ko(new Error(`No se puede llegar a ${url}: ${e.message}`)));
+    q.on('error', (e) => ko(Object.assign(new Error(`No se puede llegar a ${url}: ${e.message}`), { sinOrquesta: true })));
     q.on('timeout', () => q.destroy(new Error('no responde')));
     q.end(new URLSearchParams({ password }).toString());
   });
@@ -134,7 +179,7 @@ export async function loginRemoto(url: string, password: string): Promise<string
   const cookie = ([] as string[]).concat(r.headers['set-cookie'] || []).map((c) => c.match(/^orq=([^;]+)/)?.[1]).find(Boolean);
   if (cookie) return cookie;
   if (String(r.headers.location || '').includes('e=2')) throw new Error('Demasiados intentos en ese servidor: espera unos minutos');
-  throw new Error('La contraseña de esa Orquesta no es correcta');
+  throw new Error('La contraseña de esa Orquesta no es correcta (no es la de root: es la que usas para entrar en la Orquesta de ese servidor)');
 }
 
 const lista = (): Servidor[] => CFG.servidores || [];
@@ -160,8 +205,9 @@ export async function añadirServidor(n: Nuevo): Promise<Servidor> {
   else { s.ssh = n.ssh!.trim(); s.puerto = Number(n.puerto) || 18110; sshArgs(s.ssh, 1, s.puerto); }
   try {
     s.token = await loginRemoto(await destino(s), n.password || '');
-  } catch (e) {
+  } catch (e: any) {
     tuneles.get(s.id)?.stop(); tuneles.delete(s.id);
+    if (s.ssh && e.sinOrquesta) throw new Error(`El SSH funciona, pero en ese servidor no responde ninguna Orquesta en el puerto ${s.puerto}. ¿Está instalada y en marcha?`);
     throw e;
   }
   guardar([...lista(), s]);
