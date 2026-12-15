@@ -61,14 +61,24 @@ Desde el selector de modelo o el menú de la sesión, «Cambiar de agente…» p
 
 ## Varios servidores
 
-Cada máquina lleva su propia Orquesta, con su cuenta de Claude, sus agentes y sus proyectos. Desde el selector de arriba a la izquierda (el nombre de la máquina) puedes **añadir otros servidores** y cambiar entre ellos sin salir de la app:
+Cada servidor lleva su propia Orquesta, con su cuenta de Claude, sus agentes, sus proyectos y sus sesiones, y no depende de los demás.
 
-- **Por SSH:** el servidor principal abre un túnel SSH hasta el otro y lo mantiene vivo. Entra con las claves de `~/.ssh` de esa máquina o con una propia de Orquesta (`~/.orquesta/ssh`); si ninguna tiene permiso, al conectar te da la orden para autorizarla, que pegas en un ordenador que ya entre en ese servidor. La identidad de un servidor nuevo se acepta la primera vez; si luego cambia, no se conecta. Puedes usar `usuario@host` o un alias de `~/.ssh/config`.
-- **Por URL:** si el otro servidor es accesible directamente, por ejemplo por Tailscale (`http://taren:18110`).
+**En la app de escritorio**, la lista de servidores vive en tu ordenador y es él quien se conecta a cada uno. Desde el selector de arriba a la izquierda cambias de servidor o añades otro:
 
-La contraseña de la otra Orquesta se usa una sola vez para entrar; luego solo se guarda su credencial, en `~/.orquesta/config.json` (privado). Todo pasa por el servidor principal, así que basta con iniciar sesión en él, también desde el móvil o la app de escritorio. Los avisos push de momento solo llegan del principal.
+- **Por SSH** (`usuario@host`, `usuario@host:puerto` o un alias de `~/.ssh/config`): usa el `ssh` y las claves de tu ordenador. Si el servidor está vacío, instala Orquesta con [`scripts/instalar.sh`](scripts/instalar.sh); si ya la tiene, entra sin pedirte la contraseña, porque la lee por SSH. No abre nada a internet: todo va por un túnel que se rehace solo si se corta. Hace falta entrar con clave, no con la contraseña del servidor.
+- **Por dirección**: la de un servidor al que llegas directamente, por ejemplo por Tailscale.
+
+**En el móvil o en el navegador** no hay SSH: abre la dirección de cada servidor en tu tailnet (ver Instalación) y guárdala como app. También puedes llegar a otros servidores a través de uno de ellos, con «Añadir servidor…» en su selector: en ese caso es ese servidor el que se conecta al otro, por SSH con sus propias claves (`~/.ssh` o `~/.orquesta/ssh`) o por URL, y tiene que estar encendido. La contraseña de la otra Orquesta se usa una sola vez; luego solo se guarda su credencial, en `~/.orquesta/config.json` (privado).
 
 ## Instalación
+
+Lo más fácil es añadir el servidor desde la app de escritorio. Dentro del propio servidor, lo mismo con una orden (hace falta `curl`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Molina8/orquesta/main/scripts/instalar.sh | bash
+```
+
+O a mano:
 
 ```sh
 git clone https://github.com/Molina8/orquesta.git ~/orquesta

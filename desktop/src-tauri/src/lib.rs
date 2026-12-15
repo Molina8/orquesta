@@ -1,17 +1,19 @@
-// Orquesta de escritorio: una ventana que carga tu Orquesta del mini PC, con menú propio,
+// Orquesta de escritorio: una ventana que abre tus servidores (ver servidores.rs), con menú propio,
 // notificaciones del sistema, icono en la bandeja, atajo global (Ctrl+Alt+O) y recuerdo del tamaño de la ventana.
 // Cerrar la ventana la esconde en la bandeja para que los avisos sigan llegando; «Salir» la cierra de verdad.
 // La app se actualiza sola (ver actualizador.rs): descarga en segundo plano y tú eliges cuándo instalar.
 mod actualizador;
+mod servidores;
+mod ssh;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WindowEvent};
 
-/// Página local de inicio (elegir servidor). En Windows el origen local es http://tauri.localhost.
-fn launcher_url() -> tauri::Url {
-    let base = if cfg!(windows) { "http://tauri.localhost/index.html?cambiar=1" } else { "tauri://localhost/index.html?cambiar=1" };
-    base.parse().expect("url local")
+/// Página local de inicio (tus servidores). En Windows el origen local es http://tauri.localhost.
+fn inicio(consulta: &str) -> tauri::Url {
+    let base = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
+    format!("{base}/index.html?{consulta}").parse().expect("url local")
 }
 
 fn show_main(app: &AppHandle) {
@@ -29,13 +31,18 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(servidores::Estado::default())
+        .invoke_handler(tauri::generate_handler![
+            servidores::mis_servidores, servidores::ir_a_inicio, servidores::lista, servidores::anadir_url, servidores::comprobar_ssh,
+            servidores::instalar_ssh, servidores::anadir_ssh, servidores::quitar, servidores::conectar
+        ])
         .setup(|app| {
             // El mismo aviso de actualización en el menú de la app y en el de la bandeja.
             let act_menu = MenuItemBuilder::with_id(actualizador::ID, actualizador::texto_inicial()).build(app)?;
             let act_bandeja = MenuItemBuilder::with_id(actualizador::ID, actualizador::texto_inicial()).build(app)?;
             app.manage(actualizador::Estado::new(vec![act_menu.clone(), act_bandeja.clone()]));
             let app_menu = SubmenuBuilder::new(app, "Orquesta")
-                .text("servidor", "Cambiar servidor…")
+                .text("servidor", "Servidores…")
                 .text("recargar", "Recargar")
                 .item(&act_menu)
                 .separator()
@@ -56,7 +63,7 @@ pub fn run() {
                 if event.id().as_ref() == actualizador::ID { return actualizador::pulsar(app); }
                 let Some(win) = app.get_webview_window("main") else { return };
                 match event.id().as_ref() {
-                    "servidor" => { let _ = win.navigate(launcher_url()); }
+                    "servidor" => { let _ = win.navigate(inicio("cambiar=1")); }
                     "recargar" => { let _ = win.eval("location.reload()"); }
                     _ => {}
                 }
@@ -121,6 +128,7 @@ pub fn run() {
         if let tauri::RunEvent::Reopen { .. } = event {
             show_main(app);
         }
+        if let tauri::RunEvent::Exit = event { app.state::<servidores::Estado>().cerrar(); }
         let _ = (app, event);
     });
 }

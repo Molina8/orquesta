@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api, toast } from '../store';
 import { cambiarServidor, servidorActual } from '../servidor';
+import { irAInicio, servidoresApp, type ServidorApp } from '../native';
 import { MenuItem, Modal, ask } from './ui';
 import { Icon } from '../icons';
 import { abrirAjustes } from '../ajustes-estado';
@@ -19,27 +20,45 @@ export function NuevoServidorDialog() {
 
 const cargar = () => api<Vista>('/api/servidores');
 
+/** La lista de la app de escritorio (undefined: aún no se sabe; null: no es la app, o es antigua). */
+function useServidoresApp() {
+  const [l, setL] = useState<ServidorApp[] | null>();
+  useEffect(() => { servidoresApp().then(setL); }, []);
+  return l;
+}
+
+/** Cómo se llama el servidor en el que estás: en la app de escritorio, con el nombre que le pusiste tú. */
+export function useNombreServidor(maquina: string) {
+  const l = useServidoresApp();
+  return (!servidorActual() && l?.find((s) => s.actual)?.nombre) || maquina;
+}
+
 /** El selector de máquina: solo para cambiar entre ellas o añadir otra. Quitar y renombrar, en Ajustes › Otras máquinas. */
 export function ServidoresMenu({ close }: { close: () => void }) {
   const [v, setV] = useState<Vista | null>(null);
   useEffect(() => { cargar().then(setV).catch(() => {}); }, []);
+  const enApp = useServidoresApp();
   const actual = servidorActual();
-  if (!v) return <div className="mh">Servidores</div>;
+  if (!v || enApp === undefined) return <div className="mh">Servidores</div>;
   return <>
     <div className="mh">Servidores</div>
-    <MenuItem icon="server" label={<span className="srv-l">{v.local}<span className="srv-dot" /></span>} hint="Principal · esta máquina" on={!actual} onClick={() => { close(); if (actual) cambiarServidor(''); }} />
+    {enApp ? enApp.map((s) => <MenuItem key={s.id} icon="server" label={s.nombre} on={s.actual && !actual}
+      onClick={() => { close(); if (!s.actual) irAInicio({ entrar: s.id }); else if (actual) cambiarServidor(''); }} />)
+    : <MenuItem icon="server" label={<span className="srv-l">{v.local}<span className="srv-dot" /></span>} hint="Principal · esta máquina" on={!actual} onClick={() => { close(); if (actual) cambiarServidor(''); }} />}
+    {enApp && v.servidores.length > 0 && <div className="mh">A través de {v.local}</div>}
     {v.servidores.map((s) => <MenuItem key={s.id} icon="server" label={<span className="srv-l">{s.nombre}<span className={'srv-dot' + (s.error ? ' off' : '')} /></span>}
       hint={s.error ? `Sin conexión: ${s.error}` : s.via === 'ssh' ? `Por SSH · ${s.donde}` : s.donde}
       on={actual === s.id} onClick={() => { close(); if (actual !== s.id) cambiarServidor(s.id); }} />)}
     <div className="sep" />
-    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => { close(); abrirNuevo(true); }} />
-    <MenuItem icon="settings" label="Gestionar servidores" hint="En Ajustes" onClick={() => { close(); abrirAjustes('maquinas'); }} />
+    <MenuItem icon="plus" label="Añadir servidor…" onClick={() => { close(); if (enApp) irAInicio({ nuevo: true }); else abrirNuevo(true); }} />
+    <MenuItem icon="settings" label="Gestionar servidores" hint={enApp ? undefined : 'En Ajustes'} onClick={() => { close(); if (enApp) irAInicio(); else abrirAjustes('maquinas'); }} />
   </>;
 }
 
 /** Ajustes › Otras máquinas: la lista completa, entrar en una, quitarla o añadir otra. */
 export function Maquinas() {
   const [v, setV] = useState<Vista | null>(null);
+  const enApp = useServidoresApp();
   const load = () => cargar().then(setV).catch(() => {});
   useEffect(() => { load(); }, []);
   const actual = servidorActual();
@@ -67,7 +86,7 @@ export function Maquinas() {
           <button className="btn icon" title={`Quitar ${s.nombre}`} aria-label={`Quitar ${s.nombre}`} onClick={() => quitar(s)}><Icon n="trash" size={14} /></button>
         </div>
       ))}
-      <button className="limit aj-plegable" style={{ color: 'var(--work)' }} onClick={() => abrirNuevo(true)}><Icon n="plus" size={13} /><span className="lb">Añadir servidor</span></button>
+      <button className="limit aj-plegable" style={{ color: 'var(--work)' }} onClick={() => (enApp ? irAInicio({ nuevo: true }) : abrirNuevo(true))}><Icon n="plus" size={13} /><span className="lb">Añadir servidor</span></button>
     </div>
     <div className="aj-nota">Otras máquinas con Orquesta instalada, cada una con su cuenta y sus proyectos. Cambias entre ellas desde el selector de arriba a la izquierda.</div>
   </>;

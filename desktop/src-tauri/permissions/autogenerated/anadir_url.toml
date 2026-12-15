@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-anadir-url"
+description = "Enables the anadir_url command without any pre-configured scope."
+commands.allow = ["anadir_url"]
+
+[[permission]]
+identifier = "deny-anadir-url"
+description = "Denies the anadir_url command without any pre-configured scope."
+commands.deny = ["anadir_url"]

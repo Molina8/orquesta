@@ -14,6 +14,7 @@ import { openViewer } from './Media';
 import { descargar, urlDescarga } from '../descargar';
 import { Markdown } from './Markdown';
 import { EVENTO_VISTA, PREVIEW_KEY } from '../enlaces';
+import { baseVistaPrevia } from '../servidor';
 import { EncargosPanel, encargosDecidido } from './Batutas';
 
 export type PanelKind = 'terminal' | 'cambios' | 'archivos' | 'web' | 'encargos';
@@ -262,8 +263,7 @@ function WebPanel({ s, head }: { s: Session; head: Head }) {
     const m = JSON.parse(localStorage.getItem(PREVIEW_KEY) || '{}'); if (n) m[s.id] = n; else delete m[s.id];
     localStorage.setItem(PREVIEW_KEY, JSON.stringify(m)); setPort(n); setGen((g) => g + 1);
   };
-  // Entrando directo a la máquina (sin Tailscale) se usa el puerto interno.
-  const base = data ? `${location.protocol}//${location.hostname}:${location.port === String(data.mainLocal) ? data.localPort : data.publicPort}` : '';
+  const base = data ? baseVistaPrevia(location, data) : '';
   const src = port && base ? `${base}/__orquesta/puerto/${port}` : '';
   // Seleccionar un elemento de la página: el visor (otro origen) nos manda su selector y su HTML.
   const frame = useRef<HTMLIFrameElement>(null);

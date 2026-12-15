@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mis-servidores"
+description = "Enables the mis_servidores command without any pre-configured scope."
+commands.allow = ["mis_servidores"]
+
+[[permission]]
+identifier = "deny-mis-servidores"
+description = "Denies the mis_servidores command without any pre-configured scope."
+commands.deny = ["mis_servidores"]

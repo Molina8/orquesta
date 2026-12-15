@@ -49,6 +49,7 @@ pub fn pulsar(app: &AppHandle) {
     let lista = app.state::<Estado>().lista.lock().unwrap().take();
     match lista {
         Some((u, bytes)) => {
+            app.state::<crate::servidores::Estado>().cerrar(); // aquí la app puede cerrarse sin pasar por «salir»
             // En Windows, install() abre el instalador y cierra la app él solo; en macOS hay que reiniciar.
             if let Err(e) = u.install(&bytes) {
                 avisar(app, "No se pudo instalar la actualización", &e.to_string());

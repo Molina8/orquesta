@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quitar"
+description = "Enables the quitar command without any pre-configured scope."
+commands.allow = ["quitar"]
+
+[[permission]]
+identifier = "deny-quitar"
+description = "Denies the quitar command without any pre-configured scope."
+commands.deny = ["quitar"]
