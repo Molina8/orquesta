@@ -23,6 +23,7 @@ import * as B from './boveda.ts';
 import * as R from './rutinas.ts';
 import * as BT from './batutas.ts';
 import * as BTT from './batutas-trabajo.ts';
+import { ponerZona } from './zona.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
 import { panic, releaseBrake, serverReport, startMonitor, limits, raicesSesiones } from './monitor.ts';
 import { procesosAhora } from './procesos.ts';
@@ -451,6 +452,7 @@ const depsRutina: BTT.DepsRutina = {
   error: (r) => { const t = S.sessions.get(r.id)?.transcript.visible.at(-1); return t?.kind === 'event' && t.event === 'error'; },
   avisar: (titulo, cuerpo, r) => { if (!watched(r.id) && aviso('fallo')) push({ title: titulo, body: cuerpo, url: `/#/s/${r.id}`, tag: r.id }); },
 };
+S.bus.on('rutina-fallo', (b: BT.Batuta, t: BT.Tarea, error: string) => { if (aviso('fallo')) push({ title: `${b.nombre}: no he podido empezar «${t.nombre}»`, body: error.slice(0, 180), url: `/#/b/${b.id}`, tag: 'rutina-' + t.id }); });
 S.bus.on('finished', (s: S.Session) => {
   if (BTT.alTerminarRutina(s, depsRutina)) return;
   if (s.row.parent_id || watched(s.id)) return; // las hijas informan a su directora
@@ -506,6 +508,7 @@ wss.on('connection', (ws: Client) => {
       for (const id of next) if (!ws.subs!.has(id)) { const s = S.sessions.get(id); if (s) { send(ws, { t: 'snapshot', id, ...S.tramo(S.sessionItems(s)) }); if (s.borrador) send(ws, { t: 'borrador', id, text: s.borrador }); } }
       ws.subs = next;
     }
+    if (msg.t === 'zona' && ponerZona(msg.zona)) console.log('zona horaria:', msg.zona);
     if (msg.t === 'ping') send(ws, { t: 'pong' });
     if (msg.t === 'view') ws.viewing = typeof msg.id === 'string' && msg.visible ? msg.id : null;
   });

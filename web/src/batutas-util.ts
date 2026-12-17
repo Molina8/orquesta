@@ -1,7 +1,7 @@
 // Estado de una batuta a partir de sus trabajos (sesiones), sin tocar el DOM: se prueba sin navegador.
 import type { Item, Session } from './store';
 import type { Estado } from './munecos';
-import { indicator, type Indicator } from './util';
+import { indicator, type Indicator, type Punto } from './util';
 
 /** Los trabajos de una batuta, lo último primero. */
 export const ordenTrabajos = (sessions: Session[], batutaId: string) =>
@@ -36,6 +36,13 @@ export function estadoBatuta(trabajos: Session[], items: Record<string, Item[]>)
   if (ultimo && indicator(ultimo, items[ultimo.id]) === 'fail') return { estado: 'falla', aviso: 0 };
   if (ind.includes('done')) return { estado: 'listo', aviso: 0 };
   return { estado: 'reposo', aviso: 0 };
+}
+
+/** Su circulito, como el de las sesiones: azul te necesita, amarillo trabaja, rojo falló, verde terminó sin que lo veas; en reposo, ninguno. */
+export function puntoBatuta(trabajos: Session[], items: Record<string, Item[]>): Punto | null {
+  const { estado } = estadoBatuta(trabajos, items);
+  if (estado === 'trabaja' && trabajos.every((s) => !['working', 'starting'].includes(s.status))) return 'cola';
+  return ({ necesita: 'pregunta', trabaja: 'trabaja', falla: 'falla', listo: 'listo', reposo: null } as const)[estado];
 }
 
 type EnLista = { nombre: string; sort: number; grupo: string | null; fijada: number };
@@ -93,10 +100,15 @@ export function proximaRutina(t: { days: string; time: string; enabled: number; 
   for (let i = 0; i < 8; i++) {
     const d = new Date(ahora); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
     if (!dias.includes(d.getDay())) continue;
-    if (i === 0 && (d.getTime() <= ahora.getTime() || (t.last_run && new Date(t.last_run).toDateString() === ahora.toDateString()))) continue;
+    if (i === 0 && d.getTime() <= ahora.getTime()) continue;
     return { at: d.getTime(), texto: `${i === 0 ? 'hoy' : i === 1 ? 'mañana' : DIAS_CORTOS[d.getDay()]} ${t.time}` };
   }
   return null;
+}
+/** Las rutinas de todas las batutas, por cuándo les toca; las que están en pausa, al final. */
+export function rutinasProgramadas<T extends Parameters<typeof proximaRutina>[0], B extends { tareas: T[] }>(bs: B[], ahora = new Date()) {
+  const at = (t: T) => proximaRutina(t, ahora)?.at ?? Infinity;
+  return bs.flatMap((b) => b.tareas.map((t) => ({ b, t: t as B['tareas'][number] }))).sort((x, y) => { const a = at(x.t), c = at(y.t); return a === c ? 0 : a - c; });
 }
 /** Días de una rutina en corto, de lunes a domingo: «lun, mié, vie», «laborables», «cada día». */
 export function diasCortos(days: string) {

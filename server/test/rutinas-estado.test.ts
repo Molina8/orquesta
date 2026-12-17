@@ -31,7 +31,7 @@ test('rutinas: al terminar avisa solo si no fue OK, y una sola vez', async () =>
   const { tickBatutas, alTerminarRutina } = await import('../src/batutas-trabajo.ts');
   const b = B.guardarBatuta({ ...base, nombre: 'Triángulo' });
   const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'Revisa n8n', days: '2', time: '09:00' });
-  await tickBatutas(new Date(2026, 11, 8, 9, 0), async (o) => (o.rutina === t.id ? { id: 'ses-f' } : { id: 'otra' }));
+  await tickBatutas(new Date(2035, 11, 4, 9, 0), async (o) => (o.rutina === t.id ? { id: 'ses-f' } : { id: 'otra' }));
   const s = { id: 'ses-f', row: { name: 'Ensayo · 8 dic', batuta_rutina: t.id } };
   const avisos: { titulo: string; cuerpo: string }[] = [];
   assert.equal(alTerminarRutina(s, deps('**Resumen:** n8n caído desde las 3:00.\nEstado: FALLO', avisos)), true);

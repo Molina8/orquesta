@@ -278,7 +278,7 @@ export const EFFORTS = [
 export const effortLabel = (e?: string | null) => EFFORTS.find((x) => x.id === e)?.label.toLowerCase() || '';
 /** Alias de familia ("opus") a partir de un id o un nombre visible ("claude-opus-5-5", "Opus 5.5"). */
 export const familyOf = (m?: string | null) => (m || '').toLowerCase().match(/(opus|sonnet|haiku|[a-z]+)(?=[\s-]\d|$)/)?.[1] || null;
-export const COLOR_HEX: Record<string, string> = { coral: '#D97757', amber: '#F5B544', green: '#4ADE80', teal: '#2DD4BF', blue: '#7AA2F7', violet: '#9D8CF0', pink: '#F0508C', gray: '#8B9099' };
+export const COLOR_HEX: Record<string, string> = { coral: '#D97757', amber: '#DDAE5A', green: '#74B58C', teal: '#62B0A8', blue: '#7FA3DE', violet: '#9C92CC', pink: '#D2708F', gray: '#8B9099' };
 export const colorBg = (c: string) => `color-mix(in srgb, ${COLOR_HEX[c] || COLOR_HEX.violet} 20%, transparent)`;
 
 // ---------- uso de las suscripciones (ventana de 5 horas y semanal) ----------

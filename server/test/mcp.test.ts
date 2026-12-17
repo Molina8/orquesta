@@ -157,6 +157,14 @@ test('MCP interno: la batuta crea, cambia, lista y borra sus propias rutinas', a
 
   const r = await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { nombre: 'Informe semanal', encargo: 'Haz el informe', dias: ['lunes'], hora: '9:00' } });
   assert.ok(!r.isError, r.content?.[0]?.text);
+  // Contesta con palabras, dice la próxima vez y que, con estos permisos, se parará a pedirlos.
+  assert.match(r.content[0].text, /cada lunes a las 09:00/);
+  assert.match(r.content[0].text, /Próxima vez: lunes/);
+  assert.match(r.content[0].text, /Trabaja sola/);
+  // Otra con el mismo nombre sería un duplicado: le dice cuál cambiar.
+  const doble = await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { nombre: 'informe semanal', encargo: 'Otro', dias: ['martes'], hora: '9:00' } });
+  assert.ok(doble.isError);
+  assert.match(doble.content[0].text, new RegExp(B.tareas(b.id)[0].id));
   let ts = B.tareas(b.id);
   assert.equal(ts.length, 1);
   assert.deepEqual({ n: ts[0].nombre, d: ts[0].days, h: ts[0].time, on: ts[0].enabled }, { n: 'Informe semanal', d: '1', h: '09:00', on: 1 });

@@ -119,7 +119,7 @@ export function SessionIcon({ s, size }: { s?: { id?: string; role?: string | nu
   const ag = s?.agent || 'claude';
   const px = size === 'big' ? 36 : size === 'sm' ? 12 : 15;
   return <span className={['ico', size, dir ? 'dir' : '', s?.status === 'ended' ? 'off' : ''].filter(Boolean).join(' ')} style={dir ? undefined : { ['--c' as any]: COLOR_MARCA[ag] }}>
-    {dir ? <Icon n="batuta" /> : <Marca id={ag} size={px} color={size === 'big' ? '#fff' : 'inherit'} />}
+    {dir ? <Icon n="batuta" /> : <Marca id={ag} size={px} color="inherit" />}
   </span>;
 }
 

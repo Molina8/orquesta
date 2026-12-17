@@ -59,19 +59,17 @@ export function alTerminarRutina(s: Turno, deps: DepsRutina): boolean {
   return true;
 }
 
-/** Cada 30 s: las tareas de las batutas que tocan ahora. */
-export async function tickBatutas(now = new Date(), lanzar: Lanzar = crear) {
+/** Cada 30 s: las tareas de las batutas que tocan ahora. Si una no se puede lanzar, `alFallar` avisa al usuario. */
+export async function tickBatutas(now = new Date(), lanzar: Lanzar = crear, alFallar: (b: B.Batuta, t: B.Tarea, error: string) => void = (b, t, e) => S.bus.emit('rutina-fallo', b, t, e)) {
   for (const t of B.tareas()) {
-    const v = B.toca(t, now);
-    if (v === 'no') continue;
+    if (!B.toca(t, now)) continue;
     B.marcarTarea(t.id, { last_run: now.getTime() });
-    if (v === 'tarde') continue;
     const b = B.batuta(t.batuta_id);
     if (!b) continue;
     try {
       await abrirRutina(b, t, lanzar);
       console.log('batuta', b.nombre, '→', t.nombre);
-    } catch (e: any) { console.error('batuta', b.nombre, t.nombre, e.message); }
+    } catch (e: any) { console.error('batuta', b.nombre, t.nombre, e.message); alFallar(b, t, e.message); }
   }
 }
 

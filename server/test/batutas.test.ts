@@ -96,13 +96,42 @@ test('batutas: tareas programadas; tocan a su hora, una vez al día y sin recupe
   assert.throws(() => B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'x', days: '', time: '08:00' }), /día/i);
   const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'Comprueba todo', days: '1,2,3,4,5', time: '08:00' });
   assert.equal(B.tareas(b.id).length, 1);
-  const lunes = (h: number, m = 0) => new Date(2026, 11, 7, h, m); // 7-12-2026 es lunes
-  assert.equal(B.toca(t, lunes(7, 59)), 'no');
-  assert.equal(B.toca(t, lunes(8, 0)), 'si');
-  assert.equal(B.toca({ ...t, last_run: lunes(8, 0).getTime() }, lunes(9)), 'no');
-  assert.equal(B.toca(t, lunes(11)), 'tarde');
-  assert.equal(B.toca(t, new Date(2026, 11, 6, 9)), 'no'); // domingo
-  assert.equal(B.toca({ ...t, enabled: 0 }, lunes(8)), 'no');
+  const lunes = (h: number, m = 0) => new Date(2035, 11, 3, h, m); // 3-12-2035 es lunes (en el futuro: la rutina ya existía)
+  assert.equal(B.toca(t, lunes(7, 59)), false);
+  assert.equal(B.toca(t, lunes(8, 0)), true);
+  assert.equal(B.toca({ ...t, last_run: lunes(8, 0).getTime() }, lunes(9)), false);
+  assert.equal(B.toca(t, lunes(11)), false, 'con más de 2 horas de retraso (servidor apagado) ya no se recupera');
+  assert.equal(B.toca(t, new Date(2035, 11, 2, 9)), false); // domingo
+  assert.equal(B.toca({ ...t, enabled: 0 }, lunes(8)), false);
+  // Cambiada de las 8 a las 9 después de hacerse: a las 9 le toca otra vez.
+  assert.equal(B.toca({ ...t, time: '09:00', last_run: lunes(8, 0).getTime() }, lunes(9)), true);
+});
+
+test('rutinas: creada, cambiada de hora o reactivada pasada su hora, espera a la próxima vez', async () => {
+  const B = await import('../src/batutas.ts');
+  const b = B.guardarBatuta({ ...base });
+  const lunes = (h: number, m = 0) => new Date(2035, 11, 3, h, m);
+  const t = { ...B.guardarTarea({ batuta_id: b.id, nombre: 'Instagram', encargo: 'x', days: '0,1,2,3,4,5,6', time: '11:00' }), desde: lunes(11, 30).getTime() };
+  assert.equal(B.toca(t, lunes(11, 31)), false, 'se creó después de las 11:00: hoy no');
+  assert.equal(B.toca(t, new Date(2035, 11, 4, 11, 0)), true, 'mañana sí');
+  // Cambiar el encargo no mueve el «desde»; cambiar la hora o reactivarla, sí.
+  const f = B.guardarTarea({ batuta_id: b.id, nombre: 'Otra', encargo: 'x', days: '1', time: '11:00' });
+  const antes = f.desde!;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(B.guardarTarea({ ...f, encargo: 'y' }).desde, antes);
+  assert.ok(B.guardarTarea({ ...f, time: '12:00' }).desde! > antes);
+  const pausada = B.guardarTarea({ ...f, enabled: 0 });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(B.guardarTarea({ ...pausada, enabled: 1 }).desde! > pausada.desde!);
+});
+
+test('rutinas: proxima dice cuándo toca, saltando la de hoy si ya pasó', async () => {
+  const B = await import('../src/batutas.ts');
+  const t = (o: object) => ({ days: '1,3,5', time: '09:00', enabled: 1, ...o });
+  const lunes = (h: number) => new Date(2035, 11, 3, h);
+  assert.equal(B.proxima(t({}), lunes(8))!.getTime(), lunes(9).getTime());
+  assert.equal(B.proxima(t({}), lunes(10))!.getTime(), new Date(2035, 11, 5, 9).getTime());
+  assert.equal(B.proxima(t({ enabled: 0 }), lunes(8)), null);
 });
 
 test('batutas: borrar una batuta quita su cuaderno, sus tareas y su carpeta', async () => {
@@ -132,7 +161,7 @@ test('batutas: el programador lanza la tarea que toca con el modelo de las progr
   const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Ensayo', encargo: 'Comprueba', days: '1', time: '08:00' });
   const tarde = B.guardarTarea({ batuta_id: b.id, nombre: 'Copia', encargo: 'Copia', days: '1', time: '03:00' });
   const lanzadas: any[] = [];
-  const lunes8 = new Date(2026, 11, 7, 8, 1);
+  const lunes8 = new Date(2035, 11, 3, 8, 1);
   await tickBatutas(lunes8, async (o) => { lanzadas.push(o); return { id: 'ses-1' }; });
   const mias = lanzadas.filter((o) => o.batutaId === b.id);
   assert.equal(mias.length, 1);
@@ -142,11 +171,21 @@ test('batutas: el programador lanza la tarea que toca con el modelo de las progr
   assert.equal(mias[0].rutina, t.id);
   const hecha = B.tareas(b.id).find((x) => x.id === t.id)!;
   assert.equal(hecha.last_session, 'ses-1');
-  // La de las 03:00 iba con más de 2 horas de retraso: se marca sin lanzarla.
-  assert.ok(B.tareas(b.id).find((x) => x.id === tarde.id)!.last_run);
+  // La de las 03:00 iba con más de 2 horas de retraso: ni se lanza ni figura como hecha.
+  assert.equal(B.tareas(b.id).find((x) => x.id === tarde.id)!.last_run, null);
   lanzadas.length = 0;
-  await tickBatutas(new Date(2026, 11, 7, 8, 2), async (o) => { lanzadas.push(o); return { id: 'ses-2' }; });
+  await tickBatutas(new Date(2035, 11, 3, 8, 2), async (o) => { lanzadas.push(o); return { id: 'ses-2' }; });
   assert.equal(lanzadas.filter((o) => o.batutaId === b.id).length, 0);
+});
+
+test('rutinas: si no se puede lanzar, se avisa al usuario', async () => {
+  const B = await import('../src/batutas.ts');
+  const { tickBatutas } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Gong' });
+  B.guardarTarea({ batuta_id: b.id, nombre: 'Rota', encargo: 'x', days: '4', time: '08:00' });
+  const fallos: string[] = [];
+  await tickBatutas(new Date(2035, 11, 6, 8, 0), async () => { throw new Error('No hay proyecto'); }, (bt, t, e) => { if (bt.id === b.id) fallos.push(`${bt.nombre}/${t.nombre}: ${e}`); });
+  assert.deepEqual(fallos, ['Gong/Rota: No hay proyecto']);
 });
 
 test('batutas: si cambia código, lo hace en su propia rama y carpeta, con pull request y sin fusionar sin validación', async () => {

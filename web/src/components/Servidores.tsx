@@ -72,7 +72,7 @@ export function Maquinas() {
     <div className="limits">
       <div className="limit">
         <Icon n="server" size={16} />
-        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{v.local} <span className="aj-pill ok">Principal</span></div><div className="lh">Esta máquina</div></div>
+        <div style={{ minWidth: 0, flex: 1 }}><div className="lb">{v.local} <span className="aj-pill">Principal</span></div><div className="lh">Esta máquina</div></div>
         {actual ? <button className="btn" onClick={() => cambiarServidor('')}>Entrar</button> : <span className="lh">Estás aquí</span>}
       </div>
       {v.servidores.map((s) => (

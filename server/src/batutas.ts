@@ -23,6 +23,8 @@ db.exec(`
 
 // Su chat (una sesión que dura siempre) y su sitio en la lista.
 for (const c of ['chat_id TEXT', 'grupo TEXT', 'fijada INTEGER NOT NULL DEFAULT 0']) { try { db.exec(`ALTER TABLE batutas ADD COLUMN ${c}`); } catch { /* ya existe */ } }
+// Desde cuándo cuenta una rutina (al crearla, cambiarla de hora o reactivarla): lo anterior no está pendiente.
+try { db.exec('ALTER TABLE batuta_tareas ADD COLUMN desde INTEGER'); } catch { /* ya existe */ }
 // Rutinas lanzadas que aún no han dicho cómo fueron (sobrevive a un reinicio).
 db.exec('CREATE TABLE IF NOT EXISTS rutina_marcha (session_id TEXT PRIMARY KEY, tarea_id TEXT NOT NULL, at INTEGER NOT NULL)');
 
@@ -45,7 +47,7 @@ export type Batuta = {
   chat_id: string | null; grupo: string | null; fijada: number;
 };
 export type Nota = { id: string; batuta_id: string; texto: string; at: number };
-export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number };
+export type Tarea = { id: string; batuta_id: string; nombre: string; encargo: string; days: string; time: string; enabled: number; last_run: number | null; last_session: string | null; created_at: number; desde?: number | null };
 export type Skill = { nombre: string; descripcion: string; contenido: string };
 
 const deFila = (f: Fila | undefined): Batuta | undefined => {
@@ -142,8 +144,8 @@ export function instruccionesDeBatuta(b: Batuta, proyectos: { name: string; path
   const sk = skills(b.id);
   return [
     `# Eres la batuta «${b.nombre}»${b.rol ? ` (${b.rol})` : ''}`,
-    'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Las rutinas las creas, cambias y borras tú con `rutina_guardar`, `rutinas_programadas` y `rutina_borrar` (servidor MCP `orquesta`); el usuario las ve en tu panel. Nunca uses para esto las tareas programadas de Claude Code (CronCreate, /schedule, /loop): el usuario no las ve y se pierden. No digas que has creado una rutina sin haber llamado a `rutina_guardar`. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
-    '## Te gestionas tú\n\nTus rutinas, tus skills y tu cuaderno son tuyos: créalos, cámbialos y bórralos tú con tus herramientas del servidor MCP `orquesta`, sin pedirle al usuario que lo haga en el panel. Cuando el usuario te pida programar algo, hazlo con `rutina_guardar` y confírmaselo con lo que te devuelva. Cuando veas que repites un procedimiento (publicar en el blog, preparar un informe…), guárdalo como skill con `skill_guardar` (`skills_propias` las lista, `skill_borrar` las quita) para hacerlo igual la próxima vez; tus rutinas también las usan. Borra rutinas o skills solo si el usuario lo pide o si las sustituyes por otras. Lo que no puedes tocar es tu propia configuración (nombre, instrucciones, proyectos, modelo y permisos): eso lo cambia el usuario en tu ficha.',
+    'Eres un asistente fijo del usuario, no una sesión suelta. Hablas con él en tu chat, que dura siempre; tus tareas programadas (rutinas) se hacen aparte, cada una en su propia conversación, y puedes consultar cómo fueron con `rutinas_recientes`. Las rutinas las creas, cambias y borras tú con `rutina_guardar`, `rutinas_programadas` y `rutina_borrar` (servidor MCP `orquesta`); el usuario las ve en tu panel. Nunca uses para esto las tareas programadas de Claude Code (CronCreate, /schedule, /loop): el usuario no las ve y se pierden. No digas que has creado una rutina sin haber llamado a `rutina_guardar`. Las horas son las del usuario, tal como te las dice: no las conviertas aunque el reloj del servidor vaya en otra zona. Lo que aprendas y quieras recordar lo guardas en tu cuaderno (`cuaderno_leer` te da la versión al día).',
+    '## Te gestionas tú\n\nTus rutinas, tus skills y tu cuaderno son tuyos: créalos, cámbialos y bórralos tú con tus herramientas del servidor MCP `orquesta`, sin pedirle al usuario que lo haga en el panel. Cuando el usuario te pida programar algo, hazlo con `rutina_guardar` y confírmaselo con lo que te devuelva (cuándo toca la próxima vez y, si lo dice, que se parará a pedir permisos). Antes de crear una, mira en `rutinas_programadas` si ya tienes otra que haga lo mismo y cámbiala. Cuando veas que repites un procedimiento (publicar en el blog, preparar un informe…), guárdalo como skill con `skill_guardar` (`skills_propias` las lista, `skill_borrar` las quita) para hacerlo igual la próxima vez; tus rutinas también las usan. Borra rutinas o skills solo si el usuario lo pide o si las sustituyes por otras. Lo que no puedes tocar es tu propia configuración (nombre, instrucciones, proyectos, modelo y permisos): eso lo cambia el usuario en tu ficha.',
     b.instrucciones ? `## Tus instrucciones\n\n${b.instrucciones}` : '',
     `## Tus proyectos\n\n${proyectos.map((p, i) => `- ${p.name}: \`${p.path}\`${i === 0 ? ' (principal: aquí empiezas)' : ''}`).join('\n')}\n\nTrabaja solo en estas carpetas salvo que el usuario te pida otra cosa.`,
     `## Tu cuaderno\n\n${ns.length ? ns.map((n) => `- (${n.id}) ${n.texto}`).join('\n') : '(vacío todavía)'}\n\nCuando descubras algo que te servirá en el próximo trabajo (cómo está montado algo, qué falló y cómo se arregló, una preferencia del usuario), apúntalo con \`cuaderno_apuntar\`, en una frase. Si una nota ya no vale, bórrala con \`cuaderno_olvidar\`. No apuntes lo que ya está en el código o en git.`,
@@ -181,7 +183,7 @@ Revisar, leer logs o mirar cómo va algo lo haces en la carpeta del proyecto. Pe
 
 1. Crea tu propia copia con una rama nueva desde la principal${p ? `, por ejemplo:\n   \`git -C ${p.path} worktree add ${dir} -b batuta/${n}/<tema> main\`` : ' con `git worktree add`'} (con \`<tema>\` corto, en minúsculas y con guiones).
 2. Trabaja, prueba y haz commit solo en esa carpeta. Las dependencias no se copian: instálalas allí si hacen falta.
-3. Súbela (\`git push -u origin <rama>\`) y abre una pull request contra la principal con \`gh pr create\`, con título y descripción en español y la etiqueta de versión (\`--label patch\` si solo arregla algo, \`minor\` si añade algo nuevo, \`major\` si rompe algo de lo que había, o \`sin versión\`; si el repositorio no tiene esas etiquetas, sin etiqueta): al fusionarla se publica sola una versión según esa etiqueta. Da el enlace en tu resumen y apúntalo con \`cuaderno_apuntar\` para seguirla en próximos trabajos.
+3. Súbela (\`git push -u origin <rama>\`) y abre una pull request contra la principal con \`gh pr create\`, con título y descripción en español, sin firmas de herramientas («Generated with…»), y la etiqueta de versión (\`--label patch\` si solo arregla algo, \`minor\` si añade algo nuevo, \`major\` si rompe algo de lo que había, o \`sin versión\`; si el repositorio no tiene esas etiquetas, sin etiqueta): al fusionarla se publica sola una versión según esa etiqueta. Da el enlace en tu resumen y apúntalo con \`cuaderno_apuntar\` para seguirla en próximos trabajos.
 4. **No la fusiones** hasta que el usuario lo valide. Si pide cambios, más commits en la misma rama. Cuando la valide, fusiónala con \`gh pr merge --merge\`, actualiza la principal en la carpeta del proyecto solo con \`git pull --ff-only\` y borra tu carpeta con \`git worktree remove\`.
 
 Si el proyecto no tiene remoto en GitHub, explica los commits en tu resumen y no fusiones en local hasta que el usuario lo valide.`;
@@ -245,8 +247,10 @@ export function guardarTarea(t: Partial<Tarea>): Tarea {
   const prev = t.id ? (db.prepare('SELECT * FROM batuta_tareas WHERE id = ?').get(t.id) as Tarea | undefined) : undefined;
   const fila: Tarea = { id: prev?.id || crypto.randomUUID().slice(0, 8), batuta_id: t.batuta_id, nombre, encargo, days, time: t.time!,
     enabled: t.enabled === 0 ? 0 : 1, last_run: prev?.last_run ?? null, last_session: prev?.last_session ?? null, created_at: prev?.created_at || Date.now() };
-  db.prepare(`INSERT OR REPLACE INTO batuta_tareas (id, batuta_id, nombre, encargo, days, time, enabled, last_run, last_session, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(fila.id, fila.batuta_id, fila.nombre, fila.encargo, fila.days, fila.time, fila.enabled, fila.last_run, fila.last_session, fila.created_at);
+  const igual = prev && prev.days === fila.days && prev.time === fila.time && prev.enabled === fila.enabled;
+  fila.desde = igual ? prev.desde ?? prev.created_at : Date.now();
+  db.prepare(`INSERT OR REPLACE INTO batuta_tareas (id, batuta_id, nombre, encargo, days, time, enabled, last_run, last_session, created_at, desde)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(fila.id, fila.batuta_id, fila.nombre, fila.encargo, fila.days, fila.time, fila.enabled, fila.last_run, fila.last_session, fila.created_at, fila.desde);
   return fila;
 }
 /** Días como los dice una persona («lunes, miércoles y viernes», ['lun', 'vie'], 'L,X,V', 'laborables', [1, 3]) → '1,3,5' (0 = domingo). */
@@ -277,14 +281,33 @@ export const marcarTarea = (id: string, f: { last_run?: number; last_session?: s
   if (f.last_session !== undefined) db.prepare('UPDATE batuta_tareas SET last_session = ? WHERE id = ?').run(f.last_session, id);
 };
 
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-/** ¿Toca lanzarla ahora? 'tarde' si le tocaba hace más de 2 horas (servidor apagado): se marca hecha sin lanzarla. */
-export function toca(t: Tarea, now = new Date()): 'si' | 'no' | 'tarde' {
-  if (!t.enabled || !t.days.split(',').includes(String(now.getDay())) || hhmm(now) < t.time) return 'no';
-  if (t.last_run && new Date(t.last_run).toDateString() === now.toDateString()) return 'no';
-  const [h, m] = t.time.split(':').map(Number);
-  const due = new Date(now); due.setHours(h, m, 0, 0);
-  return now.getTime() - due.getTime() > 2 * 3600e3 ? 'tarde' : 'si';
+type Horario = { days: string; time: string; enabled: number };
+const aSuHora = (dia: Date, time: string) => { const [h, m] = time.split(':').map(Number); const d = new Date(dia); d.setHours(h, m, 0, 0); return d; };
+/**
+ * ¿Toca lanzarla ahora? Una vez a su hora, hasta 2 horas tarde (servidor apagado). No cuenta la hora de hoy si ya había
+ * pasado cuando se creó, se cambió o se reactivó: espera a la próxima.
+ */
+export function toca(t: Horario & { last_run: number | null; created_at: number; desde?: number | null }, now = new Date()): boolean {
+  if (!t.enabled || !t.days.split(',').includes(String(now.getDay()))) return false;
+  const hora = aSuHora(now, t.time).getTime();
+  return now.getTime() >= hora && now.getTime() - hora <= 2 * 3600e3 && (t.desde ?? t.created_at) <= hora && (t.last_run ?? 0) < hora;
+}
+/** Cuándo le toca la próxima vez; null si está en pausa. */
+export function proxima(t: Horario, now = new Date()): Date | null {
+  if (!t.enabled) return null;
+  for (let i = 0; i < 8; i++) {
+    const dia = new Date(now); dia.setDate(dia.getDate() + i);
+    const d = aSuHora(dia, t.time);
+    if (t.days.split(',').includes(String(d.getDay())) && d > now) return d;
+  }
+  return null;
+}
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+/** Su horario con palabras: «cada lunes y viernes a las 09:00». */
+export function cuandoToca(t: Horario): string {
+  const d = [...new Set(t.days.split(',').map(Number))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  const dias = d.length === 7 ? 'cada día' : `cada ${new Intl.ListFormat('es').format(d.map((x) => DIAS[x]))}`;
+  return `${dias} a las ${t.time}`;
 }
 
 // ---------- cómo fue una rutina ----------
