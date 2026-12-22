@@ -7,7 +7,6 @@ struct ChatVista: View {
     let id: String
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
-    @State private var posicion = ScrollPosition(edge: .bottom)
     @State private var abajo = true
     @State private var subiendo = false
 
@@ -36,10 +35,11 @@ struct ChatVista: View {
         } else { ContentUnavailableView(tienda.lista ? "Esa sesión ya no está" : "Cargando…", systemImage: "bubble.left") }
     }
 
+    private static let fin = "fin"
     private func mensajes(_ s: Sesion) -> some View {
         let items = tienda.items[id], (bloques, _) = agruparChat(items ?? [], s), enviados = tienda.bandeja.filter { $0.sesion == id }, quedan = tienda.antes[id] ?? 0
         let trabaja = s.estado == .trabajando || s.estado == .arrancando
-        return ScrollView {
+        return ScrollViewReader { lector in ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if quedan > 0 {
                     Button(subiendo ? "Cargando mensajes anteriores…" : "Ver mensajes anteriores (\(quedan))") { subiendo = true; Task { await tienda.cargarAnteriores(id); subiendo = false } }.buttonStyle(.plain).font(Letra.boton).foregroundStyle(Tono.t2).disabled(subiendo)
@@ -62,15 +62,15 @@ struct ChatVista: View {
                 if s.estado == .reposo, s.bgTasks > 0 { TareasFondo(s: s) }
             }
             .padding(.horizontal, 18).padding(.vertical, 20).frame(maxWidth: anchoColumna + 36).frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) { Color.clear.frame(height: 1).id(Self.fin) }
         }
-        .scrollPosition($posicion)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.top, for: .alignment)
         // Pegado al final mientras no subas; si subes, lo nuevo no te mueve de donde lees. Al cargar lo anterior, tampoco.
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
             // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
-            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { posicion.scrollTo(edge: .bottom) } }
+            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
         }
@@ -78,10 +78,12 @@ struct ChatVista: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         .overlay(alignment: .bottom) {
-            if !abajo { Button { withAnimation { posicion.scrollTo(edge: .bottom) } } label: { Label("Ir al final", systemImage: "arrow.down").font(Letra.nota).padding(.horizontal, 12).padding(.vertical, 7).background(Tono.alzado, in: .capsule).overlay { Capsule().strokeBorder(Tono.borde2) } }.buttonStyle(.plain).padding(.bottom, 8) }
+            if !abajo { Button { withAnimation { lector.scrollTo(Self.fin, anchor: .bottom) } } label: { Label("Ir al final", systemImage: "arrow.down").font(Letra.nota).padding(.horizontal, 12).padding(.vertical, 7).background(Tono.alzado, in: .capsule).overlay { Capsule().strokeBorder(Tono.borde2) } }.buttonStyle(.plain).padding(.bottom, 8) }
         }
-        .onChange(of: enviados.count) { a, b in if b > a { posicion.scrollTo(edge: .bottom) } }
-        .id(id)
+        .onChange(of: enviados.count) { a, b in if b > a { abajo = true; lector.scrollTo(Self.fin, anchor: .bottom) } }
+        // Al abrirlo, cuando ya se sabe lo que ocupa todo.
+        .task(id: items == nil) { try? await Task.sleep(for: .milliseconds(80)); if items != nil, abajo, !Task.isCancelled { lector.scrollTo(Self.fin, anchor: .bottom) } }
+        .id(id) }
     }
     private func enMarcha(_ b: Bloque?) -> Bool { if case .grupo(let g) = b { g.enMarcha } else { false } }
 }
