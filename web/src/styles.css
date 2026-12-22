@@ -279,6 +279,14 @@ textarea.input { resize: vertical; min-height: 70px; line-height: 1.5; }
 .encargos .sg > .pt { border-color: var(--bg); }
 .act.aviso .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act.aviso { flex-wrap: nowrap; } /* en el móvil, .agent parte línea (tarjetas de Agentes); estos avisos no */
+.aten { flex: none; width: 100%; max-width: 764px; box-sizing: border-box; margin: 0 auto; padding: 8px 32px 4px; }
+.aten-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--t2); min-height: 32px; }
+.aten-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; color: var(--t2); min-height: 32px; }
+.aten-t b { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aten-t .pt { position: static; flex: none; width: 7px; height: 7px; border: 0; }
+.aten-n { display: flex; align-items: center; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aten .ask { max-height: 42vh; overflow: auto; } .aten .ask .cmd { max-height: 16vh; overflow: auto; }
+.aten-f { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 6px 2px 2px; } .aten .bt-link { color: var(--t2); } .aten .bt-link:hover { color: var(--text); }
 .enc-b { position: relative; }
 .enc-b .enc-pt { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; }
 .round.enc-b { width: auto; min-width: 34px; padding: 0 11px; border-radius: 17px; display: flex; gap: 5px; font-size: 13px; color: var(--t2); }
@@ -465,6 +473,7 @@ button.chip:hover { background: var(--s2); }
   .campo-sec .input { font-size: 16px; padding-top: 11px; padding-bottom: 11px; }
   .sec .btns .btn { flex: 1; padding: 10px 14px; }
   .sec-check small { display: none; }
+  .aten { padding: 6px 14px 2px; } .aten .bt-link { min-height: 34px; }
   .todo-wrap { padding: 0 14px; }
   .todo { padding: 8px 0 0; }
   .panel { position: fixed; inset: 0; z-index: 30; border: 0; }

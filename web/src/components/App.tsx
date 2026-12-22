@@ -3,7 +3,7 @@ import { StatusBar } from './StatusBar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon, ProjIcon, glyphOf } from '../icons';
 import { Marca } from '../marcas';
-import { useProyectos, AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, go, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, agentName, act, addOutbox, api, esDirectora, dismiss, getPrefs, getState, go, rutaPrevia, setPrefs, subscribe, toast, usePrefs, useRoute, useStore, type AgentId, type Project, type Session } from '../store';
 import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { NuevoServidorDialog, ServidoresMenu, useNombreServidor } from './Servidores';
 import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
@@ -26,8 +26,8 @@ import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
-import { BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, BotonEncargos, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
-import { panelPara } from '../batutas-util';
+import { AtencionBatuta, BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, BotonEncargos, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
+import { panelPara, rutaDeVuelta } from '../batutas-util';
 
 const mq = matchMedia('(max-width: 820px)');
 const useMobile = () => useSyncExternalStore((l) => { mq.addEventListener('change', l); return () => mq.removeEventListener('change', l); }, () => mq.matches);
@@ -188,6 +188,7 @@ function SessionView({ s, onPath }: { s: Session; onPath: (p: string) => void })
   return <>
     <Chat s={s} onPath={onPath} />
     {s.status === 'ended' && <div className="ended-bar"><Icon n="stop" size={14} />{agentName(s)} está cerrado en esta sesión. Si escribes, se reanuda.<button className="btn" onClick={() => act(s.id, 'resume')}>Reanudar</button></div>}
+    {s.batutaId && !s.rutina && <AtencionBatuta s={s} />}
     <Composer s={s} autoFocus placeholder={batuta ? `Escribe a ${batuta}` : undefined} />
   </>;
 }
@@ -354,7 +355,7 @@ function MobileChatHead({ s, toggle }: { s: Session; toggle: (k: any) => void })
   const c = ind === 'needs' ? 'var(--att)' : ind === 'working' ? 'var(--work)' : ind === 'fail' ? 'var(--err)' : ind === 'done' ? 'var(--ok)' : 'var(--t3)';
   return (
     <div className={'m-chathead' + (chatBatuta ? ' con-enc' : '')}>
-      <button className="round" style={{ background: 'none' }} onClick={() => go('')} aria-label="Volver"><Icon n="left" size={22} /></button>
+      <button className="round" style={{ background: 'none' }} onClick={() => go(rutaDeVuelta(s, getState().sessions, rutaPrevia()))} aria-label="Volver"><Icon n="left" size={22} /></button>
       <button className="ct" onClick={sess.open}><b>{s.name}</b><span><span className="dotc" style={{ ['--c' as any]: c }} />{ind === 'ended' ? 'Cerrada' : STATUS_TEXT[ind]}{project ? ` · ${project.name}` : ''}</span></button>
       {chatBatuta && <BotonEncargos s={s} className="round" onClick={() => toggle('encargos')} />}
       <button className="round" onClick={more.open} aria-label="Más"><Icon n="more" /></button>

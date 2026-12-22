@@ -3,14 +3,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
-import { useProyectos, AGENT_LABEL, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
+import { useProyectos, AGENT_LABEL, act, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
 import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator, type Punto } from '../util';
-import { abrirAlLado, autoAbrirEncargos, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, puntoBatuta, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
+import { abrirAlLado, atencionBatuta, autoAbrirEncargos, rutinasSuperadas, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, puntoBatuta, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
 import { sessionSubtitle } from './Sidebar';
 import { SelCuenta } from './SelCuenta';
+import { PendingCard, pendingHeadline } from './Pending';
 import { MenuItem, Popover, SessionGlyph, ask, useMenu } from './ui';
 import { abrirAjustes } from '../ajustes-estado';
 
@@ -89,7 +90,8 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
   const e = useEstadoBatuta(b.id);
   const chat = useStore((st) => st.sessions.find((x) => x.id === b.chat_id));
   const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
-  const linea = chat ? (chat.pending.length || chat.status === 'needs_you' || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : e.punto === 'pregunta' ? 'Te necesita en otra sesión' : e.punto === 'trabaja' ? 'Trabajando en otra sesión' : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
+  const espera = useAtencion(b.id, b.chat_id || '')[0];
+  const linea = chat ? (chat.pending.length || chat.status === 'needs_you' || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : e.punto === 'pregunta' ? (espera ? `${espera.s.name}: ${espera.p ? pendingHeadline(espera.p) : 'te necesita'}` : 'Te necesita') : e.punto === 'trabaja' ? 'Trabajando en otra sesión' : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
   const cls = ['row', 'bt-row', sel ? 'sel' : '', arr?.sobre === b.id ? (arr.despues ? 'drop-after' : 'drop-before') : '', arr?.id === b.id ? 'dragging' : ''].join(' ');
   const { saltar, ...largo } = usePulsacionLarga((el) => onMenu(b, el));
   return <div draggable={!esTactil()}
@@ -262,10 +264,80 @@ export function EncargosBatuta({ s }: { s: Session }) {
   </div>;
 }
 
+const useAtencion = (batutaId: string, chatId: string) => {
+  const sessions = useStore((st) => st.sessions);
+  return useMemo(() => (batutaId ? atencionBatuta(sessions, batutaId, chatId) : []), [sessions, batutaId, chatId]);
+};
+
+/** Al pasar a otra petición, un instante sin responder: así un doble toque en «Permitir» no acepta la siguiente sin leerla. */
+function TrasPausa({ children }: { children: React.ReactNode }) {
+  const [listo, setListo] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setListo(true), 500); return () => clearTimeout(t); }, []);
+  return <div inert={!listo}>{children}</div>;
+}
+
+/**
+ * Lo que espera tu respuesta en sus rutinas y encargos, encima de donde escribes: se contesta aquí mismo, una petición
+ * detrás de otra, sin entrar en cada sesión.
+ */
+export function AtencionBatuta({ s }: { s: Session }) {
+  const cola = useAtencion(s.batutaId || '', s.id);
+  const sessions = useStore((st) => st.sessions);
+  const b = useBatutas()?.find((x) => x.id === s.batutaId);
+  const [elegida, setElegida] = useState<{ clave: string; i: number } | null>(null);
+  const [plegada, setPlegada] = useState(false);
+  const [cerrando, setCerrando] = useState(false);
+  if (!cola.length) return null;
+  const clave = (x: (typeof cola)[number]) => x.p?.reqId || x.s.id;
+  // La que miras se queda aunque lleguen otras; al contestarla, la que ocupa su sitio.
+  const donde = elegida ? cola.findIndex((x) => clave(x) === elegida.clave) : 0;
+  const i = donde >= 0 ? donde : Math.min(elegida!.i, cola.length - 1);
+  const actual = cola[i];
+  const ir = (n: number) => { const j = (n + cola.length) % cola.length; setElegida({ clave: clave(cola[j]), i: j }); };
+  const viejas = rutinasSuperadas(sessions, s.batutaId!);
+  const cerrarViejas = async () => {
+    if (!(await ask({ title: viejas.length === 1 ? '¿Cerrar la rutina antigua?' : `¿Cerrar ${viejas.length} rutinas antiguas?`, ok: 'Cerrar',
+      text: 'Se quedaron esperándote y después ya se hizo la misma rutina otra vez. Lo que pedían se deniega; la conversación se guarda.' }))) return;
+    setCerrando(true);
+    for (const v of viejas) await act(v.id, 'kill').catch(() => {});
+    setCerrando(false);
+  };
+  const sola = async () => {
+    if (!b || !(await ask({ title: `¿Que ${b.nombre} trabaje sola?`, ok: 'Que trabaje sola',
+      text: 'Decidirá por su cuenta y solo se parará en lo arriesgado. Vale para su chat, sus rutinas y sus encargos, los de ahora y los próximos. Lo que ya está esperando contéstalo una vez. Puedes cambiarlo en sus Ajustes.' }))) return;
+    api(`/api/batutas/${b.id}/permisos`, { body: { mode: 'auto' } }).then(() => toast(`${b.nombre} ya trabaja sola`, 'ok')).catch((e) => toast(e.message, 'err'));
+  };
+  const ofrecerSola = !!b && b.mode !== 'auto' && actual.p?.kind === 'permission';
+  return <section className="aten" aria-label="Te necesita">
+    <div className="aten-h">
+      <button className="aten-t" onClick={() => setPlegada(!plegada)} aria-expanded={!plegada}>
+        <i className="pt pregunta" /><b>{actual.s.name}</b><Icon n={plegada ? 'right' : 'down'} size={13} />
+      </button>
+      {cola.length > 1 && <span className="aten-n">
+        <button className="tb-btn" onClick={() => ir(i - 1)} aria-label="Petición anterior"><Icon n="left" size={15} /></button>
+        {i + 1} de {cola.length}
+        <button className="tb-btn" onClick={() => ir(i + 1)} aria-label="Petición siguiente"><Icon n="right" size={15} /></button>
+      </span>}
+      <button className="bt-link" onClick={() => abrirHija(actual.s.id)}>Abrir</button>
+    </div>
+    {!plegada && <>
+      <TrasPausa key={clave(actual)}>
+        {actual.p ? <PendingCard s={actual.s} p={actual.p} />
+          : <div className="ask"><div className="q" style={{ marginBottom: 0 }}>Está esperando algo en su terminal. Ábrela para contestarle.</div></div>}
+      </TrasPausa>
+      {(ofrecerSola || viejas.length > 0) && <div className="aten-f">
+        {ofrecerSola && <button className="bt-link" onClick={sola}>Que trabaje sola</button>}
+        {viejas.length > 0 && <button className="bt-link" disabled={cerrando} onClick={cerrarViejas}>{cerrando ? 'Cerrando…' : viejas.length === 1 ? 'Cerrar la antigua' : `Cerrar las ${viejas.length} antiguas`}</button>}
+      </div>}
+    </>}
+  </section>;
+}
+
 /** Botón de cabecera del panel: cuántas hijas hay en marcha y el punto de lo más urgente. */
 export function BotonEncargos({ s, on, onClick, className = 'tb-btn' }: { s: Session; on?: boolean; onClick: () => void; className?: string }) {
   const hijas = useHijasEnMarcha(s.id);
-  const punto = hijas[0] ? puntoEstado(hijas[0].ind) : null;
+  const espera = useAtencion(s.batutaId || '', s.id).length > 0;
+  const punto = espera ? 'pregunta' : hijas[0] ? puntoEstado(hijas[0].ind) : null;
   return <button className={className + ' enc-b' + (on ? ' on' : '')} onClick={onClick}
     title={`Encargos y rutinas${hijas.length ? `: ${resumenHijas(hijas)}` : ''}`} aria-label={`Encargos${hijas.length ? ` (${hijas.length})` : ''}`}>
     <Icon n="bot" size={className === 'round' ? 19 : 16} />{hijas.length > 0 && <span className="count">{hijas.length}</span>}
@@ -427,7 +499,7 @@ function Ficha({ b }: { b?: Batuta }) {
   const [tab, setTab] = useState<Pestana>(b ? 'rutinas' : 'ajustes');
   const e = useEstadoBatuta(b?.id || '');
   const projects = useProyectos();
-  const [draft, setDraft] = useState<Partial<Batuta>>(() => b || { nombre: '', rol: '', forma: 'timbal', color: 'ambar', instrucciones: '', proyectos: projects[0] ? [projects[0].id] : [], mode: 'acceptEdits' });
+  const [draft, setDraft] = useState<Partial<Batuta>>(() => b || { nombre: '', rol: '', forma: 'timbal', color: 'ambar', instrucciones: '', proyectos: projects[0] ? [projects[0].id] : [], mode: 'auto' });
   const proyectosDe = (b?.proyectos || []).map((pid) => projects.find((p) => p.id === pid)?.name).filter(Boolean);
   return <div className="page"><div className="page-in">
     <div className="bt-cab">
@@ -469,7 +541,11 @@ function Cuaderno({ b }: { b: Batuta }) {
 const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 /** Lo que se edita en Ajustes (el cuaderno, las skills y las tareas se guardan aparte). */
 const CAMPOS = ['nombre', 'rol', 'forma', 'color', 'instrucciones', 'proyectos', 'agent', 'provider', 'model', 'effort', 'model_programado', 'effort_programado', 'mode'] as const;
-const PERMISOS = [{ id: 'default', label: 'Preguntar antes' }, { id: 'acceptEdits', label: 'Puede escribir' }, { id: 'auto', label: 'Trabaja sola' }];
+const PERMISOS = [
+  { id: 'default', label: 'Preguntar antes', hint: 'Te pregunta antes de editar o ejecutar nada' },
+  { id: 'acceptEdits', label: 'Puede escribir', hint: 'Edita archivos, pero se para a preguntarte en casi todos los comandos, también en sus rutinas' },
+  { id: 'auto', label: 'Trabaja sola', hint: 'Decide sola y se para solo en lo arriesgado' },
+];
 const h2 = (t: string, n?: number) => <h2 className="sub-h bt-h2">{t}{n ? <span className="t3">{n}</span> : null}</h2>;
 const Opcion = ({ lb, lh, children }: { lb: string; lh: string; children: React.ReactNode }) =>
   <div className="limit bt-op"><div className="bt-op-t"><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
@@ -551,7 +627,7 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
     </Opcion>}
     <Opcion lb="Modelo por defecto" lh="Para lo que le encargas tú">{selModelo('model', 'effort', 'Por defecto')}</Opcion>
     <Opcion lb="Modelo para las tareas programadas" lh="Uno más ligero gasta menos de tu cuota">{selModelo('model_programado', 'effort_programado', 'El mismo')}</Opcion>
-    {agent === 'claude' && <Opcion lb="Permisos" lh="Qué puede hacer sin preguntarte">
+    {agent === 'claude' && <Opcion lb="Permisos" lh={PERMISOS.find((m) => m.id === (draft.mode || 'acceptEdits'))?.hint || ''}>
       <div className="seg">{PERMISOS.map((m) => <button key={m.id} className={(draft.mode || 'acceptEdits') === m.id ? 'on' : ''} onClick={() => set({ mode: m.id })}>{m.label}</button>)}</div>
     </Opcion>}
 

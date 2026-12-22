@@ -245,7 +245,10 @@ export function parseRoute(): Route {
 export const go = (path: string) => { if (location.hash !== '#/' + path) location.hash = '/' + path; };
 let route = parseRoute();
 const routeListeners = new Set<() => void>();
-window.addEventListener('hashchange', () => { route = parseRoute(); routeListeners.forEach((l) => l()); reportView(); });
+let previa = '';
+/** La ruta desde la que se llegó a la actual (vacía si se abrió directamente). */
+export const rutaPrevia = () => previa;
+window.addEventListener('hashchange', (e) => { previa = e.oldURL ? new URL(e.oldURL).hash : ''; route = parseRoute(); routeListeners.forEach((l) => l()); reportView(); });
 export const useRoute = () => useSyncExternalStore((l) => { routeListeners.add(l); return () => routeListeners.delete(l); }, () => route);
 const currentSessionId = () => (route.view === 'session' && document.visibilityState === 'visible' ? route.id : null);
 

@@ -169,3 +169,39 @@ test('puntoBatuta: el mismo circulito que las sesiones, con lo más urgente de s
   assert.equal(puntoBatuta([ses({ stoppedAt: 10, seenAt: 5 })], {}), 'listo');
   assert.equal(puntoBatuta([ses({ id: 'f' })], error), 'falla');
 });
+
+test('atencionBatuta: todo lo que espera en sus rutinas e hijas, lo más antiguo primero y sin lo del propio chat', async () => {
+  const { atencionBatuta } = await import('../src/batutas-util.ts');
+  const p = (reqId: string, at: number) => ({ reqId, kind: 'permission', tool: 'Bash', input: {}, suggestions: [], at }) as any;
+  const l = atencionBatuta([
+    ses({ id: 'chat', pending: [p('propio', 1)] }),
+    ses({ id: 'rutina', rutina: 't1', status: 'needs_you', pending: [p('r2', 20), p('r3', 30)] }),
+    ses({ id: 'hija', batutaId: null, parentId: 'chat', status: 'needs_you', pending: [p('h1', 10)] }),
+    ses({ id: 'terminal', rutina: 't2', status: 'needs_you', lastActivity: 25 }),
+    ses({ id: 'cerrada', rutina: 't2', status: 'ended' }),
+    ses({ id: 'ajena', batutaId: 'b2', status: 'needs_you', pending: [p('x', 5)] }),
+  ], 'b1', 'chat');
+  assert.deepEqual(l.map((x) => [x.s.id, x.p?.reqId ?? null]), [['hija', 'h1'], ['rutina', 'r2'], ['terminal', null], ['rutina', 'r3']]);
+});
+
+test('rutinasSuperadas: las que esperan pero ya tienen una vez más reciente de la misma rutina', async () => {
+  const { rutinasSuperadas } = await import('../src/batutas-util.ts');
+  const r = (id: string, createdAt: number, o: Partial<Session> = {}) => ses({ id, rutina: 't1', status: 'needs_you', createdAt, ...o });
+  const l = rutinasSuperadas([r('lun', 1), r('mar', 2, { status: 'idle' }), r('mie', 3), r('blog', 1, { rutina: 't2' }), r('otra', 1, { batutaId: 'b2' })], 'b1');
+  assert.deepEqual(l.map((s) => s.id), ['lun']);
+});
+
+test('rutaDeVuelta: de una rutina o una hija se vuelve al chat de su batuta, no a la lista', async () => {
+  const { rutaDeVuelta } = await import('../src/batutas-util.ts');
+  const chat = ses({ id: 'chat' }), rutina = ses({ id: 'r', rutina: 't1' }), hija = ses({ id: 'h', batutaId: null, parentId: 'chat' });
+  const nieta = ses({ id: 'n', batutaId: null, parentId: 'r' }), suelta = ses({ id: 's', batutaId: null });
+  const todas = [rutina, chat, hija, nieta, suelta];
+  assert.equal(rutaDeVuelta(chat, todas), '');
+  assert.equal(rutaDeVuelta(rutina, todas), 's/chat');
+  assert.equal(rutaDeVuelta(hija, todas), 's/chat');
+  assert.equal(rutaDeVuelta(nieta, todas), 's/r');
+  assert.equal(rutaDeVuelta(suelta, todas), '');
+  assert.equal(rutaDeVuelta(rutina, todas, '#/rutinas'), 'rutinas', 'si venías de Rutinas, vuelves allí');
+  assert.equal(rutaDeVuelta(rutina, todas, '#/b/b1'), 'b/b1');
+  assert.equal(rutaDeVuelta(rutina, [rutina]), '', 'sin chat todavía');
+});

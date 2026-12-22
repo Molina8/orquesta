@@ -1,5 +1,5 @@
 // Estado de una batuta a partir de sus trabajos (sesiones), sin tocar el DOM: se prueba sin navegador.
-import type { Item, Session } from './store';
+import type { Item, Pending, Session } from './store';
 import type { Estado } from './munecos';
 import { indicator, type Indicator, type Punto } from './util';
 
@@ -118,4 +118,31 @@ export function diasCortos(days: string) {
   if (k === '1,2,3,4,5') return 'laborables';
   if (k === '0,6') return 'fin de semana';
   return d.map((x) => DIAS_CORTOS[x]).join(', ');
+}
+
+/**
+ * Todo lo que espera tu respuesta en los trabajos de una batuta (sus rutinas y sus hijas), lo más antiguo primero para
+ * que lo nuevo entre por detrás y no te cambie la tarjeta que estás leyendo. Lo del propio chat ya sale en el chat.
+ * `p` es null si la sesión te necesita pero no hay tarjeta (espera en su terminal).
+ */
+export function atencionBatuta(sessions: Session[], batutaId: string, chatId: string) {
+  type Espera = { s: Session; p: Pending | null; at: number };
+  return trabajosDeBatuta(sessions, batutaId)
+    .filter((s) => s.id !== chatId && s.status !== 'ended')
+    .flatMap((s): Espera[] => s.pending.length ? s.pending.map((p) => ({ s, p, at: p.at })) : s.status === 'needs_you' ? [{ s, p: null, at: s.lastActivity || s.createdAt }] : [])
+    .sort((a, b) => a.at - b.at);
+}
+
+/** Rutinas que se quedaron esperándote y ya tienen una vez más reciente: contestarlas suele sobrar. */
+export const rutinasSuperadas = (sessions: Session[], batutaId: string) =>
+  sessions.filter((s) => s.batutaId === batutaId && s.rutina && s.status !== 'ended' && (s.pending.length || s.status === 'needs_you')
+    && sessions.some((x) => x.rutina === s.rutina && x.createdAt > s.createdAt));
+
+/** A dónde lleva «Atrás» en el móvil: a Rutinas o a la ficha si venías de ahí; si no, al chat de su batuta; las demás, a la lista. */
+export function rutaDeVuelta(s: Session, sessions: Session[], previa = ''): string {
+  const padre = s.parentId ? sessions.find((x) => x.id === s.parentId && x.batutaId) : undefined;
+  if (!s.rutina && !padre) return '';
+  if (/^#\/(rutinas$|b\/)/.test(previa)) return previa.slice(2);
+  const chat = padre || sessions.find((x) => x.batutaId === s.batutaId && !x.rutina && !x.parentId);
+  return chat ? `s/${chat.id}` : '';
 }
