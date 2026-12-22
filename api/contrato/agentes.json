@@ -1,0 +1,93 @@
+{
+  "agents": [
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "engine": "claude",
+      "installed": true,
+      "canLogin": false,
+      "loggedIn": true,
+      "providers": [
+        "openrouter"
+      ],
+      "ownLogin": true,
+      "install": "npm install …",
+      "web": "https://example.com",
+      "models": []
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "engine": "acp",
+      "installed": true,
+      "canLogin": true,
+      "loggedIn": true,
+      "providers": [
+        "openai"
+      ],
+      "ownLogin": true,
+      "install": "npm install …",
+      "web": "https://example.com",
+      "models": [
+        {
+          "id": "gpt-6",
+          "label": "GPT-6"
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "label": "Antigravity",
+      "engine": "acp",
+      "installed": false,
+      "canLogin": true,
+      "loggedIn": null,
+      "providers": [],
+      "ownLogin": true,
+      "install": "npm install …",
+      "web": "https://example.com",
+      "models": []
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode",
+      "engine": "acp",
+      "installed": true,
+      "canLogin": true,
+      "loggedIn": true,
+      "providers": [
+        "xai",
+        "openrouter",
+        "openai"
+      ],
+      "ownLogin": true,
+      "install": "npm install …",
+      "web": "https://example.com",
+      "models": []
+    }
+  ],
+  "providers": [
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "keyUrl": "https://openrouter.ai/keys",
+      "hint": "Muchos modelos con una sola clave",
+      "models": [
+        "anthropic/claude-opus-5.6"
+      ],
+      "set": true,
+      "masked": "sk-or-…0000"
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "keyUrl": "https://platform.openai.com/api-keys",
+      "hint": "Para Codex y OpenCode",
+      "models": [
+        "gpt-6"
+      ],
+      "set": false,
+      "masked": null
+    }
+  ]
+}

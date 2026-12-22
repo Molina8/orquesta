@@ -7,7 +7,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import * as pty from 'node-pty';
 import {
-  ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, PORT, WEB_DIST, checkPassword, inside, isAuthed,
+  ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, PORT, WEB_DIST, checkPassword, inside,
 } from './config.ts';
 import * as S from './sessions.ts';
 import { CHATS_ID, createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
@@ -35,7 +35,9 @@ import { branchInfo, removeBranch } from './ramas.ts';
 import { salidaTarea } from './tareas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
-import { actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
+import { CONTRATO, acceso, crearDispositivo, listarDispositivos, revocarDispositivo, seguirConexion } from './dispositivos.ts';
+import { Intentos } from './intentos.ts';
+import { VERSION, actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
 import { añadirServidor, cerrarTuneles, destino, proxyHttp, proxyUpgrade, quitarServidor, servidor, servidoresVista } from './servidores.ts';
 import { crearAgentePersonal, permitidosDe } from './agente-personal.ts';
 import { db } from './db.ts';
@@ -94,16 +96,9 @@ const rootOf = (req: URL) => {
   throw new Error('Falta la sesión o el proyecto');
 };
 
-// Intentos fallidos de contraseña: a partir del 5.º en 15 min hay que esperar, cada vez más (hasta 15 min).
-let loginFails: number[] = [];
-const loginWait = () => {
-  const now = Date.now();
-  loginFails = loginFails.filter((t) => now - t < 15 * 60e3);
-  if (loginFails.length < 5) return 0;
-  const pause = Math.min(15 * 60e3, 30e3 * 2 ** (loginFails.length - 5));
-  return Math.max(0, loginFails[loginFails.length - 1] + pause - now);
-};
-const loginFailed = () => { loginFails.push(Date.now()); console.warn(`Contraseña incorrecta (${loginFails.length} en 15 min)`); };
+// Intentos fallidos de contraseña, los de la web y los de las apps juntos.
+const claves = new Intentos();
+const loginFailed = () => console.warn(`Contraseña incorrecta (${claves.fallo()} en 15 min)`);
 /** El navegador dice que la petición la lanza otra web (p. ej. la vista previa de un proyecto, en el puerto de al lado). */
 const crossSite = (req: IncomingMessage) => { const f = req.headers['sec-fetch-site']; return !!f && f !== 'same-origin' && f !== 'none'; };
 
@@ -130,11 +125,11 @@ const server = http.createServer(async (req, res) => {
 
     // Acceso.
     if (p === '/login' && method === 'POST') {
-      const wait = loginWait();
-      if (wait) { res.writeHead(302, { Location: `/login.html?e=2&s=${Math.ceil(wait / 1000)}` }); return res.end(); }
       const pw = new URLSearchParams((await readBody(req, 1e4)).toString()).get('password');
+      const wait = claves.espera(); // después de leer: si no, muchas peticiones a la vez se saltarían el límite
+      if (wait) { res.writeHead(302, { Location: `/login.html?e=2&s=${Math.ceil(wait / 1000)}` }); return res.end(); }
       if (!checkPassword(pw)) { loginFailed(); res.writeHead(302, { Location: '/login.html?e=1' }); return res.end(); }
-      loginFails = [];
+      claves.bien();
       const secure = req.headers['x-forwarded-proto'] === 'https' || req.headers['tailscale-user-login'] ? '; Secure' : '';
       res.writeHead(302, { Location: '/', 'Set-Cookie': `orq=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}` });
       return res.end();
@@ -143,7 +138,20 @@ const server = http.createServer(async (req, res) => {
     if (PUBLIC.includes(p)) return serveFile(req, res, path.join(WEB_DIST, p), { 'Cache-Control': p === '/sw.js' ? 'no-cache' : 'public, max-age=3600' });
     if (p === '/logout') { res.writeHead(302, { Location: '/login.html', 'Set-Cookie': 'orq=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }); return res.end(); }
     if (p === '/login') { res.writeHead(302, { Location: '/login.html' }); return res.end(); }
-    if (!isAuthed(req)) {
+    // Apps nativas: la contraseña se cambia una vez por un token propio de ese dispositivo.
+    if (p === '/api/dispositivos' && method === 'POST') {
+      if (crossSite(req)) return json(res, 403, { error: 'Petición desde otro origen' });
+      const b = JSON.parse((await readBody(req, 1e4)).toString() || '{}');
+      const espera = Math.ceil(claves.espera() / 1000);
+      if (espera) { res.setHeader('Retry-After', espera); return json(res, 429, { error: `Demasiados intentos: espera ${espera} s`, espera }); }
+      if (!checkPassword(typeof b?.password === 'string' ? b.password : null)) { loginFailed(); return json(res, 401, { error: 'La contraseña no es correcta' }); }
+      claves.bien();
+      return json(res, 200, { ...crearDispositivo(b.nombre), version: VERSION, contrato: CONTRATO });
+    }
+    const quien = acceso(req);
+    if (p === '/api/version' && method === 'GET') return json(res, 200, { contrato: CONTRATO, ...(quien.ok ? { version: VERSION } : {}) });
+    if (!quien.ok) {
+      if (quien.espera) { res.setHeader('Retry-After', Math.ceil(quien.espera / 1000)); return json(res, 429, { error: 'Demasiados intentos: espera un poco' }); }
       if (p.startsWith('/api/')) return json(res, 401, { error: 'Inicia sesión' });
       res.writeHead(302, { Location: '/login.html' }); return res.end();
     }
@@ -161,6 +169,11 @@ const server = http.createServer(async (req, res) => {
     // ---------- API ----------
     if (p.startsWith('/api/')) {
       if (method !== 'GET' && method !== 'HEAD' && crossSite(req)) return json(res, 403, { error: 'Petición desde otro origen' });
+      if (p === '/api/dispositivos' && method === 'GET') return json(res, 200, { dispositivos: listarDispositivos(quien.dispositivo) });
+      if ((m = p.match(/^\/api\/dispositivos\/([0-9a-f]+)$/)) && method === 'DELETE') {
+        if (!revocarDispositivo(m[1])) return json(res, 404, { error: 'Ese dispositivo ya no tenía acceso' });
+        return json(res, 200, { dispositivos: listarDispositivos(quien.dispositivo) });
+      }
       return await api(req, res, url, method);
     }
 
@@ -485,9 +498,11 @@ const wss = new WebSocketServer({ noServer: true });
 const ptyWss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, socket, head) => {
   const u = new URL(req.url || '/', BASE);
-  if (!isAuthed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  const quien = acceso(req);
+  if (!quien.ok) { socket.end(quien.espera ? `HTTP/1.1 429 Too Many Requests\r\nRetry-After: ${Math.ceil(quien.espera / 1000)}\r\n\r\n` : 'HTTP/1.1 401 Unauthorized\r\n\r\n'); return; }
   // Solo la propia Orquesta puede abrir el chat en vivo o una terminal; otra web con tu cookie, no.
   if (crossSite(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
+  if (quien.dispositivo) seguirConexion(quien.dispositivo, socket);
   const ms = u.pathname.match(/^\/srv\/([a-z0-9-]+)\/(ws|pty)$/);
   if (ms) {
     const srv = servidor(ms[1]);

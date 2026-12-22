@@ -1,0 +1,45 @@
+{
+  "t": "projects",
+  "list": [
+    {
+      "id": "tienda-discos",
+      "name": "Tienda de discos",
+      "path": "/home/ana/proyectos/tienda-discos",
+      "icon": "music",
+      "color": "coral",
+      "sort": 1,
+      "collapsed": 0,
+      "created_at": 1763408000000
+    },
+    {
+      "id": "recetario",
+      "name": "Recetario",
+      "path": "/home/ana/proyectos/recetario",
+      "icon": "cake",
+      "color": "green",
+      "sort": 2,
+      "collapsed": 0,
+      "created_at": 1763408000000
+    },
+    {
+      "id": "rutas-monte",
+      "name": "Rutas de monte",
+      "path": "/home/ana/proyectos/rutas-monte",
+      "icon": "globe",
+      "color": "blue",
+      "sort": 3,
+      "collapsed": 0,
+      "created_at": 1763408000000
+    },
+    {
+      "id": "chats",
+      "name": "Chats",
+      "path": "/home/ana/.orquesta/chats",
+      "icon": "message",
+      "color": "gray",
+      "sort": 9007199254740991,
+      "collapsed": 0,
+      "created_at": 1763408000000
+    }
+  ]
+}

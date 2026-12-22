@@ -1,0 +1,14 @@
+{
+  "t": "update",
+  "update": {
+    "current": "1.28.0",
+    "repo": "Molina8/orquesta",
+    "checkedAt": 1765999400000,
+    "latest": "1.28.0",
+    "newer": false,
+    "name": "Orquesta v1.28.0",
+    "url": "https://github.com/Molina8/orquesta/releases/tag/v1.28.0",
+    "notes": "Novedades de ejemplo",
+    "publishedAt": "2025-12-17T10:00:00Z"
+  }
+}

@@ -141,6 +141,7 @@ Orquesta da a quien entra el control de tus agentes y una terminal en tu máquin
 
 - **No la expongas a internet.** Escucha solo en `127.0.0.1`; úsala a través de Tailscale o de otra red privada.
 - La contraseña y el secreto de la cookie se generan al azar en `~/.orquesta/config.json` (permisos `600`). Tras varios intentos fallidos, el login obliga a esperar.
+- Las apps nativas cambian la contraseña una sola vez por un token propio de cada dispositivo. El servidor solo guarda su hash, y al revocarlo se cortan también las conexiones que tuviera abiertas. Lo que se dicen el servidor y las apps está en [`api/contrato`](api/contrato/README.md).
 - Las peticiones que cambian algo y las conexiones en vivo (chat y terminal) se rechazan si el navegador dice que vienen de otra web, como la vista previa de un proyecto en el puerto de al lado.
 - Los agentes hablan con Orquesta (hooks, statusline, MCP) con un token aleatorio por sesión.
 

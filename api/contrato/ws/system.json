@@ -1,0 +1,20 @@
+{
+  "t": "system",
+  "system": {
+    "cpu": 23,
+    "ram": 58,
+    "ramUsed": 9300000000,
+    "ramTotal": 16000000000,
+    "load": 1.8,
+    "cores": 8,
+    "uptime": 864000,
+    "swapUsed": 0,
+    "swapTotal": 4000000000,
+    "temp": 52
+  },
+  "brake": {
+    "on": false,
+    "hard": false,
+    "reason": ""
+  }
+}

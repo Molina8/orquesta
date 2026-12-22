@@ -1,0 +1,10 @@
+{
+  "t": "gasto",
+  "gasto": {
+    "openrouter": {
+      "hoy": 0.49,
+      "mes": 12.3,
+      "total": 41.7
+    }
+  }
+}

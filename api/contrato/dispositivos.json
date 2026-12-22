@@ -1,0 +1,28 @@
+{
+  "dispositivos": [
+    {
+      "id": "0a1b2c3d4e5f",
+      "nombre": "iPhone de Ana",
+      "creado": 1765222400000,
+      "ultimoUso": 1765999940000,
+      "actual": true,
+      "conectado": true
+    },
+    {
+      "id": "1b2c3d4e5f60",
+      "nombre": "Mac de Ana",
+      "creado": 1765308800000,
+      "ultimoUso": 1765827200000,
+      "actual": false,
+      "conectado": false
+    },
+    {
+      "id": "2c3d4e5f6071",
+      "nombre": "iPad viejo",
+      "creado": 1759088000000,
+      "ultimoUso": null,
+      "actual": false,
+      "conectado": false
+    }
+  ]
+}

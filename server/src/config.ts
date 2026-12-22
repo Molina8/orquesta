@@ -44,16 +44,16 @@ export const CFG: { password: string; secret: string; maxActivas?: number; freno
 export function saveCfg(patch: Partial<typeof CFG>) { Object.assign(CFG, patch); fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2), { mode: 0o600 }); }
 export const AUTH_TOKEN = crypto.createHmac('sha256', CFG.secret).update('orquesta-ok').digest('hex');
 
-export const isAuthed = (req: IncomingMessage) =>
-  (req.headers.cookie || '').split(/;\s*/).includes(`orq=${AUTH_TOKEN}`) ||
-  req.headers.authorization === `Bearer ${AUTH_TOKEN}`;
-
-export function checkPassword(pw: string | null) {
-  if (!pw) return false;
-  const a = crypto.createHash('sha256').update(pw).digest();
-  const b = crypto.createHash('sha256').update(CFG.password).digest();
-  return crypto.timingSafeEqual(a, b);
+/** Compara sin que el tiempo que tarda diga en qué se parecen. */
+function iguales(a: string, b: string) {
+  const h = (t: string) => crypto.createHash('sha256').update(t).digest();
+  return crypto.timingSafeEqual(h(a), h(b));
 }
+export const isAuthed = (req: IncomingMessage) =>
+  (req.headers.cookie || '').split(/;\s*/).some((c) => c.startsWith('orq=') && iguales(c, `orq=${AUTH_TOKEN}`)) ||
+  iguales(req.headers.authorization || '', `Bearer ${AUTH_TOKEN}`);
+
+export const checkPassword = (pw: string | null) => !!pw && iguales(pw, CFG.password);
 
 export const inside = (p: string, dir: string) => {
   const r = path.relative(dir, p);
