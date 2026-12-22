@@ -160,9 +160,6 @@ public struct ClienteAPI: Sendable {
         return d
     }
 }
-extension JSON: ExpressibleByDictionaryLiteral {
-    public init(dictionaryLiteral e: (String, JSON)...) { self = .objeto(Dictionary(e) { $1 }) }
-}
 
 func explicar(_ e: URLError) -> String {
     switch e.code {
