@@ -244,6 +244,11 @@ export const MODES = [
   { id: 'plan', label: 'Plan', hint: 'Solo investiga y te propone un plan', c: 'var(--queue)' },
   { id: 'auto', label: 'Auto', hint: 'Decide solo y para en lo arriesgado', c: 'var(--ok)' },
 ];
+/** Los modos entre los que se mueve un bot entero («plan» es cosa de una sesión). El servidor llama `default` a «Preguntar». */
+export const MODOS_BOT = MODES.filter((m) => m.id !== 'plan').map((m) => ({ ...m, id: m.id === 'manual' ? 'default' : m.id }));
+/** ¿Se ofrece «no preguntar más»? Lo que encarga un agente externo nunca va en automático. */
+export const puedeIrEnAuto = (s: { mode?: string | null; origin?: string | null }) =>
+  !['auto', 'plan', 'bypassPermissions'].includes(s.mode || '') && s.origin !== 'externo';
 export const modeInfo = (m?: string | null) => MODES.find((x) => x.id === m) || (m === 'bypassPermissions' ? { id: m, label: 'Sin permisos', hint: 'Lo hace todo sin preguntar', c: 'var(--err)' } : MODES[0]);
 
 const ACP_MODE_META: Record<string, { hint: string; c: string }> = {

@@ -205,3 +205,19 @@ test('rutaDeVuelta: de una rutina o una hija se vuelve al chat de su batuta, no 
   assert.equal(rutaDeVuelta(rutina, todas, '#/b/b1'), 'b/b1');
   assert.equal(rutaDeVuelta(rutina, [rutina]), '', 'sin chat todavía');
 });
+
+test('lineaEspera: con una cosa dice cuál; con varias, cuántas', async () => {
+  const { lineaEspera } = await import('../src/batutas-util.ts');
+  const e = (t: string | null) => ({ titular: t });
+  assert.equal(lineaEspera([]), '');
+  assert.equal(lineaEspera([e('Abrir la pull request')]), 'Te espera: abrir la pull request');
+  assert.equal(lineaEspera([e(null)]), 'Te espera en su terminal');
+  assert.equal(lineaEspera([e('URL de la tienda'), e('b')]), '2 cosas te esperan');
+  assert.equal(lineaEspera([e('URL de la tienda')]), 'Te espera: URL de la tienda', 'las siglas no se tocan');
+});
+
+test('puedeIrEnAuto: se ofrece donde pregunta por todo, no en plan, en Auto ni en encargos de fuera', async () => {
+  const { puedeIrEnAuto } = await import('../src/util.ts');
+  assert.deepEqual([null, 'manual', 'default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map((mode) => puedeIrEnAuto({ mode })), [true, true, true, true, false, false, false]);
+  assert.equal(puedeIrEnAuto({ mode: 'acceptEdits', origin: 'externo' }), false);
+});

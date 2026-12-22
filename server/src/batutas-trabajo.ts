@@ -36,7 +36,7 @@ export async function elegirModo(s: S.Session, mode: string): Promise<boolean> {
 
 /**
  * Cambia los permisos de la batuta y los lleva a lo que ya tiene abierto: su chat, sus rutinas y sus hijas.
- * Así «Trabaja sola» vale desde ya y para las próximas rutinas. Las que están en modo plan se quedan en plan, y las rutinas
+ * Así «Auto» vale desde ya y para las próximas rutinas. Las que están en modo plan se quedan en plan, y las rutinas
  * atascadas que ya se han repetido no se ponen en marcha otra vez. `salvo`: una sesión de la que ya se ocupa quien llama.
  */
 export function cambiarPermisos(id: string, mode: string, salvo?: string) {

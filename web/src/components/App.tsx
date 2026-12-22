@@ -8,7 +8,7 @@ import { LoginButton, agentIcon, useAgents } from './Agentes';
 import { NuevoServidorDialog, ServidoresMenu, useNombreServidor } from './Servidores';
 import { CambiarAgenteHost, EnlazarDirectoraHost } from './CambiarAgente';
 import { Conectores } from './Conectores';
-import { CHATS, MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion } from '../util';
+import { CHATS, MEDIA_RE, STATUS_TEXT, ago, colorBg, fileUrl, indicator, modeInfo, cuentaSesion, puntoEstado } from '../util';
 import { Chat } from './Chat';
 import { Composer } from './Composer';
 import { Viewer, openViewer } from './Media';
@@ -26,7 +26,7 @@ import { setBadge } from '../native';
 import { SwipeRow, type SwipeAction } from './Swipe';
 import { Parte, Recetas, loadRecipes, runRecipe, type Recipe } from './Recetas';
 import { MOD, Palette, showPalette } from './Palette';
-import { AtencionBatuta, BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, BotonEncargos, ModoSwitch, RutinasPagina, useNombreBatuta } from './Batutas';
+import { AtencionBatuta, BatutaDeSesion, BatutaFicha, BatutasInicio, BatutasLateral, BotonEncargos, ModoSwitch, RutinasPagina, useEstadoBatuta, useNombreBatuta } from './Batutas';
 import { panelPara, rutaDeVuelta } from '../batutas-util';
 
 const mq = matchMedia('(max-width: 820px)');
@@ -331,7 +331,7 @@ function MobileShell({ route, current }: ShellProps) {
     </div>
   );
   if (route.view === 'session') return <div className="win"><MobileHead title="" /><main className="main"><Gone /></main></div>;
-  if (route.view === 'batuta') return <div className="win"><MobileHead title="Batuta" /><main className="main"><BatutaFicha id={route.id} /></main></div>;
+  if (route.view === 'batuta') return <div className="win"><MobileHead title={route.id === 'nueva' ? 'Nueva batuta' : 'Ficha'} /><main className="main"><BatutaFicha id={route.id} /></main></div>;
   if (route.view === 'rutinas') return <div className="win"><MobileHead title="Rutinas" /><main className="main"><RutinasPagina /></main></div>;
   if (getPrefs().modo === 'bot') return <div className="m-home"><MobileTop bots /><main className="m-bots"><BatutasLateral /></main></div>;
   if (route.view === 'connectors') return <div className="win"><MobileHead title="Conectores" /><main className="main"><Conectores /></main></div>;
@@ -352,11 +352,13 @@ function MobileChatHead({ s, toggle }: { s: Session; toggle: (k: any) => void })
   const more = useMenu(), sess = useMenu();
   const ind = s.status === 'ended' ? 'ended' : indicator(s, items);
   const chatBatuta = !!s.batutaId && !s.rutina;
-  const c = ind === 'needs' ? 'var(--att)' : ind === 'working' ? 'var(--work)' : ind === 'fail' ? 'var(--err)' : ind === 'done' ? 'var(--ok)' : 'var(--t3)';
+  // El chat de un bot descansa mientras una rutina o un encargo suyo te espera: la cabecera lo dice.
+  const esperaBot = useEstadoBatuta(chatBatuta ? s.batutaId! : '').estado === 'necesita' && ind !== 'working';
+  const punto = esperaBot ? 'pregunta' : puntoEstado(ind); // los mismos colores que en las listas
   return (
     <div className={'m-chathead' + (chatBatuta ? ' con-enc' : '')}>
       <button className="round" style={{ background: 'none' }} onClick={() => go(rutaDeVuelta(s, getState().sessions, rutaPrevia()))} aria-label="Volver"><Icon n="left" size={22} /></button>
-      <button className="ct" onClick={sess.open}><b>{s.name}</b><span><span className="dotc" style={{ ['--c' as any]: c }} />{ind === 'ended' ? 'Cerrada' : STATUS_TEXT[ind]}{project ? ` · ${project.name}` : ''}</span></button>
+      <button className="ct" onClick={sess.open}><b>{s.name}</b><span>{punto ? <i className={'pt ' + punto} /> : <span className="dotc" />}{esperaBot ? STATUS_TEXT.needs : ind === 'ended' ? 'Cerrada' : STATUS_TEXT[ind]}{project ? ` · ${project.name}` : ''}</span></button>
       {chatBatuta && <BotonEncargos s={s} className="round" onClick={() => toggle('encargos')} />}
       <button className="round" onClick={more.open} aria-label="Más"><Icon n="more" /></button>
       {more.anchor && <Popover anchor={more.anchor} onClose={more.close} align="right">

@@ -160,7 +160,7 @@ test('MCP interno: la batuta crea, cambia, lista y borra sus propias rutinas', a
   // Contesta con palabras, dice la próxima vez y que, con estos permisos, se parará a pedirlos.
   assert.match(r.content[0].text, /cada lunes a las 09:00/);
   assert.match(r.content[0].text, /Próxima vez: lunes/);
-  assert.match(r.content[0].text, /Trabaja sola/);
+  assert.match(r.content[0].text, /«Auto»/);
   // Otra con el mismo nombre sería un duplicado: le dice cuál cambiar.
   const doble = await rpc(yo, 'tools/call', { name: 'rutina_guardar', arguments: { nombre: 'informe semanal', encargo: 'Otro', dias: ['martes'], hora: '9:00' } });
   assert.ok(doble.isError);

@@ -133,6 +133,14 @@ export function atencionBatuta(sessions: Session[], batutaId: string, chatId: st
     .sort((a, b) => a.at - b.at);
 }
 
+/** Una línea para la lista: qué te espera, o cuántas cosas. */
+export function lineaEspera(cola: { titular: string | null }[]): string {
+  if (cola.length > 1) return `${cola.length} cosas te esperan`;
+  if (!cola.length) return '';
+  const t = cola[0].titular;
+  return t ? `Te espera: ${/^\p{Lu}\p{Lu}/u.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)}` : 'Te espera en su terminal';
+}
+
 /** Rutinas que se quedaron esperándote y ya tienen una vez más reciente: contestarlas suele sobrar. */
 export const rutinasSuperadas = (sessions: Session[], batutaId: string) =>
   sessions.filter((s) => s.batutaId === batutaId && s.rutina && s.status !== 'ended' && (s.pending.length || s.status === 'needs_you')

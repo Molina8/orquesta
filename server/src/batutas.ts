@@ -36,7 +36,7 @@ db.exec('CREATE TABLE IF NOT EXISTS rutina_marcha (session_id TEXT PRIMARY KEY, 
 
 export const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 export const COLORES = ['ambar', 'lila', 'menta', 'azul', 'coral'];
-/** Permisos: preguntar antes, puede escribir (por defecto) o trabaja sola. */
+/** Permisos: Preguntar, Aceptar ediciones (por defecto) o Auto. */
 export const MODOS = ['default', 'acceptEdits', 'auto'];
 export const MAX_NOTA = 500;
 export const MAX_NOTAS = 60;
