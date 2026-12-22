@@ -4,7 +4,10 @@ import Observation
 /// Todo lo que se sabe de un servidor, al día por /ws. Las pantallas leen de aquí y actúan por aquí.
 @MainActor @Observable public final class Tienda {
     public enum Fase: Sendable { case conectando, conectada, caida, sinAcceso }
-    public struct Aviso: Identifiable, Equatable, Sendable { public let id = UUID(); public let texto: String; public let malo: Bool; public let sesion: String? }
+    public struct Aviso: Identifiable, Equatable, Sendable {
+        public let id = UUID(); public let texto: String; public let malo: Bool; public let sesion: String?
+        public init(texto: String, malo: Bool, sesion: String? = nil) { self.texto = texto; self.malo = malo; self.sesion = sesion }
+    }
 
     public private(set) var fase = Fase.conectando
     /// Ya ha llegado el estado alguna vez: lo que se ve puede estar viejo, pero no vacío.
