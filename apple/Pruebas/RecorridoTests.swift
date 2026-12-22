@@ -2,19 +2,18 @@ import XCTest
 
 /// Recorre la app contra el motor de demostración (apple/herramientas/motor-falso.mjs, en marcha en 127.0.0.1:18990) y guarda
 /// una captura de cada pantalla, en oscuro y en claro.
-@MainActor final class RecorridoTests: XCTestCase {
-    private var app: XCUIApplication!
-    override func setUp() async throws { continueAfterFailure = false }
+final class RecorridoTests: XCTestCase {
+    @MainActor private var app: XCUIApplication!
+    @MainActor func testOscuro() throws { try recorrer("oscuro") }
+    @MainActor func testClaro() throws { try recorrer("claro") }
 
-    func testOscuro() throws { try recorrer("oscuro") }
-    func testClaro() throws { try recorrer("claro") }
-
-    private func abrir(_ tema: String, datos: String) {
+    @MainActor private func abrir(_ tema: String, datos: String) {
         app = XCUIApplication()
         app.launchArguments = ["-tema", tema, "-datos", datos, "-AppleLanguages", "(es)", "-AppleLocale", "es_ES", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
     }
-    private func recorrer(_ tema: String) throws {
+    @MainActor private func recorrer(_ tema: String) throws {
+        continueAfterFailure = false
         let datos = "prueba-\(UUID().uuidString.prefix(8))"
         abrir(tema, datos: datos)
 
@@ -77,11 +76,11 @@ import XCTest
     }
 
     // ---------- ayudas ----------
-    private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
-    private func campo(_ id: String) -> XCUIElement { let c = algo(id); XCTAssert(c.waitForExistence(timeout: 20), id); return c }
-    private func escribir(_ c: XCUIElement, _ t: String) { XCTAssert(c.waitForExistence(timeout: 10)); c.tap(); c.typeText(t) }
-    private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
-    private func abrirSesion(_ n: String) {
+    @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    @MainActor private func campo(_ id: String) -> XCUIElement { let c = algo(id); XCTAssert(c.waitForExistence(timeout: 20), id); return c }
+    @MainActor private func escribir(_ c: XCUIElement, _ t: String) { XCTAssert(c.waitForExistence(timeout: 10)); c.tap(); c.typeText(t) }
+    @MainActor private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
+    @MainActor private func abrirSesion(_ n: String) {
         let s = algo("sesion-\(n)")
         XCTAssert(s.waitForExistence(timeout: 10), n)
         for _ in 0..<6 where !s.isHittable {
@@ -93,12 +92,12 @@ import XCTest
         }
         s.tap()
     }
-    private func volver() {
+    @MainActor private func volver() {
         #if os(iOS)
         app.navigationBars.buttons.element(boundBy: 0).tap(); pausa(0.8)
         #endif
     }
-    private func ir(_ s: String) {
+    @MainActor private func ir(_ s: String) {
         #if os(iOS)
         app.tabBars.buttons[s].firstMatch.tap()
         #else
@@ -106,7 +105,7 @@ import XCTest
         #endif
         pausa(0.5)
     }
-    private func captura(_ nombre: String, _ tema: String) {
+    @MainActor private func captura(_ nombre: String, _ tema: String) {
         #if os(macOS)
         let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot()), donde = "mac"
         #else

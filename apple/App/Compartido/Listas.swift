@@ -98,7 +98,7 @@ struct FilaSesion: View {
                             if s.role == "directora" { Icono("batuta").font(Letra.menuda).foregroundStyle(Tono.cola) }
                             Text(s.name).font(Letra.fila.weight(.medium)).lineLimit(1)
                         }
-                        (Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3) + Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso) + Text(subtituloSesion(s, ind))).font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
+                        Text("\(Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3))\(Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso))\(subtituloSesion(s, ind))").font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
                     }.foregroundStyle(s.estado == .cerrada ? Tono.t3 : Tono.texto)
                     Spacer(minLength: 0)
                     if hijas == 0, ind != .trabajando { TimelineView(.everyMinute) { _ in Text(hace(s.lastActivity)).font(Letra.menuda).foregroundStyle(Tono.t3).monospacedDigit() } }

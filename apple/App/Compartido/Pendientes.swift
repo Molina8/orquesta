@@ -78,7 +78,7 @@ private struct Pregunta: View {
         return Button { r.pulsar(q.id, id) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Image(systemName: q.varias ? (si ? "checkmark.square.fill" : "square") : si ? "largecircle.fill.circle" : "circle").foregroundStyle(si ? Tono.texto : Tono.t3)
-                VStack(alignment: .leading, spacing: 1) { Text(titulo) + Text(recomendada ? " (recomendada)" : "").foregroundStyle(Tono.t2); if !nota.isEmpty { Text(nota).font(Letra.nota).foregroundStyle(Tono.t2) } }
+                VStack(alignment: .leading, spacing: 1) { Text("\(titulo)\(Text(recomendada ? " (recomendada)" : "").foregroundStyle(Tono.t2))"); if !nota.isEmpty { Text(nota).font(Letra.nota).foregroundStyle(Tono.t2) } }
                 Spacer(minLength: 0)
             }.font(Letra.boton).padding(.vertical, 6).contentShape(.rect)
         }.buttonStyle(.plain).accessibilityAddTraits(si ? .isSelected : [])
