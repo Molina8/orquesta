@@ -20,3 +20,9 @@ docs/fase-*.md
 docs/maquetas/
 poc/
 tools/
+
+# Apps nativas: lo que genera Xcode, y tu equipo de firma
+apple/*.xcodeproj/
+apple/**/.build/
+apple/**/xcuserdata/
+apple/Local.xcconfig

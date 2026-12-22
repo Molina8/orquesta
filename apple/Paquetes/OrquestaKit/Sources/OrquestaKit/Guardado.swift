@@ -1,0 +1,120 @@
+import Foundation
+import Observation
+#if canImport(Security)
+import Security
+#endif
+
+/// Dónde se guardan los tokens. En las apps, el llavero del sistema; en los tests, la memoria.
+public protocol Llavero: Sendable {
+    func leer(_ cuenta: String) throws -> String?
+    func guardar(_ token: String, _ cuenta: String) throws
+    func borrar(_ cuenta: String) throws
+}
+public final class LlaveroEnMemoria: Llavero, @unchecked Sendable {
+    private let cerrojo = NSLock()
+    private var d: [String: String] = [:]
+    public init() {}
+    public func leer(_ c: String) throws -> String? { cerrojo.withLock { d[c] } }
+    public func guardar(_ t: String, _ c: String) throws { cerrojo.withLock { d[c] = t } }
+    public func borrar(_ c: String) throws { _ = cerrojo.withLock { d.removeValue(forKey: c) } }
+}
+#if canImport(Security)
+public struct LlaveroSistema: Llavero {
+    public struct Fallo: Error, LocalizedError { let codigo: OSStatus; public var errorDescription: String? { "No se pudo usar el llavero (\(codigo))" } }
+    let servicio: String
+    public init(servicio: String = "Orquesta") { self.servicio = servicio }
+    private func consulta(_ c: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: servicio, kSecAttrAccount: c] }
+    public func leer(_ c: String) throws -> String? {
+        var q = consulta(c), r: CFTypeRef?
+        q[kSecReturnData] = true; q[kSecMatchLimit] = kSecMatchLimitOne
+        let e = SecItemCopyMatching(q as CFDictionary, &r)
+        if e == errSecItemNotFound { return nil }
+        guard e == errSecSuccess, let d = r as? Data else { throw Fallo(codigo: e) }
+        return String(decoding: d, as: UTF8.self)
+    }
+    public func guardar(_ t: String, _ c: String) throws {
+        try borrar(c)
+        var q = consulta(c)
+        q[kSecValueData] = Data(t.utf8)
+        q[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly // no viaja en las copias de seguridad a otro aparato
+        let e = SecItemAdd(q as CFDictionary, nil)
+        guard e == errSecSuccess else { throw Fallo(codigo: e) }
+    }
+    public func borrar(_ c: String) throws {
+        let e = SecItemDelete(consulta(c) as CFDictionary)
+        guard e == errSecSuccess || e == errSecItemNotFound else { throw Fallo(codigo: e) }
+    }
+}
+#endif
+
+public enum Carpetas {
+    /// Los datos de la app en este dispositivo.
+    public static var datos: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Orquesta", isDirectory: true) }
+}
+private func escribir(_ v: some Encodable, _ f: URL) {
+    try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? JSONEncoder().encode(v).write(to: f, options: .atomic)
+}
+
+/// Lo que está a medio escribir en cada chat: sobrevive a cambiar de pantalla y a cerrar la app.
+@MainActor @Observable public final class Borradores {
+    private struct Borrador: Codable { var texto: String; var at: Date }
+    private var todos: [String: Borrador] = [:]
+    @ObservationIgnored private let archivo: URL
+    @ObservationIgnored private var guardando: Task<Void, Never>?
+    public init(archivo: URL, ahora: Date = Date()) {
+        self.archivo = archivo
+        let l = (try? JSONDecoder().decode([String: Borrador].self, from: Data(contentsOf: archivo))) ?? [:]
+        todos = l.filter { ahora.timeIntervalSince($0.value.at) < 30 * 86400 }
+    }
+    public var claves: Set<String> { Set(todos.keys) }
+    public subscript(_ clave: String) -> String {
+        get { todos[clave]?.texto ?? "" }
+        set {
+            let vacio = newValue.allSatisfy(\.isWhitespace)
+            if vacio, todos[clave] == nil { return }
+            todos[clave] = vacio ? nil : Borrador(texto: newValue, at: Date())
+            guardando?.cancel()
+            guardando = Task { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { guardar() } }
+        }
+    }
+    public func guardar() { escribir(todos, archivo) }
+}
+
+public struct Servidor: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public var nombre: String
+    public let base: URL
+    /// El id de este dispositivo en ese servidor (para quitarle el acceso al salir).
+    public var dispositivo: String
+}
+/// Los servidores de este dispositivo. La app habla directamente con cada uno; los tokens van al llavero, nunca a este archivo.
+@MainActor @Observable public final class ListaServidores {
+    private struct Guardado: Codable { var servidores: [Servidor]; var elegido: String? }
+    public private(set) var todos: [Servidor] = []
+    private var idElegido: String?
+    @ObservationIgnored private let archivo: URL
+    @ObservationIgnored private let llavero: any Llavero
+    public init(archivo: URL, llavero: any Llavero) {
+        self.archivo = archivo; self.llavero = llavero
+        if let g = try? JSONDecoder().decode(Guardado.self, from: Data(contentsOf: archivo)) { todos = g.servidores; idElegido = g.elegido }
+    }
+    public var elegido: Servidor? { todos.first { $0.id == idElegido } ?? todos.first }
+    public func elegir(_ s: Servidor) { idElegido = s.id; guardar() }
+    public func token(_ s: Servidor) -> String? { try? llavero.leer(s.id) }
+    @discardableResult public func añadir(nombre: String, base: URL, dispositivo: String, token: String) throws -> Servidor {
+        let s = Servidor(id: todos.first { $0.base == base }?.id ?? UUID().uuidString, nombre: nombre, base: base, dispositivo: dispositivo)
+        try llavero.guardar(token, s.id)
+        if let n = todos.firstIndex(where: { $0.id == s.id }) { todos[n] = s } else { todos.append(s) }
+        elegir(s)
+        return s
+    }
+    public func renombrar(_ s: Servidor, _ nombre: String) { if let n = todos.firstIndex(where: { $0.id == s.id }), todos[n].nombre != nombre { todos[n].nombre = nombre; guardar() } }
+    public func quitar(_ s: Servidor) {
+        try? llavero.borrar(s.id)
+        todos.removeAll { $0.id == s.id }
+        if idElegido == s.id { idElegido = nil }
+        guardar()
+    }
+    private func guardar() { escribir(Guardado(servidores: todos, elegido: idElegido), archivo) }
+}
