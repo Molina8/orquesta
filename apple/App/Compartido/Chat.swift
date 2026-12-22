@@ -69,10 +69,10 @@ struct ChatVista: View {
         // Pegado al final mientras no subas; si subes, lo nuevo no te mueve de donde lees. Al cargar lo anterior, tampoco.
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
-            if v.alFinal { abajo = true }
-            // Solo cuenta como «ha subido» si se ha movido: que crezca el chat o cambie la ventana no despega del final.
-            else if v.contenido == antes.contenido, v.alto == antes.alto { if v.y < antes.y { abajo = false } }
-            else if abajo, !subiendo { posicion.scrollTo(edge: .bottom) }
+            // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
+            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { posicion.scrollTo(edge: .bottom) } }
+            else if v.falta <= 60 { abajo = true }
+            else if v.y < antes.y { abajo = false }
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
@@ -90,7 +90,8 @@ struct ChatVista: View {
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
     init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom }
-    var alFinal: Bool { y + alto >= contenido - 60 }
+    /// Cuánto falta para llegar al final.
+    var falta: CGFloat { contenido - y - alto }
 }
 
 private struct Vacio: View {

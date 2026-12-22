@@ -35,7 +35,7 @@ final class RecorridoTests: XCTestCase {
         carrito.tap()
         let permitir = app.buttons["permitir"].firstMatch
         XCTAssert(permitir.waitForExistence(timeout: 10))
-        pausa(1); XCTAssert(permitir.isHittable, "El chat debe abrirse por el final"); captura("permiso", tema)
+        pausa(1); XCTAssertLessThanOrEqual(permitir.frame.maxY, algo("mensaje").frame.minY, "El chat debe abrirse por el final, con los botones a la vista"); captura("permiso", tema)
         permitir.tap()
         XCTAssert(permitir.waitForNonExistence(timeout: 10))
         // Escribir y ver la respuesta.
