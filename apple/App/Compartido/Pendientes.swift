@@ -109,6 +109,12 @@ private struct Plan: View {
     }
 }
 
+/// Las direcciones sueltas, como enlaces de Markdown.
+private func conEnlaces(_ t: String) -> String {
+    let direccion = #/https:\/\/[^\s<>"']+[^\s<>"'.,;:)]/#
+    return t.replacing(direccion) { "<" + $0.output + ">" }
+}
+
 /// El valor va directo al servidor, que lo guarda cifrado; el agente solo recibe «hecho».
 private struct Secreto: View {
     let s: Sesion, p: Pendiente
@@ -122,7 +128,7 @@ private struct Secreto: View {
         let decidir = Decidir(tienda: tienda, s: s, p: p, ocupado: $ocupado), i = p.input, guardado = i["guardado"].si && !otro, limpio = valor.trimmingCharacters(in: .whitespacesAndNewlines)
         Tarjeta("lock", "Secreto", i["nombre"].cadena ?? "") {
             Text(i["motivo"].cadena ?? "Necesita \(i["nombre"].cadena ?? "una clave")").font(Letra.chat.weight(.semibold)).foregroundStyle(Tono.fuerte)
-            if let d = i["donde"].cadena, !d.isEmpty { MarkdownVista("Se consigue en \(d.replacing(#/https:\/\/[^\s<>"']+[^\s<>"'.,;:)]/#) { "<\($0.output)>" })").font(Letra.nota).foregroundStyle(Tono.t2) }
+            if let d = i["donde"].cadena, !d.isEmpty { MarkdownVista("Se consigue en " + conEnlaces(d)).font(Letra.nota).foregroundStyle(Tono.t2) }
             if guardado { Label("Ya lo tienes en la bóveda.", systemImage: "checkmark.circle").font(Letra.nota).foregroundStyle(Tono.t2) }
             else {
                 SecureField("Valor", text: $valor, prompt: Text("Pega aquí el valor")).campo().accessibilityIdentifier("secreto")

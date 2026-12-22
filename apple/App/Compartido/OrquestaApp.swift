@@ -18,6 +18,8 @@ import SwiftUI
         #if os(macOS)
         .defaultSize(width: 1180, height: 780)
         .commands { Menus(app: app) }
+        #endif
+        #if os(macOS)
         Settings { AjustesVista().environment(app).preferredColorScheme(tema.esquema).tint(Tono.trabajo).frame(width: 520, height: 560) }
         #endif
     }
