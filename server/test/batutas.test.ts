@@ -331,3 +331,27 @@ test('batutas: su chat se sabe desfasado si cambian sus herramientas o instrucci
   const normal = new S.Session({ ...row, id: 'huella-normal', token: 't-huella-n', batuta_id: null });
   assert.equal(S.desfasada(normal), false, 'solo se relanzan solas las batutas');
 });
+
+test('batutas: cambiar sus permisos llega a su chat, sus rutinas y sus hijas; en plan se quedan como están', async () => {
+  const { db } = await import('../src/db.ts');
+  const B = await import('../src/batutas.ts');
+  const S = await import('../src/sessions.ts');
+  const { cambiarPermisos } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Permisos', mode: 'acceptEdits' });
+  const mk = (id: string, o: any) => { const s = new S.Session({ id, name: id, cwd: '/', status: 'ended', mode: 'acceptEdits', agent: null, parent_id: null, batuta_id: null, batuta_rutina: null, ...o } as any); S.sessions.set(id, s); return s; };
+  const chat = mk('pm-chat', { batuta_id: b.id }), rutina = mk('pm-rutina', { batuta_id: b.id, batuta_rutina: 't' });
+  const hija = mk('pm-hija', { parent_id: 'pm-chat' }), plan = mk('pm-plan', { parent_id: 'pm-chat', mode: 'plan' }), ajena = mk('pm-ajena', {});
+  // Viva y con un permiso en pantalla: no se le mandan teclas ahora (elegirían una opción del diálogo), se deja apuntado.
+  const viva = mk('pm-viva', { batuta_id: b.id, batuta_rutina: 't', status: 'needs_you' });
+  viva.alive = true; viva.pending.set('r', { view: { reqId: 'r' }, payload: {} });
+  try {
+    assert.equal(cambiarPermisos(b.id, 'auto').mode, 'auto');
+    assert.equal(B.batuta(b.id)!.mode, 'auto', 'las próximas rutinas ya nacen así');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([chat, rutina, hija, plan, ajena].map((s) => s.row.mode), ['auto', 'auto', 'auto', 'plan', 'acceptEdits']);
+    assert.equal(viva.row.mode, 'acceptEdits');
+    assert.equal(viva.modoLuego, 'auto');
+    assert.throws(() => cambiarPermisos(b.id, 'bypassPermissions'), /permisos/i);
+    assert.throws(() => cambiarPermisos('nadie', 'auto'), /ya no existe/);
+  } finally { for (const id of [...S.sessions.keys()]) if (id.startsWith('pm-')) S.sessions.delete(id); void db; }
+});

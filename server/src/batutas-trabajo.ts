@@ -17,6 +17,24 @@ export async function chatDe(id: string, deps: { crear?: (o: any) => Promise<{ i
   return s.id;
 }
 
+/**
+ * Cambia los permisos de la batuta y los lleva a lo que ya tiene abierto: su chat, sus rutinas y sus hijas.
+ * Así «Trabaja sola» vale desde ya y para las próximas rutinas. Las que están en modo plan se quedan en plan.
+ */
+export function cambiarPermisos(id: string, mode: string) {
+  if (!B.MODOS.includes(mode)) throw new Error('Esos permisos no existen');
+  const b = B.batuta(id);
+  if (!b) throw new Error('Esa batuta ya no existe');
+  const nueva = B.guardarBatuta({ ...b, mode });
+  const todas = [...S.sessions.values()];
+  const suyas = new Set(todas.filter((s) => s.row.batuta_id === id).map((s) => s.id));
+  for (const s of todas) {
+    if (!(suyas.has(s.id) || (s.row.parent_id && suyas.has(s.row.parent_id))) || s.row.mode === 'plan') continue;
+    S.setMode(s, mode).catch((e) => console.error('permisos de batuta', s.id.slice(0, 8), e.message));
+  }
+  return nueva;
+}
+
 /** Abre la sesión de una rutina con su encargo y la apunta en marcha para saber cómo acaba. */
 async function abrirRutina<T extends { id: string }>(b: B.Batuta, t: B.Tarea, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<T>) {
   const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: B.encargoDeRutina(t.encargo), nombre: t.nombre, programada: true, rutina: t.id }));

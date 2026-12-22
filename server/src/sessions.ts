@@ -58,6 +58,8 @@ export class Session {
   avisadas = new Set<string>();
   /** Vueltas seguidas que se ve un diálogo de permiso en la terminal sin tarjeta en Orquesta. */
   dialogoVisto = 0;
+  /** Modo de permisos que se le pondrá en cuanto no tenga ninguna petición en pantalla. */
+  modoLuego: string | null = null;
   /** Lo que Claude Code está escribiendo y aún no está en el transcript (leído de su pantalla). */
   borrador: string | null = null;
   /** Agente ACP (Antigravity, Codex, OpenCode…), si la sesión no es de Claude Code. */
@@ -753,7 +755,11 @@ export async function setMode(s: Session, target: string) {
     changed();
     return;
   }
+  s.modoLuego = null;
   if (!s.alive) { s.save({ mode: target }); changed(); return; }
+  if (target === 'default') target = 'manual'; // así lo llama la pantalla de Claude Code
+  // Con un permiso en pantalla, Mayús+Tab no cambia de modo: elige una opción del diálogo. Se cambia al resolverlo.
+  if (s.pending.size || dialogoDePermiso(await capture(s.row.tmux_name).catch(() => ''))) { s.modoLuego = target; return; }
   for (let i = 0; i < 6; i++) {
     const cur = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
     if (cur === target) break;
@@ -1054,6 +1060,7 @@ export function start() {
       if (mode && mode !== s.row.mode) { s.save({ mode }); changed(); }
       if (s.status === 'starting') continue;
       recuperarDialogo(s, screen);
+      if (s.modoLuego && !s.pending.size && !dialogoDePermiso(screen)) await setMode(s, s.modoLuego).catch((e) => console.error('modo', s.id.slice(0, 8), e.message));
       const busy = isBusy(screen);
       // Interrumpir (Esc) no dispara Stop: si la TUI ya no dice "esc to interrupt", está libre.
       if (s.status === 'working' && !busy && !s.pending.size && Date.now() - (s.row.last_activity || 0) > 3000) setStatus(s, 'idle');

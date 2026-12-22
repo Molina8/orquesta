@@ -372,10 +372,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     const chat = b.chat_id ? S.sessions.get(b.chat_id) : undefined;
     if (chat && antes && (antes.agent || null) !== (b.agent || null)) { await S.archive(chat); BT.marcarChat(b.id, null); pushProjects(); }
     else if (chat) { const o = BT.opcionesDeChat(b); chat.save({ model: o.model || null, effort: o.effort || null, mode: o.mode || null }); S.changed(); }
+    if (antes && antes.mode !== b.mode) BTT.cambiarPermisos(b.id, b.mode);
     pushBatutas(); return json(res, 200, b);
   }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)$/)) && method === 'DELETE') { BT.borrarBatuta(m[1]); pushBatutas(); S.changed(); return json(res, 200, { ok: true }); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/chat$/)) && method === 'POST') { const id = await BTT.chatDe(m[1]); pushProjects(); pushBatutas(); return json(res, 200, { id }); }
+  if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/permisos$/)) && method === 'POST') { const b = BTT.cambiarPermisos(m[1], String((await body(req)).mode || '')); pushBatutas(); S.changed(); return json(res, 200, b); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/colocar$/)) && method === 'POST') { BT.colocar(m[1], await body(req)); pushBatutas(); return json(res, 200, { ok: true }); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas$/)) && method === 'POST') { const b = await body(req); const n = BT.apuntar(m[1], String(b.texto || '')); pushBatutas(); return json(res, 200, n); }
   if ((m = p.match(/^\/api\/batutas\/([\w-]+)\/notas\/([\w-]+)$/)) && method === 'DELETE') { BT.olvidar(m[1], m[2]); pushBatutas(); return json(res, 200, { ok: true }); }
