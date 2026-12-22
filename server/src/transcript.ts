@@ -10,7 +10,7 @@ import { parseContext, type Contexto } from './contexto.ts';
 export type Item = {
   id: string; ts: number; kind: 'user' | 'assistant' | 'tool' | 'event';
   text?: string; images?: string[]; model?: string;
-  toolId?: string; name?: string; input?: any; done?: boolean; error?: boolean; output?: string;
+  toolId?: string; name?: string; input?: any; done?: boolean; /** Cuándo llegó su resultado. */ doneTs?: number; error?: boolean; output?: string;
   add?: number; del?: number; agent?: { tokens?: number; durationMs?: number; tools?: number; type?: string };
   event?: 'interrupted' | 'compact' | 'error' | 'local'; meta?: any; hidden?: boolean;
 };
@@ -144,7 +144,7 @@ export class Transcript {
         for (const c of content) {
           if (c.type === 'text') addText(c.text);
           else if (c.type === 'image' && c.source?.data) images.push(cacheImage(c.source.data, c.source.media_type));
-          else if (c.type === 'tool_result') this.toolResult(c, rec.toolUseResult, changed);
+          else if (c.type === 'tool_result') this.toolResult(c, rec.toolUseResult, changed, ts);
         }
       }
       if (texts.length || images.length) this.push({ id: rec.uuid, ts, kind: 'user', text: texts.join('\n'), images }, changed);
@@ -168,11 +168,12 @@ export class Transcript {
     }
   }
 
-  private toolResult(c: any, tur: any, changed: Map<string, Item>) {
+  private toolResult(c: any, tur: any, changed: Map<string, Item>, ts: number) {
     const at = this.tools.get(c.tool_use_id);
     if (at === undefined) return;
     const item = { ...this.items[at] };
     item.done = true;
+    item.doneTs = ts;
     item.error = !!c.is_error;
     item.output = resultText(c.content).slice(0, 6000);
     item.images = [...(item.images || []), ...resultImages(c.content)];

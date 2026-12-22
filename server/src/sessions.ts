@@ -859,6 +859,31 @@ function addPending(s: Session, kind: string, payload: any, res: ServerResponse)
   bus.emit('attention', s, view);
 }
 
+/** ¿La orden de la conversación es la de la tarjeta? El gancho puede traer campos de más o de menos: manda lo que comparten. */
+function mismaOrden(a: any, b: any) {
+  const comunes = Object.keys(a || {}).filter((k) => k in (b || {}));
+  return comunes.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && (comunes.length > 0 || !Object.keys(a || {}).length);
+}
+
+/**
+ * Tarjetas que ya no espera nadie: Claude Code resolvió la petición por su cuenta (con sus filtros propios, deniega a los
+ * dos minutos sin respuesta) pero deja el gancho abierto. Se nota porque esa orden ya tiene resultado, posterior a la
+ * petición, en la conversación. Sin esto, la sesión seguía diciendo «te necesita» y contestar no hacía nada.
+ */
+export function retirarCaducadas(s: Session) {
+  let quitadas = 0;
+  for (const [reqId, p] of [...s.pending]) {
+    if (!p.res) continue;
+    const resuelta = s.transcript.items.some((i) => i.kind === 'tool' && i.done && (i.doneTs || 0) > p.view.at && i.name === p.view.tool && mismaOrden(i.input, p.view.input));
+    if (!resuelta) continue;
+    s.pending.delete(reqId); quitadas++;
+    json(p.res, 200, {});
+  }
+  if (!quitadas) return;
+  if (s.status === 'needs_you' && !s.pending.size) setStatus(s, 'working');
+  changed();
+}
+
 /**
  * Permiso que Claude Code muestra en su terminal sin que Orquesta tenga la tarjeta: pasa cuando se corta el gancho
  * HTTP que lo trae (Orquesta se reinicia al actualizarse). Se rehace la tarjeta leyendo la pantalla y la respuesta
@@ -1031,6 +1056,7 @@ export function start() {
           if (f) { s.transcript.file = f; s.save({ transcript_path: f }); }
         }
         const items = await s.transcript.read();
+        if (items.length && s.pending.size) retirarCaducadas(s);
         // El mensaje de verdad sustituye al borrador en el mismo instante: nunca se ven los dos.
         if (s.borrador && items.some((i) => i.kind === 'assistant' && i.text && yaEscrito(s.borrador!, [i.text]))) ponerBorrador(s, null);
         if (items.length) {

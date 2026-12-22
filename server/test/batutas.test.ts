@@ -452,3 +452,23 @@ test('batutas: una sola vez, las que tenían el chat en automático pasan a serl
     assert.deepEqual([a, c].map((x) => B.batuta(x.id)!.mode), ['auto', 'acceptEdits']);
   } finally { db.prepare("DELETE FROM sessions WHERE id LIKE 'up-%'").run(); }
 });
+
+test('permisos: si Claude Code resuelve la petición por su cuenta, la tarjeta se retira; las que siguen esperando se quedan', async () => {
+  await conSesiones('fa-', async (mk, S) => {
+    const s = mk('viva', { status: 'needs_you' });
+    const pon = (id: string, input: any, at: number) => { const r = permisoEn(s, id); const p = s.pending.get(id); p.view.input = input; p.view.at = at; return r; };
+    const orden = (id: string, command: string, ts: number, doneTs?: number) => ({ id, ts, kind: 'tool', name: 'Bash', input: { command }, done: !!doneTs, doneTs });
+    // «rm» caducó a los dos minutos; «ls» sigue en pantalla; «pwd» se negó antes y ahora la vuelve a pedir (aún sin escribir en la conversación).
+    const caduca = pon('c', { command: 'rm x', description: 'añadida por el gancho' }, 1000), viva = pon('v', { command: 'ls' }, 1000), repetida = pon('r', { command: 'pwd' }, 5000);
+    s.transcript.items = [orden('1', 'rm x', 990, 121000), orden('2', 'ls', 990), orden('3', 'pwd', 900, 4000)] as any;
+    S.retirarCaducadas(s);
+    assert.deepEqual([...s.pending.keys()], ['v', 'r']);
+    assert.deepEqual(caduca.salida, {}, 'se suelta la conexión sin decidir nada');
+    assert.equal(viva.salida, null); assert.equal(repetida.salida, null);
+    assert.equal(s.status, 'needs_you');
+    s.transcript.items = s.transcript.items.map((i: any) => ({ ...i, done: true, doneTs: 130000 }));
+    S.retirarCaducadas(s);
+    assert.equal(s.pending.size, 0);
+    assert.equal(s.status, 'working', 'ya no te necesita');
+  });
+});
