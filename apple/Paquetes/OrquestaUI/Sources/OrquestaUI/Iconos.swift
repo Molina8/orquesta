@@ -12,7 +12,7 @@ public let simbolos: [String: String] = [
     "game": "gamecontroller", "gym": "dumbbell", "car": "car", "plane": "airplane",
     "file": "doc.text", "pencil": "pencil", "search": "magnifyingglass", "list": "list.bullet", "shield": "checkmark.shield", "question": "questionmark.bubble", "clock": "clock", "pause": "pause",
     "check": "checkmark", "x": "xmark", "xc": "xmark.circle", "checkc": "checkmark.circle", "alert": "exclamationmark.triangle", "stop": "stop", "compact": "arrow.down.and.line.horizontal.and.arrow.up", "pin": "pin.fill",
-    "right": "chevron.right", "down": "chevron.down", "up": "arrow.up", "arrowdown": "arrow.down", "plus": "plus", "play": "play", "archive": "archivebox", "trash": "trash", "user": "person", "batuta": "wand.and.rays",
+    "right": "chevron.right", "down": "chevron.down", "up": "arrow.up", "arrowdown": "arrow.down", "plus": "plus", "play": "play", "archive": "archivebox", "trash": "trash", "user": "person", "batuta": "music.quarternote.3",
     "external": "arrow.up.right", "chats": "bubble.left.and.bubble.right",
 ]
 // Los emojis que se guardaron antes como icono de un proyecto, con su equivalente.

@@ -20,7 +20,7 @@ struct Principal: View {
             lista().background(Tono.fondo).navigationTitle(s.rawValue).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) { MenuServidor() }
-                    if s == .sesiones { ToolbarItem(placement: .primaryAction) { Button("Nueva sesión", systemImage: "plus") { app.abrir(.nueva(nil)) } } }
+                    if s == .sesiones { ToolbarItem(placement: .primaryAction) { Button("Nueva sesión", systemImage: "plus") { app.abrir(.nueva(nil)) }.tint(Tono.texto) } }
                 }
                 .navigationDestination(for: Pantalla.self) { p in
                     // En el chat, el sitio de las pestañas es para escribir.

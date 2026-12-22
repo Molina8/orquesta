@@ -11,7 +11,7 @@ struct Principal: View {
         NavigationSplitView {
             VStack(spacing: 8) {
                 HStack { MenuServidor(); Spacer() }.padding(.horizontal, 14)
-                Picker("Sección", selection: $app.seccion) { ForEach([Seccion.sesiones, .bots], id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 10)
+                Selector("Sección", $app.seccion, [(.sesiones, "Sesiones"), (.bots, "Bots")]).padding(.horizontal, 10)
                 if app.seccion == .bots { ListaBotsVista() } else { ListaSesiones() }
                 HStack { Button { abrirAjustes() } label: { Label("Ajustes", systemImage: "gearshape").font(Letra.fila).foregroundStyle(Tono.t2).contentShape(.rect) }.buttonStyle(.plain); Spacer() }.padding(.horizontal, 14).padding(.bottom, 10)
             }.padding(.top, 4).background(Tono.lateral).navigationSplitViewColumnWidth(min: 230, ideal: 284, max: 420)
@@ -22,7 +22,7 @@ struct Principal: View {
                 case .nueva(let p): NuevaVista(proyecto: p).id(p)
                 case nil: ContentUnavailableView { Label { Text(app.seccion == .bots ? "Elige un bot" : "Elige una sesión") } icon: { Logo().frame(width: 56, height: 56) } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Tono.fondo)
                 }
-            }.toolbar { ToolbarItem(placement: .navigation) { Button("Nueva sesión", systemImage: "square.and.pencil") { app.seccion = .sesiones; app.abrir(.nueva(nil)) }.help("Nueva sesión (⌘N)") } }
+            }.toolbar { ToolbarItem(placement: .navigation) { Button("Nueva sesión", systemImage: "square.and.pencil") { app.seccion = .sesiones; app.abrir(.nueva(nil)) }.help("Nueva sesión (⌘N)").tint(Tono.texto) } }
         }.frame(minWidth: 760, minHeight: 480)
     }
 }

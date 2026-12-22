@@ -65,7 +65,7 @@ struct Escribir: View {
         #if os(macOS)
         // El texto oculto da el alto: el editor crece con lo que escribes hasta un tope.
         Text(texto.isEmpty ? " " : texto + (texto.hasSuffix("\n") ? " " : "")).font(Letra.chat).padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true)
-            .frame(maxHeight: 260, alignment: .top).clipped()
+            .modifier(ConTope(alto: 260))
             .overlay {
                 TextEditor(text: $texto).font(Letra.chat).scrollContentBackground(.hidden).scrollIndicators(.never).accessibilityLabel("Mensaje").accessibilityIdentifier("mensaje")
                     .onKeyPress(keys: [.return], phases: .down) { t in

@@ -13,7 +13,7 @@ struct ListaSesiones: View {
         let l = tienda.ordenadas, proyectos = proyectosVisibles(tienda.proyectos, l), arbol = Arbol(l)
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                Picker("Agrupar", selection: $porEstado) { Text("Proyectos").tag(false); Text("Estado").tag(true) }.pickerStyle(.segmented).labelsHidden().padding(.bottom, 8)
+                Selector("Agrupar", $porEstado, [(false, "Proyectos"), (true, "Estado")]).padding(.bottom, 8)
                 if !tienda.lista { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 else if porEstado { PorEstado(sesiones: l, proyectos: proyectos) }
                 else {
@@ -133,7 +133,7 @@ struct MenuSesion: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if contextual { content.contextMenu { opciones } }
-            else { content.toolbar { ToolbarItem(placement: .primaryAction) { Menu { opciones } label: { Label("Más", systemImage: "ellipsis") }.accessibilityIdentifier("mas") } } }
+            else { content.toolbar { ToolbarItem(placement: .primaryAction) { Menu { opciones } label: { Label("Más", systemImage: "ellipsis") }.tint(Tono.texto).accessibilityIdentifier("mas") } } }
         }
         .alert("Renombrar sesión", isPresented: $renombrando) {
             TextField("Nombre", text: $nombre)

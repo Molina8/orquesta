@@ -35,14 +35,14 @@ final class RecorridoTests: XCTestCase {
         carrito.tap()
         let permitir = app.buttons["permitir"].firstMatch
         XCTAssert(permitir.waitForExistence(timeout: 10))
-        pausa(1); captura("permiso", tema)
+        pausa(1); XCTAssert(permitir.isHittable, "El chat debe abrirse por el final"); captura("permiso", tema)
         permitir.tap()
         XCTAssert(permitir.waitForNonExistence(timeout: 10))
         // Escribir y ver la respuesta.
         escribir(algo("mensaje"), "Pruebalo tambien en el movil")
         captura("escribiendo", tema)
         app.buttons["enviar"].firstMatch.tap()
-        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'demostración'")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'demostración' OR value CONTAINS 'demostración'")).firstMatch.waitForExistence(timeout: 20))
         pausa(1); captura("respuesta", tema)
 
         for (nombre, boton) in [("Exportar recetas a PDF", "responder"), ("Mapa sin conexión", "aprobar"), ("Clave del servicio de fotos", "")] {

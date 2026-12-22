@@ -66,3 +66,37 @@ public struct EnFilas: Layout {
         for (h, p) in zip(subviews, colocar(b.width, subviews).1) { h.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: .unspecified) }
     }
 }
+
+/// El alto de su contenido, hasta un tope. (`frame(maxHeight:)` no vale: ocupa el tope siempre que haya sitio.)
+public struct ConTope: ViewModifier {
+    let alto: CGFloat
+    public init(alto: CGFloat) { self.alto = alto }
+    public func body(content: Content) -> some View { Tope(alto: alto) { content }.clipped() }
+    private struct Tope: Layout {
+        let alto: CGFloat
+        func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let t = subviews.first?.sizeThatFits(ProposedViewSize(width: p.width, height: nil)) else { return .zero }
+            return CGSize(width: t.width, height: min(t.height, alto))
+        }
+        func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: nil)) }
+    }
+}
+
+/// Elegir entre dos o tres cosas, a todo el ancho: el del sistema en el iPhone y uno neutro, como el de la web, en el Mac.
+public struct Selector<V: Hashable>: View {
+    let titulo: String, opciones: [(V, String)]
+    @Binding var valor: V
+    public init(_ titulo: String, _ valor: Binding<V>, _ opciones: [(V, String)]) { self.titulo = titulo; _valor = valor; self.opciones = opciones }
+    public var body: some View {
+        #if os(iOS)
+        Picker(titulo, selection: $valor) { ForEach(opciones, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden()
+        #else
+        HStack(spacing: 2) {
+            ForEach(opciones, id: \.0) { v, t in
+                Button { valor = v } label: { Text(t).font(Letra.nota.weight(.medium)).foregroundStyle(v == valor ? Tono.texto : Tono.t2).frame(maxWidth: .infinity).padding(.vertical, 5).background(v == valor ? Tono.s3 : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityAddTraits(v == valor ? .isSelected : [])
+            }
+        }.padding(2).background(Tono.s1, in: .rect(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(titulo)
+        #endif
+    }
+}

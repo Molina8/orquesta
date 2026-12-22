@@ -41,7 +41,7 @@ struct NuevaVista: View {
         .onAppear { donde = proyecto ?? reales.first?.id ?? idChats; if esMac { enfocado = true } }
         .task { agentes = (try? await tienda.api.agentes()) ?? [] }
     }
-    private func fila(_ t: String, @ViewBuilder _ c: () -> some View) -> some View { HStack { Text(t); Spacer(); c().labelsHidden().fixedSize() }.frame(minHeight: 42) }
+    private func fila(_ t: String, @ViewBuilder _ c: () -> some View) -> some View { HStack { Text(t); Spacer(); c().labelsHidden().tint(Tono.t2).fixedSize() }.frame(minHeight: 42) }
     private func empezar(_ texto: Binding<String>) {
         ocupado = true
         var o: [String: JSON] = ["projectId": .texto(donde), "prompt": .texto(texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)), "agent": .texto(agente)]

@@ -58,7 +58,10 @@ const ACCIONES = {
     s.status = 'idle'; poner(s.id, item('user', { text: b.text, images: [] }));
     contestar(s, 'Esto es una **demostración**: no hay ningún agente detrás, pero así se vería su respuesta mientras la escribe.');
   },
-  decide(s, b) { s.pending = s.pending.filter((p) => p.reqId !== b.reqId); contestar(s, b.behavior === 'deny' ? 'De acuerdo, no lo hago.' : 'Gracias, sigo con ello.'); },
+  decide(s, b) {
+    s.pending = s.pending.filter((p) => p.reqId !== b.reqId);
+    for (const i of S.items[s.id]) if (i.kind === 'tool' && !i.done) { Object.assign(i, { done: true, error: b.behavior === 'deny', output: '2 pruebas pasadas' }); difundir({ t: 'items', id: s.id, items: [i] }); }
+    contestar(s, b.behavior === 'deny' ? 'De acuerdo, no lo hago.' : 'Gracias, sigo con ello.'); },
   queue(s, b) { const q = s.queue.find((x) => x.id === b.id); s.queue = s.queue.filter((x) => x !== q); if (b.action === 'now' && q) return ACCIONES.send(s, { text: q.text }); sesiones(); },
   rename(s, b) { s.name = b.name; sesiones(); }, pin(s, b) { s.pinned = b.pinned; sesiones(); }, mode(s, b) { s.mode = b.mode; if (s.acp) s.acp.mode = b.mode; sesiones(); },
   stop(s) { s.status = 'idle'; poner(s.id, item('event', { event: 'interrupted' })); sesiones(); },
