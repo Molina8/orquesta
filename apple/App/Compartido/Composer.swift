@@ -22,7 +22,7 @@ struct Composer: View {
             if s.congelada != nil { Bandeja { HStack { Text("Congelada por el gestor de memoria: seguirá sola cuando haya sitio, o al escribirle."); Spacer(minLength: 4); Button("Descongelar") { hacer("descongelar") } } } }
             if !s.queue.isEmpty, s.estado != .arrancando { Cola(s: s) { t in texto.wrappedValue = vacio ? t : t + "\n" + texto.wrappedValue; enfocado = true } }
             VStack(spacing: 6) {
-                Escribir(texto: texto, pista: "Escribe a \(nombreAgente(s.agent))") { enviar(texto, $0 ?? como) } parar: { if s.ocupada { hacer("stop") } }.focused($enfocado)
+                Escribir(texto: texto, pista: "Escribe a \(destinatario)") { enviar(texto, $0 ?? como) } parar: { if s.ocupada { hacer("stop") } }.focused($enfocado)
                 HStack(spacing: 6) {
                     HStack(spacing: 5) { Marca(s.agent).foregroundStyle(Tono.agente(s.agent)).frame(width: 13, height: 13); Text(s.statusline?.model ?? (nombreModelo(s.model).isEmpty ? nombreAgente(s.agent) : nombreModelo(s.model))).lineLimit(1) }
                     if let c = s.acp?.context ?? s.statusline?.context { Text("\(Int(c.rounded())) %").foregroundStyle(c >= 70 ? Tono.aviso : Tono.t3).monospacedDigit().accessibilityLabel("Contexto usado: \(Int(c.rounded())) %") }
@@ -43,6 +43,11 @@ struct Composer: View {
         }
         .frame(maxWidth: anchoColumna).padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 12)
         .onAppear { if esMac { enfocado = true } }
+    }
+    /// En el chat de un bot, su nombre; en lo demás, el del agente.
+    private var destinatario: String {
+        if s.esChatDeBot, let b = tienda.bots?.first(where: { $0.id == s.batutaId }) { return b.nombre }
+        return s.agent == "claude" ? "Claude Code" : nombreAgente(s.agent)
     }
     private func hacer(_ a: String) { Task { await tienda.accion(s, a) } }
     private func enviar(_ texto: Binding<String>, _ c: ComoEnviar) {

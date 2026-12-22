@@ -282,6 +282,9 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Circulito de estado de cada bot, que cuenta su chat, sus encargos y sus rutinas (PR #31) | `batutas-util.ts › puntoBatuta` | El mismo punto que en las sesiones | 1 | Hecho |
 | Panel «Encargos y rutinas» del chat del bot, y sus hijas agrupadas por estado (PR #17 y #19) | `Batutas.tsx › EncargosPanel` | Inspector en el Mac, hoja en el iPhone | 2 | Pendiente |
 | Permisos del bot entero: preguntar, puede escribir o trabaja sola (PR #32) | `batutas/:id/permisos` | En su ficha | 3 | Pendiente |
+| «No preguntar más: <bot> en Auto» en la tarjeta de permiso (PR #33, sin fusionar) | `Pending.tsx` | El mismo botón en la tarjeta | 1 | Pendiente |
+| La lista de bots dice qué te espera (PR #33, sin fusionar) | `Batutas.tsx` | La segunda línea de cada bot, igual que la web | 1 | Pendiente: hoy sale lo primero que espera; revisar con la PR |
+| El modo elegido en el chat del bot vale para todo él (PR #33, sin fusionar): cambiar el modo devuelve `{ ok, toda }` | `sessions.ts`, `Composer.tsx` | El menú de permisos lo dice cuando `toda` | 1 | Pendiente |
 | Las rutinas solo avisan si algo no va bien (PR #25) | `batutas-trabajo.ts` | Lo decide el motor: llega solo con los avisos nativos | 3 | Pendiente |
 
 ### 4.9 Ajustes

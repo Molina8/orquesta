@@ -12,7 +12,7 @@ struct Principal: View {
         TabView(selection: $app.seccion) {
             Tab(Seccion.sesiones.rawValue, systemImage: "bubble.left.and.bubble.right", value: Seccion.sesiones) { pila(.sesiones) { ListaSesiones() } }.badge(teNecesitan)
             Tab(Seccion.bots.rawValue, systemImage: "music.note", value: Seccion.bots) { pila(.bots) { ListaBotsVista() } }
-            Tab(Seccion.ajustes.rawValue, systemImage: "gearshape", value: Seccion.ajustes) { NavigationStack { AjustesVista().navigationTitle("Ajustes") } }
+            Tab(Seccion.ajustes.rawValue, systemImage: "gearshape", value: Seccion.ajustes) { NavigationStack { AjustesVista().navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline) } }
         }
     }
     private func pila(_ s: Seccion, @ViewBuilder _ lista: () -> some View) -> some View {
