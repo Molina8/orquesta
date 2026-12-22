@@ -1,0 +1,94 @@
+# El proyecto de Xcode sale de aquí: `xcodegen` dentro de apple/. Orquesta.xcodeproj no se guarda en git.
+name: Orquesta
+options:
+  minimumXcodeGenVersion: 2.42.0
+  developmentLanguage: es
+  deploymentTarget: { iOS: "26.0", macOS: "26.0" }
+  createIntermediateGroups: true
+configFiles: { Debug: Base.xcconfig, Release: Base.xcconfig }
+settings:
+  base:
+    # La cambia scripts/version.mjs, como la del resto de Orquesta.
+    MARKETING_VERSION: 1.28.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: 6.0
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+packages:
+  OrquestaKit: { path: Paquetes/OrquestaKit }
+  OrquestaUI: { path: Paquetes/OrquestaUI }
+
+targetTemplates:
+  App:
+    type: application
+    sources:
+      - App/Compartido
+      - App/Recursos.xcassets
+    dependencies:
+      - package: OrquestaKit
+      - package: OrquestaUI
+    settings:
+      base:
+        PRODUCT_NAME: Orquesta
+        PRODUCT_BUNDLE_IDENTIFIER: $(ORQ_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    info:
+      path: "App/${plataforma}/Info.plist"
+      properties:
+        CFBundleDisplayName: Orquesta
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Para conectarse directamente a tu Orquesta si está en tu red.
+        # Sin cifrar, solo la red local y las direcciones de Tailscale, que ya van cifradas. La app comprueba lo mismo.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            100.64.0.0/10: { NSExceptionAllowsInsecureHTTPLoads: true }
+  Pruebas:
+    type: bundle.ui-testing
+    sources: [Pruebas]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(ORQ_ID).pruebas
+
+targets:
+  Orquesta-iOS:
+    templates: [App]
+    templateAttributes: { plataforma: iOS }
+    platform: iOS
+    sources: [App/iOS]
+    settings:
+      base: { TARGETED_DEVICE_FAMILY: "1,2" }
+    info:
+      path: App/iOS/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  Orquesta-macOS:
+    templates: [App]
+    templateAttributes: { plataforma: macOS }
+    platform: macOS
+    sources: [App/macOS]
+    info:
+      path: App/macOS/Info.plist
+      properties:
+        LSApplicationCategoryType: public.app-category.developer-tools
+  Pruebas-iOS:
+    templates: [Pruebas]
+    platform: iOS
+    dependencies: [{ target: Orquesta-iOS }]
+  Pruebas-macOS:
+    templates: [Pruebas]
+    platform: macOS
+    dependencies: [{ target: Orquesta-macOS }]
+
+schemes:
+  Orquesta-iOS:
+    build: { targets: { Orquesta-iOS: all } }
+    test: { targets: [Pruebas-iOS] }
+  Orquesta-macOS:
+    build: { targets: { Orquesta-macOS: all } }
+    test: { targets: [Pruebas-macOS] }

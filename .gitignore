@@ -23,6 +23,7 @@ tools/
 
 # Apps nativas: lo que genera Xcode, y tu equipo de firma
 apple/*.xcodeproj/
+apple/App/*/Info.plist
 apple/**/.build/
 apple/**/xcuserdata/
 apple/Local.xcconfig

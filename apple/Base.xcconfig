@@ -1,0 +1,8 @@
+// Firma en local, sin cuenta de desarrollador: el Mac y el simulador no necesitan más.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+ORQ_ID = app.orquesta.nativa
+
+// Para instalarla en un iPhone: copia Local.ejemplo.xcconfig como Local.xcconfig (git no lo guarda) y pon tu equipo.
+#include? "Local.xcconfig"

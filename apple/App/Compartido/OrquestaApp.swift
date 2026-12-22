@@ -1,0 +1,130 @@
+import OrquestaKit
+import OrquestaUI
+import SwiftUI
+
+@main struct OrquestaApp: App {
+    @State private var app = ModeloApp()
+    @AppStorage("tema") private var tema = Tema.sistema
+    @Environment(\.scenePhase) private var fase
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(Delegado.self) private var delegado
+    #endif
+
+    var body: some Scene {
+        WindowGroup {
+            Raiz().environment(app).preferredColorScheme(tema.esquema).tint(Tono.trabajo)
+                .onChange(of: fase, initial: true) { _, f in app.primerPlano(f == .active) }
+        }
+        #if os(macOS)
+        .defaultSize(width: 1180, height: 780)
+        .commands { Menus(app: app) }
+        Settings { AjustesVista().environment(app).preferredColorScheme(tema.esquema).tint(Tono.trabajo).frame(width: 520, height: 560) }
+        #endif
+    }
+}
+
+enum Tema: String, CaseIterable {
+    case sistema, claro, oscuro
+    var esquema: ColorScheme? { switch self { case .sistema: nil; case .claro: .light; case .oscuro: .dark } }
+}
+
+/// Lo que se puede abrir.
+enum Pantalla: Hashable { case sesion(String), nueva(String?) }
+enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", ajustes = "Ajustes" }
+
+/// Qué servidor se usa y por dónde se va. La app habla directamente con cada servidor, de uno en uno.
+@MainActor @Observable final class ModeloApp {
+    let servidores: ListaServidores
+    let borradores: Borradores
+    private(set) var tienda: Tienda?
+    var seccion = Seccion.sesiones
+    /// En el iPhone, la pila de cada pestaña; en el Mac solo cuenta la última pantalla.
+    var pilas: [Seccion: [Pantalla]] = [:]
+    var añadiendo = false
+    private var delante = true
+
+    init() {
+        // «-datos nombre» usa otra carpeta y otro llavero: así las pruebas no tocan lo tuyo.
+        let aparte = UserDefaults.standard.string(forKey: "datos")
+        let carpeta = aparte.map { Carpetas.datos.appendingPathComponent($0) } ?? Carpetas.datos
+        servidores = ListaServidores(archivo: carpeta.appendingPathComponent("servidores.json"), llavero: LlaveroSistema(servicio: aparte.map { "Orquesta \($0)" } ?? "Orquesta"))
+        borradores = Borradores(archivo: carpeta.appendingPathComponent("borradores.json"))
+        conectar()
+    }
+
+    func conectar() {
+        tienda?.parar(); tienda = nil
+        guard let s = servidores.elegido else { return }
+        let t = Tienda(api: ClienteAPI(base: s.base, token: servidores.token(s)))
+        t.arrancar(); tienda = t
+    }
+    func elegir(_ s: Servidor) { guard s != servidores.elegido else { return }; servidores.elegir(s); pilas = [:]; conectar() }
+
+    func entrar(direccion: String, clave: String, nombre: String) async throws {
+        let base = try normalizarDireccion(direccion)
+        let d = try await ClienteAPI(base: base, token: nil).entrar(clave: clave, nombre: nombre)
+        let otro = servidores.elegido?.base != base
+        try servidores.añadir(nombre: base.host() ?? base.absoluteString, base: base, dispositivo: d.id, token: d.token)
+        if otro { pilas = [:] }
+        conectar(); añadiendo = false
+    }
+    /// Sale de un servidor: le quita el acceso a este dispositivo (si contesta) y olvida el token.
+    func salir(_ s: Servidor) async {
+        if let t = servidores.token(s) { try? await ClienteAPI(base: s.base, token: t).revocar(s.dispositivo) }
+        let actual = s.id == servidores.elegido?.id
+        servidores.quitar(s)
+        if actual { pilas = [:]; conectar() }
+    }
+
+    var abierta: Pantalla? { pilas[seccion]?.last }
+    func abrir(_ p: Pantalla) {
+        #if os(macOS)
+        pilas[seccion] = [p]
+        #else
+        if abierta != p { pilas[seccion, default: []].append(p) }
+        #endif
+    }
+    func sustituir(por p: Pantalla) { pilas[seccion] = Array((pilas[seccion] ?? []).dropLast()) + [p] }
+    func cerrar(_ sesion: String) { for k in pilas.keys { pilas[k]?.removeAll { $0 == .sesion(sesion) } } }
+    func abrir(_ b: Bot) async { await tienda?.hacer { abrir(.sesion(try await $0.chat(deBot: b.id))) } }
+
+    var claveBorrador: String { servidores.elegido?.id ?? "" }
+    func primerPlano(_ si: Bool) {
+        if si, !delante { tienda?.despertar() }
+        if !si { borradores.guardar() }
+        delante = si
+    }
+    var enPrimerPlano: Bool { delante }
+}
+
+/// Lo que hay antes de los chats: sin servidores, la entrada; sin acceso, volver a entrar.
+struct Raiz: View {
+    @Environment(ModeloApp.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        Group {
+            if let t = app.tienda {
+                if t.fase == .sinAcceso { EntrarVista(servidor: app.servidores.elegido) } else { Principal().environment(t).overlay(alignment: .top) { AvisoVista(tienda: t) } }
+            } else { EntrarVista(servidor: nil) }
+        }
+        .foregroundStyle(Tono.texto).background(Tono.fondo)
+        .sheet(isPresented: $app.añadiendo) { EntrarVista(servidor: nil, cancelable: true).environment(app) }
+        .onChange(of: app.tienda?.maquina) { _, m in if let m, !m.isEmpty, let s = app.servidores.elegido { app.servidores.renombrar(s, m) } }
+    }
+}
+
+/// Un aviso corto que se va solo; si es de una sesión, la abre.
+private struct AvisoVista: View {
+    let tienda: Tienda
+    @Environment(ModeloApp.self) private var app
+    var body: some View {
+        if let a = tienda.aviso {
+            Button { tienda.aviso = nil; if let s = a.sesion { app.abrir(.sesion(s)) } } label: {
+                Text(a.texto).font(Letra.boton).foregroundStyle(a.malo ? Tono.error : Tono.texto).lineLimit(3).multilineTextAlignment(.leading).padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Tono.alzado, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tono.borde2) }.shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+            }
+            .buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 8).transition(.move(edge: .top).combined(with: .opacity)).accessibilityIdentifier("aviso")
+            .task(id: a.id) { try? await Task.sleep(for: .seconds(a.malo ? 8 : 5)); if !Task.isCancelled, tienda.aviso?.id == a.id { withAnimation { tienda.aviso = nil } } }
+        }
+    }
+}
