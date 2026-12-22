@@ -17,11 +17,29 @@ export async function chatDe(id: string, deps: { crear?: (o: any) => Promise<{ i
   return s.id;
 }
 
+/** ¿Una rutina que se quedó esperándote y de la que ya hay una vez más reciente? */
+const esperando = (s: S.Session) => s.pending.size > 0 || s.status === 'needs_you';
+const superada = (s: S.Session) => !!s.row.batuta_rutina && esperando(s)
+  && [...S.sessions.values()].some((x) => x.row.batuta_rutina === s.row.batuta_rutina && x.row.created_at > s.row.created_at);
+
+/**
+ * El modo que eliges dentro de su chat o de una rutina es el de la batuta entera: también el de su ficha, que es con
+ * el que nacen las próximas rutinas. «Plan» es cosa de esa sesión. Devuelve si ha valido para toda la batuta.
+ */
+export async function elegirModo(s: S.Session, mode: string): Promise<boolean> {
+  const suyo = mode === 'manual' ? 'default' : mode;
+  const toda = !!s.row.batuta_id && !s.row.parent_id && B.MODOS.includes(suyo) && !!B.batuta(s.row.batuta_id);
+  if (toda) cambiarPermisos(s.row.batuta_id!, suyo, s.id);
+  await S.setMode(s, mode);
+  return toda;
+}
+
 /**
  * Cambia los permisos de la batuta y los lleva a lo que ya tiene abierto: su chat, sus rutinas y sus hijas.
- * Así «Trabaja sola» vale desde ya y para las próximas rutinas. Las que están en modo plan se quedan en plan.
+ * Así «Trabaja sola» vale desde ya y para las próximas rutinas. Las que están en modo plan se quedan en plan, y las rutinas
+ * atascadas que ya se han repetido no se ponen en marcha otra vez. `salvo`: una sesión de la que ya se ocupa quien llama.
  */
-export function cambiarPermisos(id: string, mode: string) {
+export function cambiarPermisos(id: string, mode: string, salvo?: string) {
   if (!B.MODOS.includes(mode)) throw new Error('Esos permisos no existen');
   const b = B.batuta(id);
   if (!b) throw new Error('Esa batuta ya no existe');
@@ -29,7 +47,7 @@ export function cambiarPermisos(id: string, mode: string) {
   const todas = [...S.sessions.values()];
   const suyas = new Set(todas.filter((s) => s.row.batuta_id === id).map((s) => s.id));
   for (const s of todas) {
-    if (!(suyas.has(s.id) || (s.row.parent_id && suyas.has(s.row.parent_id))) || s.row.mode === 'plan') continue;
+    if (!(suyas.has(s.id) || (s.row.parent_id && suyas.has(s.row.parent_id))) || s.row.mode === 'plan' || s.id === salvo || superada(s)) continue;
     S.setMode(s, mode).catch((e) => console.error('permisos de batuta', s.id.slice(0, 8), e.message));
   }
   return nueva;
@@ -37,6 +55,8 @@ export function cambiarPermisos(id: string, mode: string) {
 
 /** Abre la sesión de una rutina con su encargo y la apunta en marcha para saber cómo acaba. */
 async function abrirRutina<T extends { id: string }>(b: B.Batuta, t: B.Tarea, lanzar: (o: ReturnType<typeof B.opcionesDeTrabajo>) => Promise<T>) {
+  // La vez anterior, si seguía esperándote, ya no pinta nada: se cierra (la conversación se guarda) y no se acumulan.
+  for (const x of [...S.sessions.values()]) if (x.row.batuta_rutina === t.id && esperando(x)) await S.kill(x).catch((e) => console.error('rutina atascada', x.id.slice(0, 8), e.message));
   const s = await lanzar(B.opcionesDeTrabajo(b, { encargo: B.encargoDeRutina(t.encargo), nombre: t.nombre, programada: true, rutina: t.id }));
   B.marcarTarea(t.id, { last_session: s.id });
   B.empezarMarcha(s.id, t.id);

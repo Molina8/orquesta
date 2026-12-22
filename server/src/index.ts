@@ -228,7 +228,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
       case 'resume': await S.resumeSession(s); return json(res, 200, { ok: true });
       case 'archive': await S.archive(s); return json(res, 200, { ok: true });
       case 'seen': S.markSeen(s); return json(res, 200, { ok: true });
-      case 'mode': await S.setMode(s, b.mode); return json(res, 200, { ok: true });
+      case 'mode': { const toda = await BTT.elegirModo(s, b.mode); if (toda) pushBatutas(); return json(res, 200, { ok: true, toda }); }
       case 'model': await S.setModel(s, { model: b.model, effort: b.effort }); return json(res, 200, { ok: true });
       case 'rename': S.rename(s, b.name || ''); return json(res, 200, { ok: true });
       case 'sort': s.save({ sort: Number(b.sort) || Date.now(), ...(b.projectId && q.project(b.projectId) ? { project_id: b.projectId } : {}) }); S.changed(); return json(res, 200, { ok: true });

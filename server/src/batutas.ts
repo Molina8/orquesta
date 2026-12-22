@@ -25,6 +25,12 @@ db.exec(`
 for (const c of ['chat_id TEXT', 'grupo TEXT', 'fijada INTEGER NOT NULL DEFAULT 0']) { try { db.exec(`ALTER TABLE batutas ADD COLUMN ${c}`); } catch { /* ya existe */ } }
 // Desde cuándo cuenta una rutina (al crearla, cambiarla de hora o reactivarla): lo anterior no está pendiente.
 try { db.exec('ALTER TABLE batuta_tareas ADD COLUMN desde INTEGER'); } catch { /* ya existe */ }
+/**
+ * Hasta la 1.28, el modo elegido en el chat de una batuta no llegaba a su ficha: el chat iba en automático y las rutinas
+ * seguían pidiendo permiso. Se igualan una sola vez, al añadir la columna que lo apunta.
+ */
+export const unirPermisos = () => db.prepare("UPDATE batutas SET mode = 'auto' WHERE chat_id IN (SELECT id FROM sessions WHERE mode = 'auto')").run();
+try { db.exec('ALTER TABLE batutas ADD COLUMN permisos_unidos INTEGER'); unirPermisos(); } catch { /* ya se hizo */ }
 // Rutinas lanzadas que aún no han dicho cómo fueron (sobrevive a un reinicio).
 db.exec('CREATE TABLE IF NOT EXISTS rutina_marcha (session_id TEXT PRIMARY KEY, tarea_id TEXT NOT NULL, at INTEGER NOT NULL)');
 
