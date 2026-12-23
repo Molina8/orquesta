@@ -24,6 +24,7 @@ import Observation
     public private(set) var sistema: Sistema?
     public private(set) var freno: Freno?
     public private(set) var cuotas: Cuotas?
+    public private(set) var gasto: [String: Gasto] = [:]
     public private(set) var actualizacion: Actualizacion?
     public var aviso: Aviso?
 
@@ -70,7 +71,7 @@ import Observation
         case .estado(let x):
             avisarCambios(x.sessions)
             maquina = x.machine; proyectos = x.projects; sesiones = x.sessions; sistema = x.system
-            freno = x.brake ?? freno; cuotas = x.cuotas ?? cuotas; actualizacion = x.update ?? actualizacion
+            freno = x.brake ?? freno; cuotas = x.cuotas ?? cuotas; gasto = x.gasto ?? gasto; actualizacion = x.update ?? actualizacion
             lista = true; marcarVista(); recargarBots()
         case .proyectos(let l): proyectos = l
         case .sesiones(let l): avisarCambios(l); sesiones = l; marcarVista()
@@ -84,11 +85,12 @@ import Observation
         case .bots: recargarBots()
         case .sistema(let s, let f): sistema = s; freno = f ?? freno
         case .cuotas(let c): cuotas = c
+        case .gasto(let g): gasto = g
         case .actualizacion(let a): actualizacion = a
         case .aviso(let id, let t):
             // Lo de «te está esperando» ya lo dicen el punto y la tarjeta.
             if !t.isEmpty, t.firstMatch(of: #/(?i)waiting for your input|needs your (?:permission|attention)/#) == nil { aviso = Aviso(texto: t, malo: false, sesion: id) }
-        case .gasto, .externo, .pong, .desconocido: break
+        case .externo, .pong, .desconocido: break
         }
     }
     private func avisarCambios(_ nuevas: [Sesion]) {

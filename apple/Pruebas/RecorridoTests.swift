@@ -30,6 +30,13 @@ final class RecorridoTests: XCTestCase {
         let carrito = algo("sesion-Carrito que no pierde los discos")
         XCTAssert(carrito.waitForExistence(timeout: 15))
         pausa(1.5); captura("sesiones", tema)
+        #if os(macOS)
+        // La barra de abajo y, al pulsarla, el uso de cada cuenta.
+        let uso = app.buttons["uso"].firstMatch
+        XCTAssert(uso.waitForExistence(timeout: 10)); uso.tap()
+        XCTAssert(algo("uso-detalle").waitForExistence(timeout: 10)); pausa(1); captura("uso", tema, pantalla: true)
+        app.typeKey(.escape, modifierFlags: []); XCTAssert(algo("uso-detalle").waitForNonExistence(timeout: 10))
+        #endif
 
         // Permiso: se concede y el agente sigue.
         carrito.tap()
@@ -105,9 +112,9 @@ final class RecorridoTests: XCTestCase {
         #endif
         pausa(0.5)
     }
-    @MainActor private func captura(_ nombre: String, _ tema: String) {
+    @MainActor private func captura(_ nombre: String, _ tema: String, pantalla: Bool = false) {
         #if os(macOS)
-        let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot()), donde = "mac"
+        let a = XCTAttachment(screenshot: pantalla ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()), donde = "mac"
         #else
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()), donde = "iphone"
         #endif

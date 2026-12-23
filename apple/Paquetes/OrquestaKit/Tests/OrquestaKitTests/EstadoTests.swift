@@ -51,6 +51,35 @@ import Testing
     }
 }
 
+@Suite("Uso de cada cuenta") struct CuentasTests {
+    let ahora = 1_000_000_000.0, h = 3_600_000.0
+    @Test func claudeSaleSiempreYAntigravitySiHayLectura() {
+        let solo = usoPorCuenta([], nil, [:], ahora: ahora)
+        #expect(solo.map(\.id) == ["claude"]); #expect(solo[0].ventanas.map(\.valor) == [nil, nil]); #expect(solo[0].enBarra)
+        let l = usoPorCuenta([ses("a"), ses("b", ["status": .texto("ended")])], Cuotas(claude: Uso(h5: 41, d7: 83, r5: ahora + h, r7: ahora + 50 * h, at: ahora), antigravity: Uso(d7: 18, r7: ahora + h, at: ahora)), [:], ahora: ahora)
+        #expect(l.map(\.id) == ["claude", "antigravity"]); #expect(l[0].sesiones == 1); #expect(l[0].peor == 83)
+        #expect(l[1].ventanas.map(\.nombre) == ["Semana"])
+    }
+    @Test func lasClavesDeAPIDicenLoQueGastan() {
+        let g = ["openrouter": Gasto(hoy: 0.49, mes: 12.3, total: 41.7), "xai": Gasto(hoy: 0, mes: 3, total: 3), "openai": Gasto(hoy: 1, mes: 3, total: 3)]
+        let l = usoPorCuenta([ses("a", ["agent": .texto("opencode"), "provider": .texto("openrouter")]), ses("b", ["agent": .texto("codex")])], nil, g, ahora: ahora)
+        #expect(l.map(\.id) == ["claude", "openrouter", "codex", "openai", "xai"])
+        #expect(l[1].tipo == .pagoPorUso); #expect(l[1].nombre == "OpenRouter"); #expect(l[1].gasto?.hoy == 0.49); #expect(l[2].tipo == .sinDatos)
+        #expect(l.filter(\.enBarra).map(\.id) == ["claude", "openrouter", "codex", "openai"])
+    }
+    @MainActor @Test func elGastoLlegaALaTienda() throws {
+        let t = Tienda(api: ClienteAPI(base: URL(string: "https://taller.example")!, token: nil, http: HTTPFalso { _ in (500, Data(), [:]) }), abre: AbridorFalso([]))
+        t.aplicar(try JSONDecoder().decode(Evento.self, from: ejemplo("ws/state"))); #expect(t.gasto["openrouter"] != nil)
+        t.aplicar(try JSONDecoder().decode(Evento.self, from: Data(#"{"t":"gasto","gasto":{"xai":{"hoy":2,"mes":3,"total":4}}}"#.utf8))); #expect(t.gasto == ["xai": Gasto(hoy: 2, mes: 3, total: 4)])
+    }
+    @Test func textos() {
+        #expect(cuentaAtras(ahora + 35 * 60e3, ahora: ahora) == "35m"); #expect(cuentaAtras(ahora + 2.8 * h, ahora: ahora) == "2h 48m")
+        #expect(cuentaAtras(ahora + 102 * h, ahora: ahora) == "4d 6h"); #expect(cuentaAtras(ahora - h, ahora: ahora) == "0m")
+        #expect(dolares(0.49) == "$0.49"); #expect(dolares(12.34) == "$12.3"); #expect(dolares(141.7) == "$142")
+        #expect(tamaño(9_300_000_000) == "8.7 GB"); #expect(tamaño(5_242_880) == "5 MB")
+    }
+}
+
 @Suite("Lo que espera respuesta") struct PendientesTests {
     func pend(_ kind: String, _ tool: String, _ input: [String: JSON]) -> Pendiente {
         ses("a", ["pending": .lista([.objeto(["reqId": .texto("r"), "kind": .texto(kind), "tool": .texto(tool), "input": .objeto(input), "at": .numero(1)])])]).pending[0]

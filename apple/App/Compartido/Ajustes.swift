@@ -25,26 +25,13 @@ struct AjustesVista: View {
                 Button("Añadir servidor…") { app.añadiendo = true }
                 .filaAjustes()
             } header: { Text("Servidores") } footer: { Text("La app se conecta directamente a cada uno. Al salir, este dispositivo pierde el acceso.").foregroundStyle(Tono.t2) }
-            if let t = app.tienda { Uso(cuotas: t.cuotas); Dispositivos().environment(t); Section("Versión") { LabeledContent("App", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""); LabeledContent("Servidor", value: t.actualizacion?.current ?? "…") }.filaAjustes() }
+            if let t = app.tienda { Section("Uso") { UsoCuentas(cuentas: usoPorCuenta(t.sesiones, t.cuotas, t.gasto)) }.filaAjustes(); Dispositivos().environment(t); Section("Versión") { LabeledContent("App", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""); LabeledContent("Servidor", value: t.actualizacion?.current ?? "…") }.filaAjustes() }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden).background(Tono.fondo)
         .alert("¿Salir de «\(saliendo?.nombre ?? "")»?", isPresented: Binding { saliendo != nil } set: { if !$0 { saliendo = nil } }, presenting: saliendo) { s in
             Button("Cancelar", role: .cancel) {}
             Button("Salir", role: .destructive) { Task { await app.salir(s) } }
         } message: { _ in Text("Para volver a entrar hará falta la contraseña.") }
-    }
-}
-/// La cuota de cada cuenta: la ventana de cinco horas y la semana.
-private struct Uso: View {
-    let cuotas: Cuotas?
-    var body: some View {
-        let l = [("Claude", normalizarUso(cuotas?.claude)), ("Antigravity", normalizarUso(cuotas?.antigravity))].compactMap { n, u in u.map { (n, $0) } }
-        if !l.isEmpty {
-            Section("Uso") { ForEach(l, id: \.0) { n, u in ventana("\(n), 5 horas", u.h5, u.r5); ventana("\(n), semana", u.d7, u.r7) } }.filaAjustes()
-        }
-    }
-    @ViewBuilder private func ventana(_ t: String, _ v: Double?, _ reinicio: Double?) -> some View {
-        if let v { LabeledContent { Text("\(Int(v.rounded())) %").monospacedDigit().foregroundStyle(v >= 85 ? Tono.error : v >= 70 ? Tono.aviso : Tono.t2) } label: { Text(t); if let reinicio { Text("Se reinicia en \(faltan(reinicio))").font(Letra.nota).foregroundStyle(Tono.t2) } } }
     }
 }
 /// Quién tiene acceso a este servidor con una app, para poder quitárselo.

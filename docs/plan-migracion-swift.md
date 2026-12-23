@@ -220,7 +220,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Medios (imágenes, vídeo, PDF) | `Media.tsx` | Imagen con zoom, `VideoPlayer` (AVKit), PDFKit, **Quick Look** | 2 | **En marcha**: se ven las imágenes del chat; faltan zoom, vídeo y PDF |
 | Minimapa de turnos | `Chat.tsx › MiniMap` | Barra de desplazamiento con marcas por turno | 3 | Pendiente |
 | Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 | Hecho |
-| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | Pendiente |
+| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | **En marcha**: el uso y la máquina, en la barra de abajo del Mac; falta el contexto de cada sesión |
 | Borrador que el agente está escribiendo (texto en vivo) | `Chat.tsx › Borrador` | Igual, con animación de aparición suave | 1 | **En marcha**: se ve en vivo; falta el desvelado palabra a palabra |
 | Tareas en segundo plano: cuáles siguen y lo que llevan escrito (PR #3) | `Chat.tsx › TareasFondo` | Fila plegable con su salida | 2 | **En marcha**: se ven cuáles son; falta su salida |
 | Relevo y conversación anterior tras cambiar de agente | `Chat.tsx › RelevoCard`, `Anterior` | Igual, plegados | 2 | Pendiente |
@@ -301,7 +301,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Monitor: CPU, RAM, disco y por sesión en 30 min, 2, 6, 12 y 24 h (PR #14) | **Swift Charts** | 3 | Pendiente |
 | Monitor avanzado: dónde está la memoria y qué programas la gastan (PR #15) | Igual | 3 | Pendiente |
 | Gestor de memoria: duerme, congela y descongela sesiones; modo prudente, equilibrado o firme (PR #15) | Igual | 3 | Pendiente |
-| Uso de cada cuenta: Claude y Antigravity por ventanas (PR #20), y dólares gastados con claves de API (PR #27) | En la barra lateral del Mac y en Ajustes; además, widget | 1 / 4 | **En marcha**: cuotas en Ajustes; faltan el gasto de las claves y el widget |
+| Uso de cada cuenta: Claude y Antigravity por ventanas (PR #20), y dólares gastados con claves de API (PR #27) | En la barra lateral del Mac y en Ajustes; además, widget | 1 / 4 | **En marcha**: en la barra de abajo del Mac y en Ajustes, con el gasto de las claves; falta el widget |
 | Otras máquinas | Igual | 1 | Hecho |
 | Acerca de / actualizar | Igual; la app se actualiza por TestFlight (iOS) o Sparkle (Mac) | 3 | Pendiente |
 

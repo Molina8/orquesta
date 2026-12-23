@@ -39,10 +39,11 @@ public func proyectosVisibles(_ ps: [Proyecto], _ sesiones: [Sesion]) -> [Proyec
 private let agentes = ["claude": "Claude", "antigravity": "Antigravity", "codex": "Codex", "opencode": "OpenCode"]
 private let proveedores = ["anthropic": "Anthropic", "openrouter": "OpenRouter", "xai": "xAI", "openai": "OpenAI"]
 public func nombreAgente(_ a: String) -> String { agentes[a] ?? a }
+public func nombreProveedor(_ p: String) -> String { proveedores[p] ?? p }
 /// Segunda línea de una sesión en reposo: el modelo, la cuenta si es de pago por uso y la rama si es propia.
 public func lineaSesion(_ s: Sesion) -> String {
     let m = s.statusline?.model ?? nombreModelo(s.model)
-    return [m.isEmpty ? nombreAgente(s.agent) : m, s.provider.map { proveedores[$0] ?? $0 } ?? "", s.rama?.branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    return [m.isEmpty ? nombreAgente(s.agent) : m, s.provider.map(nombreProveedor) ?? "", s.rama?.branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 public func subtituloSesion(_ s: Sesion, _ i: Indicador) -> String {
     if let p = s.pending.first { return titular(p) }

@@ -7,8 +7,11 @@ struct Principal: View {
     @Environment(ModeloApp.self) private var app
     @Environment(\.openSettings) private var abrirAjustes
     var body: some View {
+        VStack(spacing: 0) { columnas; BarraEstado() }.frame(minWidth: 760, minHeight: 480)
+    }
+    private var columnas: some View {
         @Bindable var app = app
-        NavigationSplitView {
+        return NavigationSplitView {
             VStack(spacing: 8) {
                 HStack { MenuServidor(); Spacer() }.padding(.horizontal, 14)
                 Selector("Sección", $app.seccion, [(.sesiones, "Sesiones"), (.bots, "Bots")]).padding(.horizontal, 10)
@@ -23,7 +26,7 @@ struct Principal: View {
                 case nil: ContentUnavailableView { Label { Text(app.seccion == .bots ? "Elige un bot" : "Elige una sesión") } icon: { Logo().frame(width: 56, height: 56) } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Tono.fondo)
                 }
             }.toolbar { ToolbarItem(placement: .navigation) { Button("Nueva sesión", systemImage: "square.and.pencil") { app.seccion = .sesiones; app.abrir(.nueva(nil)) }.help("Nueva sesión (⌘N)").tint(Tono.texto) } }
-        }.frame(minWidth: 760, minHeight: 480)
+        }
     }
 }
 

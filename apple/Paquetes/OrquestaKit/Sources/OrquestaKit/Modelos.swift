@@ -138,7 +138,10 @@ public struct Uso: Decodable, Hashable, Sendable {
     public var h5, d7, r5, r7, at: Double?
     public init(h5: Double? = nil, d7: Double? = nil, r5: Double? = nil, r7: Double? = nil, at: Double? = nil) { self.h5 = h5; self.d7 = d7; self.r5 = r5; self.r7 = r7; self.at = at }
 }
-public struct Cuotas: Decodable, Hashable, Sendable { public let claude, antigravity: Uso? }
+public struct Cuotas: Decodable, Hashable, Sendable {
+    public let claude, antigravity: Uso?
+    public init(claude: Uso? = nil, antigravity: Uso? = nil) { self.claude = claude; self.antigravity = antigravity }
+}
 public struct Actualizacion: Decodable, Hashable, Sendable { public let current: String; public let latest: String?; public let newer: Bool? }
 
 public struct EstadoMotor: Decodable, Sendable {
@@ -148,12 +151,13 @@ public struct EstadoMotor: Decodable, Sendable {
     public let system: Sistema?
     public let brake: Freno?
     public let cuotas: Cuotas?
+    public let gasto: [String: Gasto]?
     public let update: Actualizacion?
-    enum K: String, CodingKey { case machine, projects, sessions, system, brake, cuotas, update }
+    enum K: String, CodingKey { case machine, projects, sessions, system, brake, cuotas, gasto, update }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         machine = c.quizas(.machine) ?? ""; projects = try c.lista(.projects); sessions = try c.lista(.sessions)
-        system = c.quizas(.system); brake = c.quizas(.brake); cuotas = c.quizas(.cuotas); update = c.quizas(.update)
+        system = c.quizas(.system); brake = c.quizas(.brake); cuotas = c.quizas(.cuotas); gasto = c.quizas(.gasto); update = c.quizas(.update)
     }
 }
 
@@ -209,11 +213,11 @@ struct ConID: Decodable { let id: String }
 public enum Evento: Decodable, Sendable {
     case estado(EstadoMotor), proyectos([Proyecto]), sesiones([Sesion])
     case foto(id: String, items: [Item], antes: Int), items(id: String, items: [Item]), borrador(id: String, texto: String?)
-    case bots, sistema(Sistema, Freno?), cuotas(Cuotas), gasto, actualizacion(Actualizacion), aviso(id: String?, texto: String), externo, pong
+    case bots, sistema(Sistema, Freno?), cuotas(Cuotas), gasto([String: Gasto]), actualizacion(Actualizacion), aviso(id: String?, texto: String), externo, pong
     /// De una versión del motor más nueva que la app: se ignora.
     case desconocido(String)
 
-    enum K: String, CodingKey { case t, list, id, items, antes, text, system, brake, cuotas, update }
+    enum K: String, CodingKey { case t, list, id, items, antes, text, system, brake, cuotas, gasto, update }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         let t = try c.decode(String.self, forKey: .t)
@@ -227,7 +231,7 @@ public enum Evento: Decodable, Sendable {
         case "batutas": self = .bots
         case "system": self = .sistema(try c.decode(Sistema.self, forKey: .system), c.quizas(.brake))
         case "cuotas": self = .cuotas(try c.decode(Cuotas.self, forKey: .cuotas))
-        case "gasto": self = .gasto
+        case "gasto": self = .gasto(c.quizas(.gasto) ?? [:])
         case "update": self = .actualizacion(try c.decode(Actualizacion.self, forKey: .update))
         case "notice": self = .aviso(id: c.quizas(.id), texto: c.quizas(.text) ?? "")
         case "externo": self = .externo
