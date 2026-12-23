@@ -1,0 +1,86 @@
+# Las apps nativas de iPhone y Mac: tests de los paquetes, los dos destinos compilados y un recorrido con capturas contra el
+# motor de demostración. No firma ni publica nada.
+name: Apps de Apple
+
+on:
+  push:
+    branches: [main]
+    paths: ['apple/**', 'api/contrato/**', '.github/workflows/apple.yml']
+  pull_request:
+    branches: [main]
+    paths: ['apple/**', 'api/contrato/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  paquetes:
+    name: Paquetes
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Arrancar el motor de demostración
+        run: &demo |
+          (cd server && npm ci --ignore-scripts)
+          node apple/herramientas/motor-falso.mjs > demo.log 2>&1 &
+          for i in $(seq 20); do curl -sf http://127.0.0.1:18990/api/version && exit 0; sleep 0.5; done
+          cat demo.log; exit 1
+      - name: OrquestaKit
+        run: swift test --package-path apple/Paquetes/OrquestaKit
+        env:
+          ORQ_PRUEBA_URL: http://127.0.0.1:18990
+          ORQ_PRUEBA_CLAVE: demo
+      - name: OrquestaUI
+        run: swift test --package-path apple/Paquetes/OrquestaUI
+
+  app:
+    name: App ${{ matrix.destino }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { destino: iOS, prueba: 'platform=iOS Simulator,name=iPhone 17 Pro' }
+          - { destino: macOS, prueba: 'platform=macOS,arch=arm64' }
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: brew install xcodegen
+      - name: Generar el proyecto
+        run: xcodegen
+        working-directory: apple
+      # Para un dispositivo de verdad, sin firmar: que compile de principio a fin en modo Release.
+      - name: Compilar
+        run: |
+          set -o pipefail
+          xcodebuild build -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -configuration Release \
+            -destination 'generic/platform=${{ matrix.destino }}' -derivedDataPath construido CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Arrancar el motor de demostración
+        run: *demo
+      - name: Recorrer la app
+        run: |
+          set -o pipefail
+          xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination '${{ matrix.prueba }}' \
+            -derivedDataPath construido -resultBundlePath recorrido.xcresult | xcbeautify --renderer github-actions
+      - name: Sacar las capturas
+        if: always()
+        run: xcrun xcresulttool export attachments --path recorrido.xcresult --output-path capturas || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-${{ matrix.destino }}
+          path: |
+            capturas
+            demo.log
+          retention-days: 14

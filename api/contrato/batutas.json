@@ -1,0 +1,188 @@
+{
+  "batutas": [
+    {
+      "id": "b0000001",
+      "nombre": "Timbal",
+      "rol": "Tienda",
+      "forma": "timbal",
+      "color": "ambar",
+      "instrucciones": "Eres Timbal.",
+      "proyectos": [
+        "tienda-discos"
+      ],
+      "agent": null,
+      "provider": null,
+      "model": null,
+      "effort": null,
+      "model_programado": null,
+      "effort_programado": null,
+      "mode": "auto",
+      "sort": 1,
+      "created_at": 1764272000000,
+      "chat_id": "00000000-0000-4000-8000-000000000010",
+      "grupo": null,
+      "fijada": 1,
+      "notas": [
+        {
+          "id": "n1",
+          "batuta_id": "b0000001",
+          "texto": "Los pedidos salen los martes y los jueves",
+          "at": 1765740800000
+        }
+      ],
+      "tareas": [
+        {
+          "id": "t0000001",
+          "batuta_id": "b0000001",
+          "nombre": "Repaso de incidencias",
+          "encargo": "Mira las incidencias nuevas y resúmelas",
+          "days": "1,2,3,4,5",
+          "time": "09:00",
+          "enabled": 1,
+          "last_run": 1765999640000,
+          "last_session": "00000000-0000-4000-8000-000000000011",
+          "created_at": 1765136000000,
+          "desde": 1765136000000
+        },
+        {
+          "id": "t0000002",
+          "batuta_id": "b0000001",
+          "nombre": "Resumen de la semana",
+          "encargo": "Resume lo vendido",
+          "days": "5",
+          "time": "18:00",
+          "enabled": 0,
+          "last_run": null,
+          "last_session": null,
+          "created_at": 1765913600000,
+          "desde": 1765913600000
+        }
+      ],
+      "skills": [
+        {
+          "nombre": "tono",
+          "descripcion": "Cómo se escribe a los clientes",
+          "contenido": "De tú y sin prisas"
+        }
+      ]
+    },
+    {
+      "id": "b0000002",
+      "nombre": "Corchea",
+      "rol": "Recetas",
+      "forma": "corchea",
+      "color": "menta",
+      "instrucciones": "Eres Corchea.",
+      "proyectos": [
+        "recetario"
+      ],
+      "agent": null,
+      "provider": null,
+      "model": null,
+      "effort": null,
+      "model_programado": null,
+      "effort_programado": null,
+      "mode": "auto",
+      "sort": 2,
+      "created_at": 1764272000000,
+      "chat_id": "00000000-0000-4000-8000-000000000012",
+      "grupo": null,
+      "fijada": 0,
+      "notas": [],
+      "tareas": [],
+      "skills": []
+    },
+    {
+      "id": "b0000003",
+      "nombre": "Celesta",
+      "rol": "Textos",
+      "forma": "piano",
+      "color": "lila",
+      "instrucciones": "Eres Celesta.",
+      "proyectos": [
+        "tienda-discos"
+      ],
+      "agent": null,
+      "provider": null,
+      "model": null,
+      "effort": null,
+      "model_programado": null,
+      "effort_programado": null,
+      "mode": "auto",
+      "sort": 3,
+      "created_at": 1764272000000,
+      "chat_id": null,
+      "grupo": "Web",
+      "fijada": 0,
+      "notas": [],
+      "tareas": [],
+      "skills": []
+    },
+    {
+      "id": "b0000004",
+      "nombre": "Carillón",
+      "rol": "Avisos",
+      "forma": "campana",
+      "color": "coral",
+      "instrucciones": "Eres Carillón.",
+      "proyectos": [
+        "tienda-discos"
+      ],
+      "agent": null,
+      "provider": null,
+      "model": null,
+      "effort": null,
+      "model_programado": null,
+      "effort_programado": null,
+      "mode": "auto",
+      "sort": 4,
+      "created_at": 1764272000000,
+      "chat_id": null,
+      "grupo": "Web",
+      "fijada": 0,
+      "notas": [],
+      "tareas": [],
+      "skills": []
+    },
+    {
+      "id": "b0000005",
+      "nombre": "Triángulo",
+      "rol": "Mapas",
+      "forma": "triangulo",
+      "color": "azul",
+      "instrucciones": "Eres Triángulo.",
+      "proyectos": [
+        "rutas-monte"
+      ],
+      "agent": null,
+      "provider": null,
+      "model": null,
+      "effort": null,
+      "model_programado": null,
+      "effort_programado": null,
+      "mode": "auto",
+      "sort": 5,
+      "created_at": 1764272000000,
+      "chat_id": null,
+      "grupo": null,
+      "fijada": 0,
+      "notas": [],
+      "tareas": [],
+      "skills": []
+    }
+  ],
+  "formas": [
+    "timbal",
+    "corchea",
+    "piano",
+    "campana",
+    "triangulo"
+  ],
+  "colores": [
+    "ambar",
+    "lila",
+    "menta",
+    "azul",
+    "coral"
+  ]
+}

@@ -1,0 +1,5 @@
+// Copia este archivo como Local.xcconfig y cambia los dos valores.
+// El equipo (10 letras y números) sale en Xcode › Settings › Accounts, también con un Apple ID gratuito.
+DEVELOPMENT_TEAM = XXXXXXXXXX
+// Un identificador que no use nadie más.
+ORQ_ID = com.tunombre.orquesta

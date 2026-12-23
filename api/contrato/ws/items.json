@@ -1,0 +1,62 @@
+{
+  "t": "items",
+  "id": "00000000-0000-4000-8000-000000000001",
+  "items": [
+    {
+      "id": "m13:0",
+      "ts": 1765998709000,
+      "kind": "tool",
+      "toolId": "toolu_m13:0",
+      "name": "Bash",
+      "input": {
+        "command": "npm run test:e2e -- --grep \"carrito\"",
+        "description": "Pasar las pruebas del carrito en el navegador"
+      },
+      "done": true,
+      "error": false,
+      "output": "3 passing",
+      "images": []
+    },
+    {
+      "id": "m14:0",
+      "ts": 1765998718000,
+      "kind": "assistant",
+      "text": "**Resumen:** el carrito ya no se pierde al recargar ni al cerrar el navegador.",
+      "model": "claude-opus-5-6"
+    },
+    {
+      "id": "m15",
+      "ts": 1765998719000,
+      "kind": "event",
+      "event": "compact",
+      "meta": {
+        "trigger": "auto",
+        "pre": 168000,
+        "post": 21000
+      }
+    },
+    {
+      "id": "m16",
+      "ts": 1765998720000,
+      "kind": "event",
+      "event": "error",
+      "text": "La API no responde"
+    },
+    {
+      "id": "m17:int",
+      "ts": 1765998721000,
+      "kind": "event",
+      "event": "interrupted"
+    },
+    {
+      "id": "m18",
+      "ts": 1765998722000,
+      "kind": "event",
+      "event": "local",
+      "text": "Contexto usado: 22 %",
+      "meta": {
+        "md": true
+      }
+    }
+  ]
+}

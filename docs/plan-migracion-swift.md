@@ -1,25 +1,26 @@
 # Plan de migración de Orquesta a Swift nativo (macOS + iOS)
 
-> Estado: **propuesta para validar**. Este documento no cambia código: describe cómo pasar Orquesta, hoy una web React (PWA) metida en una ventana Tauri, a apps **nativas en Swift** para **macOS e iOS**, sin perder ninguna función y aprovechando lo que da lo nativo.
+> Estado: **en marcha**. Describe cómo pasar Orquesta, hoy una web React (PWA) metida en una ventana Tauri, a apps **nativas en Swift** para **macOS e iOS**, sin perder ninguna función y aprovechando lo que da lo nativo. El código está en [`apple/`](../apple/README.md).
 >
-> Fecha: diciembre de 2026. Versión de partida: Orquesta 1.14.1.
+> Escrito para la versión 1.14.1 y **puesto al día con la 1.28.0** (22 de diciembre de 2026). La tabla de paridad (§4) lleva el estado de cada función: es la lista de lo que falta.
 
 ---
 
 ## 0. Resumen en un minuto
 
 1. **Orquesta tiene dos mitades**, y no conviene migrarlas a la vez:
-   - **El motor** (`server/`, unas 5 800 líneas de TypeScript): maneja tmux, Claude Code, los agentes ACP, git, la base de datos, el MCP, los avisos, la bóveda…
-   - **La cara** (`web/` + `desktop/`, unas 5 900 líneas de React, 1 100 de CSS y 240 de Rust): lo que ves y tocas.
+   - **El motor** (`server/`, unas 7 000 líneas de TypeScript): maneja tmux, Claude Code, los agentes ACP, git, la base de datos, el MCP, los avisos, la bóveda…
+   - **La cara** (`web/` + `desktop/`, unas 6 800 líneas de React, 1 200 de CSS y 800 de Rust): lo que ves y tocas.
 2. **Lo que pides (velocidad, diseño elegante, sensación nativa) está casi todo en la cara.** El motor no es lo que hace lenta la app: lo lento es el webview, el arranque de la PWA, el teclado de iOS en Safari y las limitaciones de la web en el iPhone (micro, avisos, segundo plano).
-3. **El motor se queda en el mini PC Linux.** Es el servidor principal y no se muda. «Solo macOS e iOS» se refiere a las **apps** (lo que tocas); el motor sigue siendo un servicio en Linux al que las apps llegan por Tailscale, como hoy.
+3. **El motor se queda en el mini PC Linux.** Es donde viven tus sesiones y no se muda. «Solo macOS e iOS» se refiere a las **apps** (lo que tocas); el motor sigue siendo un servicio en Linux al que las apps llegan por Tailscale, como hoy.
 4. **Propuesta: migración por fases, siempre con la app actual funcionando al lado.**
    - **Fase 1-4: apps nativas SwiftUI** (iPhone y Mac, con iPad casi gratis) que hablan con el **motor del mini PC Linux**. Al terminar, tienes ya toda la experiencia nativa.
-   - **Fase 5 (opcional): el Mac mini como segunda máquina.** El motor TypeScript se hace portable (Linux y macOS) para que el Mac mini pueda llevar su propia Orquesta, que eliges en el selector de servidores como ya se hace hoy. El mini PC Linux sigue siendo el principal.
+   - **Fase 5 (opcional): el Mac mini como segunda máquina.** El motor TypeScript se hace portable (Linux y macOS) para que el Mac mini pueda llevar su propia Orquesta, un servidor más de la lista de la app. El mini PC Linux no cambia.
    - **Fase 6 (con punto de decisión, probablemente no): reescribir el motor en Swift.** Tendría que funcionar en Linux, y eso le quita casi todas sus ventajas (§8). La recomendación es **mantener el motor en TypeScript**.
 5. **Nada se apaga hasta que lo nuevo hace todo lo de antes.** Hay una tabla de paridad (§4) que se va marcando, y la web sigue servida por el motor hasta que la retires tú.
 6. **Lo que se gana con lo nativo** (§5): permitir o denegar un permiso **desde el propio aviso**, actividad en vivo en la Isla Dinámica, widgets, Siri y Atajos, compartir desde cualquier app a una sesión, dictado con texto en vivo en el propio iPhone, Handoff entre iPhone y Mac, barra de menús en el Mac, varias ventanas, Quick Look, terminal nativa y un diseño con Liquid Glass.
-7. **Necesitas el Apple Developer Program** (99 €/año) para los avisos push nativos, TestFlight y firmar la app de Mac. Sin eso no hay avisos nativos.
+7. **El Apple Developer Program** (99 €/año) hace falta para los avisos push nativos, TestFlight y repartir la app de Mac firmada. **Para desarrollar y usar la app no**: en el Mac basta con la firma local y en el iPhone, con tu Apple ID gratuito desde Xcode (caduca a los 7 días y se vuelve a instalar).
+8. **Cada servidor es independiente** (decidido en la PR #30): la lista de servidores vive en tu dispositivo y la app se conecta **directamente** a cada uno. Ninguno hace de intermediario de otro.
 
 ---
 
@@ -34,35 +35,37 @@
                                                           ├─ MCP para las sesiones (orquestación, secretos…)
                                                           ├─ Web Push (VAPID), monitor, rutinas, batutas
                                                           ├─ Puerta externa OAuth + MCP (agente personal)
-                                                          └─ Vista previa web (puerto 18111), otros servidores (SSH/URL)
+                                                          └─ Vista previa web (puerto 18111)
+ Cada servidor tiene su propio motor, con lo mismo. La app de escritorio (y las nativas) se conectan directamente a
+ cada uno: por su dirección de Tailscale o, en el escritorio, por un túnel SSH con las claves de tu ordenador.
 ```
 
 | Pieza | Dónde | Tamaño | Qué hace |
 |---|---|---|---|
-| Motor | `server/src/*.ts` | ~5 800 líneas, 40 archivos | API HTTP, 2 WebSocket (`/ws` en vivo, `/pty` terminal), tmux, ACP, MCP, SQLite, push, OAuth |
-| Cara web | `web/src` | ~5 900 líneas + 1 100 de CSS | React 19 + Vite; PWA con service worker |
-| Escritorio | `desktop/src-tauri` | ~240 líneas de Rust | Ventana Tauri 2: bandeja, atajo global `Ctrl+Alt+O`, menú, notificaciones, autoactualización |
+| Motor | `server/src/*.ts` | ~7 000 líneas, 41 archivos | API HTTP, 2 WebSocket (`/ws` en vivo, `/pty` terminal), tmux, ACP, MCP, SQLite, push, OAuth |
+| Cara web | `web/src` | ~6 800 líneas + 1 200 de CSS | React 19 + Vite; PWA con service worker |
+| Escritorio | `desktop/src-tauri` | ~800 líneas de Rust | Ventana Tauri 2: **lista de servidores propia, túneles SSH e instalación en un servidor vacío**, bandeja, atajo global `Ctrl+Alt+O`, menú, notificaciones, autoactualización |
 | Tests | `server/test`, `web/test` | ~2 800 líneas | `node:test`, agente ACP falso |
 
 ### 1.1 Cómo habla la cara con el motor (el contrato)
 
 Es lo más importante del plan: **las apps nativas solo necesitan hablar este mismo idioma.**
 
-- **Acceso:** formulario `POST /login` → cookie `orq` (HttpOnly). Sin cookie, `/api/*` devuelve 401.
-- **API REST** (`/api/...`), unas 70 rutas. Agrupadas:
-  - *Estado:* `state`, `system`, `server`, `models`, `agentes`, `conectores`, `commands`, `ports`.
+- **Acceso:** la web, con el formulario `POST /login` → cookie `orq` (HttpOnly). Las apps nativas, con `POST /api/dispositivos` → token propio, que va en `Authorization: Bearer` (§7). Sin una de las dos cosas, `/api/*` devuelve 401 y los WebSocket no se abren.
+- **API REST** (`/api/...`), unas 80 rutas. Agrupadas:
+  - *Estado:* `version`, `state`, `system`, `server`, `server/procesos`, `models`, `agentes`, `conectores`, `commands`, `ports`.
   - *Proyectos:* `projects` (crear/editar/borrar), `dirs`.
-  - *Sesiones:* `sessions` (crear), `sessions/:id/{items,mensajes,send,queue,stop,decide,kill,resume,archive,unarchive,seen,mode,model,rename,sort,pin,start,context,tarea,rama,cambiar}`, `adopt`.
+  - *Sesiones:* `sessions` (crear), `DELETE sessions/:id` (borrar de verdad), `sessions/:id/{items,mensajes,send,queue,stop,decide,kill,resume,archive,unarchive,seen,mode,model,rename,sort,pin,start,context,tarea,rama,cambiar,parent,convertir,descongelar}`, `adopt`.
   - *Archivos y git:* `tree`, `file`, `text`, `find`, `git`, `diff`, `upload`.
   - *Historial:* `history`, `search`, `transcript`, `timeline` (Partitura), `brief` (parte).
-  - *Batutas:* `batutas`, `batutas/:id/{chat,colocar,notas,skills}`, `batutas/tareas/...`.
+  - *Batutas (bots):* `batutas`, `batutas/:id/{chat,permisos,colocar,notas,skills}`, `batutas/tareas/...` (sus rutinas; `/lanzar`).
   - *Rutinas:* `recipes`, `recipes/:id/run`, `schedules`, `parte`.
-  - *Máquina:* `limits`, `panic`, `brake`, `sleep-idle`, `avisos`, `actualizaciones`, `actualizaciones/instalar`.
-  - *Cuentas y secretos:* `proveedores/:id(/probar)`, `boveda`, `externo` (agente personal), `externo/decidir`, `externo/revocar`.
-  - *Otros servidores:* `servidores`; todo lo de otro servidor va por `/srv/<id>/...` (proxy, también WebSocket).
+  - *Máquina:* `limits`, `gestor` (gestor de memoria), `panic`, `brake`, `sleep-idle`, `avisos`, `actualizaciones`, `actualizaciones/instalar`.
+  - *Cuentas y secretos:* `dispositivos` (los que entran con token), `proveedores/:id(/probar)`, `boveda`, `externo` (agente personal), `externo/decidir`, `externo/revocar`.
+  - *Otros servidores:* `servidores` y `/srv/<id>/...` (reenvío por medio de este servidor). Solo lo usa la web en el móvil y en el navegador, que no pueden hacer otra cosa. **Las apps nativas no lo usan**: van directas a cada servidor.
   - *Avisos:* `push/key`, `push/subscribe`, `push/unsubscribe`, `push/test`.
   - *Voz:* `voz` (GET: disponible; POST: audio → texto con faster-whisper).
-- **WebSocket `/ws`** (en vivo). Del motor llegan: `state`, `projects`, `sessions`, `snapshot`, `items`, `borrador`, `batutas`, `system`, `update`, `notice`, `externo`, `pong`. La cara manda: `sub` (qué sesiones mirar), `view` (cuál está a la vista, para no avisar de lo que ya ves), `ping`.
+- **WebSocket `/ws`** (en vivo). Del motor llegan: `state`, `projects`, `sessions`, `snapshot`, `items`, `borrador`, `batutas`, `system`, `cuotas`, `gasto`, `update`, `notice`, `externo`, `pong`. La cara manda: `sub` (qué sesiones mirar), `view` (cuál está a la vista, para no avisar de lo que ya ves), `zona` (la zona horaria del dispositivo: es la de las rutinas), `ping`.
 - **WebSocket `/pty`** (terminal): bytes en crudo; el tamaño va como `\u0000{"cols":..,"rows":..}`. Parámetros `session`, `project` o `login` (inicio de sesión de un agente).
 - **Rutas internas** de los agentes (`/hooks/<token>`, `/mcp/<token>`, `/statusline/<token>`): no las usa la cara; no cambian.
 
@@ -85,16 +88,17 @@ Sacado del propio código:
 1. Apps **nativas** para **iPhone y Mac** (iPad incluido sin coste extra) con todas las funciones de hoy.
 2. Más **rápidas** (arranque inmediato, chats largos fluidos, sin recargas) y más **bonitas** (diseño propio sobre SwiftUI y Liquid Glass).
 3. Aprovechar lo que la web no puede: avisos con acciones, Isla Dinámica, widgets, Siri, compartir, Handoff, barra de menús.
-4. **El motor sigue en el mini PC Linux** como servidor principal, sin interrupciones. Si se quiere, el Mac mini puede ser una segunda Orquesta (fase 5).
+4. **El motor sigue en el mini PC Linux**, sin interrupciones. Si se quiere, el Mac mini puede ser una segunda Orquesta (fase 5).
 
 **Reglas** (las de siempre en este repositorio)
 
 - **TDD**: primero el test que falla. En Swift, con *Swift Testing* (`@Test`, `#expect`).
 - **Rama propia y pull request** por cada paso; a `main` solo lo que valides. Rama principal `main`.
+- **Servidores independientes.** La app se conecta directamente a cada uno; nunca a uno por medio de otro.
 - **Privacidad: sin servidor central.** Nada pasa por servidores nuestros; los avisos salen de *tu* máquina directamente a Apple.
 - **Antigravity, solo por ACP** (o headless): el motor en Swift lo seguirá tratando igual, nunca por su terminal.
 - **Paridad antes que apagar**: nada de lo de ahora se retira hasta que la tabla del §4 esté en verde.
-- **Diseño sobre lo real**: el sistema de diseño parte de los colores, la tipografía (Jost para la marca) y los muñecos actuales, no de un estilo inventado.
+- **Diseño sobre lo real**: el sistema de diseño parte de los colores, la tipografía (Jost para la marca) y los muñecos actuales, no de un estilo inventado. Desde la 1.27, el color solo dice estados: amarillo trabaja, azul te necesita, verde listo, rojo fallo. Lo demás va en grises: sin tarjetas de colores, halos, emojis ni títulos en mayúsculas.
 
 ---
 
@@ -130,16 +134,20 @@ Sacado del propio código:
    App iOS/iPadOS    App macOS        Widgets y         App Intents       Extensión de
    (SwiftUI)         (SwiftUI+AppKit)  Live Activities   (Siri, Atajos)    compartir / avisos
 
-                                 │  Tailscale (https / wss)
-                                 ▼
-          Motor TypeScript en el mini PC Linux (principal, systemd, como hoy)
-          └─ opcional (fase 5): segunda Orquesta en el Mac mini, elegible en el selector de servidores
+                 │  Tailscale (https / wss), directo a cada servidor
+      ┌──────────┴───────────┬────────────────────────────┐
+      ▼                      ▼                            ▼
+ Motor TypeScript       Motor de otro            Opcional (fase 5): el Mac mini
+ en el mini PC Linux    servidor Linux           con su propia Orquesta
+ (systemd, como hoy)
 ```
 
-- **Un proyecto Xcode** `apple/Orquesta.xcodeproj` (o Tuist/XcodeGen para que el proyecto sea texto revisable en las PR; recomendado **XcodeGen**, `project.yml`) con:
+La lista de servidores vive en el dispositivo (`Servidores.swift`) y la credencial de cada uno, en su Llavero. Los servidores no saben unos de otros.
+
+- **Un proyecto Xcode** que genera **XcodeGen** desde `apple/project.yml` (el `.xcodeproj` no se guarda en el repositorio), con:
   - `OrquestaKit` (Swift Package local): todo lo que no es pantalla. Se prueba con `swift test` sin simulador.
   - `OrquestaUI` (Swift Package local): sistema de diseño (colores, tipografía, componentes, muñecos).
-  - Destinos: `Orquesta-iOS`, `Orquesta-macOS`, `OrquestaWidgets`, `OrquestaShare` (extensión de compartir), `OrquestaNotificaciones` (extensión de servicio de avisos), `OrquestaIntents`.
+  - Destinos: `Orquesta-iOS` y `Orquesta-macOS` (hechos) y, en sus fases, `OrquestaWidgets`, `OrquestaShare` (extensión de compartir), `OrquestaNotificaciones` (extensión de servicio de avisos), `OrquestaIntents`.
   - Cliente y motor no comparten lenguaje, así que la sincronía se garantiza con los ejemplos del contrato probados en los dos lados (§7).
 - **Mínimos: iOS 26 y macOS 26.** Dan Liquid Glass, `SpeechAnalyzer` (dictado en el dispositivo), Foundation Models (IA local de Apple) y lo último de SwiftUI. El Mac mini nuevo y tu iPhone ya los cumplen.
 - **Swift 6** con concurrencia estricta: la conexión en vivo es un `actor`; el estado de pantalla, `@Observable` en el `MainActor`.
@@ -156,7 +164,7 @@ apple/
   Extensiones/Widgets/ Share/ Avisos/ Intents/
   Tests/                       # Swift Testing + UI tests
 api/
-  contrato/                    # ejemplos JSON reales de cada ruta y mensaje (fixtures)
+  contrato/                    # un ejemplo JSON por ruta y mensaje, con la forma real y datos inventados
 server/  web/  desktop/        # lo de ahora, sin tocar hasta su fase
 ```
 
@@ -164,123 +172,151 @@ server/  web/  desktop/        # lo de ahora, sin tocar hasta su fase
 
 ## 4. Inventario de funciones y su equivalente nativo (tabla de paridad)
 
-Esta tabla es la lista de comprobación: **cada fila debe estar en verde** antes de dejar de usar la web. Columna «Fase» = cuándo se hace (§8).
+Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de dejar de usar la web. Columna «Fase» = cuándo se hace (§8). Columna «Estado»:
+
+- **Hecho**: está en la app nativa y con pruebas, o visto en las capturas de la CI.
+- **En marcha**: hay una parte; se dice qué falta.
+- Pendiente: solo está en la web.
 
 ### 4.1 Acceso, servidores y estado general
 
-| Hoy (web) | Archivo actual | En nativo | Fase |
-|---|---|---|---|
-| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero**; revocable desde Ajustes | 1 |
-| Selector de servidor (principal, por SSH, por URL) | `Servidores.tsx`, `servidor.ts` | Igual, con `/srv/<id>` del principal; además, conexión directa si el otro servidor es alcanzable | 1 |
-| Conexión en vivo con reconexión y `ping` | `store.ts` | `actor ConexionEnVivo` con `URLSessionWebSocketTask`, reconexión con espera creciente, reanudación al volver a primer plano y al cambiar de red (`NWPathMonitor`) | 1 |
-| Avisos en pantalla (toasts) y `notice` | `store.ts`, `ui.tsx` | Banners nativos dentro de la app | 1 |
-| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Acerca de, con botón «Actualizar ahora» del motor | 3 |
+| Hoy (web) | Archivo actual | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero**; revocable desde Ajustes | 1 | Hecho |
+| Dispositivos con acceso: ver cuáles hay, cuándo entraron por última vez y quitarles el acceso | — (nuevo, `dispositivos.ts`) | Ajustes › Dispositivos | 1 | Hecho |
+| Tus servidores, cada uno por su cuenta (PR #30): la lista vive en el dispositivo, conexión directa por dirección o, en el escritorio, por SSH (instala Orquesta si el servidor está vacío) | `Servidores.tsx`, `desktop/src-tauri/src/{servidores,ssh}.rs` | Lista propia de la app, con el token de cada servidor en el Llavero. **Directa a cada uno, nunca por `/srv/<id>`**. Por SSH solo en el Mac (el iPhone no tiene `ssh`: allí, Tailscale) | 1 / 2 | **En marcha**: por dirección, hecho; falta por SSH en el Mac |
+| Conexión en vivo con reconexión y `ping` | `store.ts` | `actor ConexionEnVivo` con `URLSessionWebSocketTask`, reconexión con espera creciente, reanudación al volver a primer plano y al cambiar de red (`NWPathMonitor`) | 1 | **En marcha**: reconecta sola y al volver a la app; falta reaccionar al cambio de red al instante |
+| Zona horaria del dispositivo para las rutinas (PR #31) | `store.ts › sendZona`, `zona.ts` | Se manda al conectar y al cambiar de zona | 1 | **En marcha**: se manda al conectar; falta al cambiar de zona |
+| Avisos en pantalla (toasts) y `notice` | `store.ts`, `ui.tsx` | Banners nativos dentro de la app | 1 | **En marcha**: solo los errores y los avisos del motor |
+| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Acerca de, con botón «Actualizar ahora» del motor | 3 | Pendiente |
 
 ### 4.2 Proyectos y sesiones
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Barra lateral en árbol (proyectos → sesiones → hijas), estados, color e icono | `Sidebar.tsx` | `NavigationSplitView` con `List` jerárquica (`OutlineGroup` en Mac), badges de estado animados | 1 |
-| Arrastrar para ordenar y mover sesiones de proyecto | `Sidebar.tsx` (`sort`) | `.draggable` / `.dropDestination` nativos | 2 |
-| Fijar, renombrar, archivar, matar, reanudar, borrar | `Sidebar.tsx`, menús | Menús contextuales y *swipe actions* nativos | 1 |
-| Crear/editar proyecto (carpeta, icono, color) | `ProjectDialog.tsx` | Hoja nativa con explorador de carpetas del servidor (`/api/dirs`) | 1 |
-| Nueva sesión (agente, proveedor, modelo, esfuerzo, modo, rama propia) | `App.tsx › NewSession` | Formulario nativo; en Mac, ventana o pestaña nueva | 1 |
-| Cambiar de agente en una sesión (relevo, previsualización, modo reciente/limpio) | `CambiarAgente.tsx` | Hoja nativa con la vista previa del relevo | 2 |
-| Sesiones en cola, cupo, «empezar ya» | `sessions.ts`, `Sidebar.tsx` | Igual | 1 |
-| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 |
-| Modo «código» / modo «bot» (batutas) | `Batutas.tsx › ModoSwitch` | En iPhone, `TabView` (Sesiones · Batutas · Más); en Mac, sección de la barra lateral | 2 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Barra lateral en árbol (proyectos → sesiones → hijas), estados, color e icono | `Sidebar.tsx` | `NavigationSplitView` con `List` jerárquica (`OutlineGroup` en Mac), badges de estado animados | 1 | Hecho |
+| Arrastrar para ordenar y mover sesiones de proyecto | `Sidebar.tsx` (`sort`) | `.draggable` / `.dropDestination` nativos | 2 | Pendiente |
+| Fijar, renombrar, archivar, matar, reanudar, borrar | `Sidebar.tsx`, menús | Menús contextuales y *swipe actions* nativos | 1 | Hecho (con menús; sin gestos de deslizar) |
+| Ordenar por manual, reciente o prioridad; ver por proyectos o por estado | `Sidebar.tsx` | Menú y control segmentado, como ahora | 1 | **En marcha**: ver por estado; falta elegir el orden |
+| Chats sueltos, sin proyecto, y «Convertir en proyecto…» (PR #28) | `App.tsx`, `projects.ts` | Grupo «Chats» al final de la lista y opción al crear una sesión | 1 | **En marcha**: crear y ver; falta convertir |
+| Enlazar o soltar la directora a mano (PR #26) | `CambiarAgente.tsx`, `sessions/:id/parent` | Menú de la sesión | 2 | Pendiente |
+| Sesión congelada por el gestor de memoria: verlo y «Descongelar» (PR #15) | `Composer.tsx` | Aviso sobre el composer | 1 | Hecho |
+| Crear/editar proyecto (carpeta, icono, color) | `ProjectDialog.tsx` | Hoja nativa con explorador de carpetas del servidor (`/api/dirs`) | 1 | Pendiente |
+| Nueva sesión (agente, proveedor, modelo, esfuerzo, modo, rama propia) | `App.tsx › NewSession` | Formulario nativo; en Mac, ventana o pestaña nueva | 1 | **En marcha**: proyecto, agente, permisos y encargo; faltan proveedor, modelo, esfuerzo y rama a mano |
+| Cambiar de agente en una sesión (relevo, previsualización, modo reciente/limpio) | `CambiarAgente.tsx` | Hoja nativa con la vista previa del relevo | 2 | Pendiente |
+| Al cambiar de agente, las hijas siguen enlazadas y se puede migrarlas también (PR #26) | `CambiarAgente.tsx`, `traspaso.ts` | Casilla en la misma hoja | 2 | Pendiente |
+| Sesiones en cola, cupo, «empezar ya» | `sessions.ts`, `Sidebar.tsx` | Igual | 1 | Hecho |
+| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 | Pendiente |
+| Modo «código» / modo «bot» (batutas) | `Batutas.tsx › ModoSwitch` | En iPhone, `TabView` (Sesiones · Bots · Ajustes); en Mac, sección de la barra lateral | 2 | Hecho |
 
 ### 4.3 Chat
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Chat limpio: tú, el agente, pasos plegados, eventos, hijas, informes, relevo, tareas en segundo plano | `Chat.tsx`, `util.ts` | Vista de chat propia: `ScrollView` + `LazyVStack` con identidades estables; si un chat muy largo no va fluido, `UICollectionView`/`NSCollectionView` por debajo. Agrupación de pasos en `OrquestaKit` (portada de `util.ts`, con sus tests) | 1 |
-| Carga por tramos (`snapshot`/`items`) y «mensajes anteriores» | `Chat.tsx › Anterior` | Igual, con precarga al acercarse al principio | 1 |
-| Markdown con código, tablas, enlaces | `Markdown.tsx` (marked + DOMPurify) | Parser **swift-markdown** (de Apple) + render propio en SwiftUI; resaltado de código nativo. Sin HTML: no hace falta sanear | 1 |
-| Enlaces a archivos y a la vista previa | `enlaces.ts` | Abren el panel de archivos o la vista previa; los de internet, en Safari | 1 |
-| Medios (imágenes, vídeo, PDF) | `Media.tsx` | Imagen con zoom, `VideoPlayer` (AVKit), PDFKit, **Quick Look** | 2 |
-| Minimapa de turnos | `Chat.tsx › MiniMap` | Barra de desplazamiento con marcas por turno | 3 |
-| Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 |
-| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 |
-| Borrador que el agente está escribiendo (texto en vivo) | `Chat.tsx › Borrador` | Igual, con animación de aparición suave | 1 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Chat limpio: tú, el agente, pasos plegados, eventos, hijas, informes, relevo, tareas en segundo plano | `Chat.tsx`, `util.ts` | Vista de chat propia: `ScrollView` + `LazyVStack` con identidades estables; si un chat muy largo no va fluido, `UICollectionView`/`NSCollectionView` por debajo. Agrupación de pasos en `OrquestaKit` (portada de `util.ts`, con sus tests) | 1 | Hecho |
+| Carga por tramos (`snapshot`/`items`) y «mensajes anteriores» | `Chat.tsx › Anterior` | Igual, con precarga al acercarse al principio | 1 | **En marcha**: con un botón; falta la precarga al acercarse |
+| Markdown con código, tablas, enlaces | `Markdown.tsx` (marked + DOMPurify) | Parser **swift-markdown** (de Apple) + render propio en SwiftUI; resaltado de código nativo. Sin HTML: no hace falta sanear | 1 | **En marcha**: falta colorear el código |
+| Enlaces a archivos y a la vista previa | `enlaces.ts` | Abren el panel de archivos o la vista previa; los de internet, en Safari | 1 | **En marcha**: los de internet sí; archivos y vista previa llegan con sus paneles |
+| Medios (imágenes, vídeo, PDF) | `Media.tsx` | Imagen con zoom, `VideoPlayer` (AVKit), PDFKit, **Quick Look** | 2 | **En marcha**: se ven las imágenes del chat; faltan zoom, vídeo y PDF |
+| Minimapa de turnos | `Chat.tsx › MiniMap` | Barra de desplazamiento con marcas por turno | 3 | Pendiente |
+| Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 | Hecho |
+| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | **En marcha**: el uso y la máquina, en la barra de abajo del Mac; falta el contexto de cada sesión |
+| Borrador que el agente está escribiendo (texto en vivo) | `Chat.tsx › Borrador` | Igual, con animación de aparición suave | 1 | **En marcha**: se ve en vivo; falta el desvelado palabra a palabra |
+| Tareas en segundo plano: cuáles siguen y lo que llevan escrito (PR #3) | `Chat.tsx › TareasFondo` | Fila plegable con su salida | 2 | **En marcha**: se ven cuáles son; falta su salida |
+| Relevo y conversación anterior tras cambiar de agente | `Chat.tsx › RelevoCard`, `Anterior` | Igual, plegados | 2 | Pendiente |
+| Descargar y compartir los archivos que pasa un agente (PR #24) | `Media.tsx`, `descargar.ts` | `ShareLink` y Quick Look | 2 | Pendiente |
 
 ### 4.4 Escribir y enviar
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Composer: texto, enviar ahora / a la cola / parar y enviar, atajos (Intro, Alt, Cmd) | `Composer.tsx` | `TextEditor` propio; en Mac, Intro / ⌥Intro / ⌘Intro; en iPhone, menú del botón de enviar | 1 |
-| Autocompletar `/órdenes` y `@archivos` | `Composer.tsx` (`/api/commands`, `/api/find`) | Sugerencias nativas sobre el teclado | 2 |
-| Adjuntar archivos e imágenes | `Composer.tsx`, `/api/upload` | `PhotosPicker`, `fileImporter`, **arrastrar y soltar** y pegar imágenes; subida en segundo plano | 1 |
-| Borradores por sesión que sobreviven a todo | `drafts.ts` | Guardado local (SwiftData o archivo) al instante, sin trucos de `pagehide` | 1 |
-| Bandeja «Enviando…» | `outbox.ts` | Cola persistente: si no hay red, sale al volver (`URLSession` en segundo plano) | 1 |
-| Cambiar modelo, esfuerzo y modo de permisos | `Composer.tsx` | Menús nativos | 1 |
-| Dictado (micro → faster-whisper en el servidor) | `voice.ts`, `micro.ts`, `voz.ts`, `voz.py` | **Dictado en el propio dispositivo** con `SpeechAnalyzer`/`SpeechTranscriber`: texto en vivo mientras hablas, sin enviar audio a ningún sitio. Se mantiene la opción del servidor como alternativa | 2 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Composer: texto, enviar ahora / a la cola / parar y enviar, atajos (Intro, Alt, Cmd) | `Composer.tsx` | `TextEditor` propio; en Mac, Intro / ⌥Intro / ⌘Intro; en iPhone, menú del botón de enviar | 1 | Hecho |
+| Autocompletar `/órdenes` y `@archivos` | `Composer.tsx` (`/api/commands`, `/api/find`) | Sugerencias nativas sobre el teclado | 2 | Pendiente |
+| Adjuntar archivos e imágenes | `Composer.tsx`, `/api/upload` | `PhotosPicker`, `fileImporter`, **arrastrar y soltar** y pegar imágenes; subida en segundo plano | 1 | Pendiente |
+| Borradores por sesión que sobreviven a todo | `drafts.ts` | Guardado local (SwiftData o archivo) al instante, sin trucos de `pagehide` | 1 | Hecho |
+| Bandeja «Enviando…» | `outbox.ts` | Cola persistente: si no hay red, sale al volver (`URLSession` en segundo plano) | 1 | **En marcha**: se ve lo enviado; falta guardar lo escrito sin conexión para enviarlo al volver |
+| Cambiar modelo, esfuerzo y modo de permisos | `Composer.tsx` | Menús nativos | 1 | **En marcha**: modo de permisos; faltan modelo y esfuerzo |
+| Modo «Auto» en los agentes ACP (Codex, Antigravity, OpenCode), que decide Orquesta (PR #20) | `util.ts › acpModes`, `acp.ts` | El mismo menú de permisos, con los modos que anuncia el agente más «Auto» | 1 | Hecho |
+| Aviso si pegas una clave en el chat, para guardarla en la bóveda | `Composer.tsx`, `util.ts › extraerSecreto` | Igual | 2 | Pendiente |
+| Dictado (micro → faster-whisper en el servidor) | `voice.ts`, `micro.ts`, `voz.ts`, `voz.py` | **Dictado en el propio dispositivo** con `SpeechAnalyzer`/`SpeechTranscriber`: texto en vivo mientras hablas, sin enviar audio a ningún sitio. Se mantiene la opción del servidor como alternativa | 2 | Pendiente |
 
 ### 4.5 Permisos, preguntas, planes y secretos
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Tarjeta de permiso (permitir / denegar / siempre) | `Pending.tsx › PermissionCard` | Tarjeta nativa **y acciones en el propio aviso** (§5) | 1 / 3 |
-| Preguntas con opciones | `QuestionCard` | Igual | 1 |
-| Aprobar plan | `PlanCard` | Igual, con el plan en Markdown | 1 |
-| Pedir secreto (formulario seguro) | `SecretCard`, `boveda.ts` | `SecureField`; con autocompletar contraseñas del sistema y Face ID / Touch ID para confirmar | 1 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Tarjeta de permiso (permitir / denegar / siempre) | `Pending.tsx › PermissionCard` | Tarjeta nativa **y acciones en el propio aviso** (§5) | 1 / 3 | **En marcha**: en la app, hecho; falta en el aviso del sistema |
+| Preguntas con opciones | `QuestionCard` | Igual | 1 | Hecho |
+| Aprobar plan | `PlanCard` | Igual, con el plan en Markdown | 1 | Hecho |
+| Pedir secreto (formulario seguro) | `SecretCard`, `boveda.ts` | `SecureField`; con autocompletar contraseñas del sistema y Face ID / Touch ID para confirmar | 1 | **En marcha**: formulario hecho; falta Face ID |
+| Contestar desde el chat del bot lo que espera en sus rutinas y encargos, «Que trabaje sola» y «Cerrar las antiguas» (PR #32) | `Batutas.tsx › Atencion`, `batutas-util.ts` | Lo que espera sale encima del composer, de una en una | 1 | **En marcha**: contestar; faltan los otros dos botones |
 
 ### 4.6 Paneles de la sesión
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Terminal (tmux de Claude o shell del proyecto), teclas extra en móvil | `Panels.tsx › TerminalPanel`, `terminal.ts` | **SwiftTerm** sobre el mismo WebSocket `/pty` (su `TerminalViewDelegate` manda lo que escribes y `feed(byteArray:)` pinta lo que llega). Fila de teclas extra (Esc, Tab, ⇧Tab, flechas, Ctrl) sobre el teclado del iPhone | 2 |
-| Inicio de sesión de un agente en terminal | `/pty?login=` | Igual, con SwiftTerm | 2 |
-| Cambios (git status, diff), barra de la rama (PR, borrar rama) | `ChangesPanel`, `RamaBar` | Vista de diff nativa (unificada en iPhone, lado a lado en Mac) | 2 |
-| Archivos: árbol y visor | `FilesPanel` | `OutlineGroup` + visor con resaltado; Quick Look para medios | 2 |
-| Vista previa web del proyecto, con selector de elementos | `WebPanel`, `preview.ts`, `selector.ts` | `WKWebView` (aquí sí: es la web *de tu proyecto*), con el script del selector inyectado como `WKUserScript` | 2 |
-| Inspector lateral | `Panels.tsx` | En Mac/iPad: `.inspector`; en iPhone: hoja | 1 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Terminal (tmux de Claude o shell del proyecto), teclas extra en móvil | `Panels.tsx › TerminalPanel`, `terminal.ts` | **SwiftTerm** sobre el mismo WebSocket `/pty` (su `TerminalViewDelegate` manda lo que escribes y `feed(byteArray:)` pinta lo que llega). Fila de teclas extra (Esc, Tab, ⇧Tab, flechas, Ctrl) sobre el teclado del iPhone | 2 | Pendiente |
+| Inicio de sesión de un agente en terminal | `/pty?login=` | Igual, con SwiftTerm | 2 | Pendiente |
+| Cambios (git status, diff), barra de la rama (PR, borrar rama) | `ChangesPanel`, `RamaBar` | Vista de diff nativa (unificada en iPhone, lado a lado en Mac) | 2 | Pendiente |
+| Archivos: árbol y visor | `FilesPanel` | `OutlineGroup` + visor con resaltado; Quick Look para medios | 2 | Pendiente |
+| Vista previa web del proyecto, con selector de elementos | `WebPanel`, `preview.ts`, `selector.ts` | `WKWebView` (aquí sí: es la web *de tu proyecto*), con el script del selector inyectado como `WKUserScript` | 2 | Pendiente |
+| Inspector lateral | `Panels.tsx` | En Mac/iPad: `.inspector`; en iPhone: hoja | 1 | Pendiente |
 
 ### 4.7 Orquestación, historial y rutinas
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Partitura (quién dirige a quién, línea de tiempo) | `Partitura.tsx`, `/api/timeline` | **Swift Charts** para la línea de tiempo y grafo dibujado con `Canvas` | 3 |
-| Historial con búsqueda, archivadas, adoptar conversaciones | `Historial.tsx`, `/api/history`, `/api/search`, `/api/adopt` | Lista con `.searchable`; además se indexa en **Spotlight** | 2 |
-| Recetas y tareas programadas | `Recetas.tsx`, `rutinas.ts` | Formularios nativos con selector de hora | 3 |
-| Parte de la mañana | `/api/brief`, `/api/parte` | Pantalla de resumen + **widget** + aviso a la hora elegida | 3 |
-| Paleta de órdenes (⌘K) | `Palette.tsx` | En Mac: paleta propia **y** todo en la barra de menús con atajos (`CommandMenu`); en iPad con teclado: atajos; en iPhone: Spotlight y Atajos | 2 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Partitura (quién dirige a quién, línea de tiempo) | `Partitura.tsx`, `/api/timeline` | **Swift Charts** para la línea de tiempo y grafo dibujado con `Canvas` | 3 | Pendiente |
+| Historial con búsqueda, archivadas, adoptar conversaciones | `Historial.tsx`, `/api/history`, `/api/search`, `/api/adopt` | Lista con `.searchable`; además se indexa en **Spotlight** | 2 | Pendiente |
+| Recetas y tareas programadas | `Recetas.tsx`, `rutinas.ts` | Formularios nativos con selector de hora | 3 | Pendiente |
+| Página «Rutinas»: las de todos los bots, con su próxima vez, pausarlas o lanzarlas, y las ya hechas (PR #31) | `Batutas.tsx`, `batutas-util.ts › rutinasProgramadas` | Sección propia en Bots | 3 | Pendiente |
+| Parte de la mañana | `/api/brief`, `/api/parte` | Pantalla de resumen + **widget** + aviso a la hora elegida | 3 | Pendiente |
+| Paleta de órdenes (⌘K) | `Palette.tsx` | En Mac: paleta propia **y** todo en la barra de menús con atajos (`CommandMenu`); en iPad con teclado: atajos; en iPhone: Spotlight y Atajos | 2 | Pendiente |
 
 ### 4.8 Batutas (bots)
 
-| Hoy | Archivo | En nativo | Fase |
-|---|---|---|---|
-| Lista de batutas, ficha, ajustes (rol, forma, color, instrucciones, proyectos, agente, modelos, permisos) | `Batutas.tsx`, `batutas.ts` | Pantallas nativas | 3 |
-| Muñecos animados por estado (reposo, trabaja, necesita, listo, falla) | `munecos.ts`, CSS | Redibujados como `Shape` de SwiftUI con degradados; animaciones con `PhaseAnimator`/`KeyframeAnimator`; un toque de háptica al cambiar a «te necesita» | 3 |
-| Cuaderno (notas), skills, tareas de la batuta, colocar en proyecto | `Batutas.tsx` | Igual | 3 |
+| Hoy | Archivo | En nativo | Fase | Estado |
+|---|---|---|---|---|
+| Lista de batutas, ficha, ajustes (rol, forma, color, instrucciones, proyectos, agente, modelos, permisos) | `Batutas.tsx`, `batutas.ts` | Pantallas nativas | 3 | **En marcha**: lista y chat; faltan ficha y ajustes |
+| Muñecos animados por estado (reposo, trabaja, necesita, listo, falla) | `munecos.ts`, CSS | Redibujados como `Shape` de SwiftUI con degradados; animaciones con `PhaseAnimator`/`KeyframeAnimator`; un toque de háptica al cambiar a «te necesita» | 3 | **En marcha**: dibujados con su pose en cada estado; faltan las animaciones |
+| Cuaderno (notas), skills, tareas de la batuta, colocar en proyecto | `Batutas.tsx` | Igual | 3 | Pendiente |
+| Circulito de estado de cada bot, que cuenta su chat, sus encargos y sus rutinas (PR #31) | `batutas-util.ts › puntoBatuta` | El mismo punto que en las sesiones | 1 | Hecho |
+| Panel «Encargos y rutinas» del chat del bot, y sus hijas agrupadas por estado (PR #17 y #19) | `Batutas.tsx › EncargosPanel` | Inspector en el Mac, hoja en el iPhone | 2 | Pendiente |
+| Permisos del bot entero: preguntar, puede escribir o trabaja sola (PR #32) | `batutas/:id/permisos` | En su ficha | 3 | Pendiente |
+| «No preguntar más: <bot> en Auto» en la tarjeta de permiso (PR #33, sin fusionar) | `Pending.tsx` | El mismo botón en la tarjeta | 1 | Pendiente |
+| La lista de bots dice qué te espera (PR #33, sin fusionar) | `Batutas.tsx` | La segunda línea de cada bot, igual que la web | 1 | Pendiente: hoy sale lo primero que espera; revisar con la PR |
+| El modo elegido en el chat del bot vale para todo él (PR #33, sin fusionar): cambiar el modo devuelve `{ ok, toda }` | `sessions.ts`, `Composer.tsx` | El menú de permisos lo dice cuando `toda` | 1 | Pendiente |
+| Las rutinas solo avisan si algo no va bien (PR #25) | `batutas-trabajo.ts` | Lo decide el motor: llega solo con los avisos nativos | 3 | Pendiente |
 
 ### 4.9 Ajustes
 
-| Sección actual | En nativo | Fase |
-|---|---|---|
-| General (tema, cómo enviar, hora del parte) | iOS: lista de ajustes; Mac: escena `Settings` (⌘,) | 1 |
-| Avisos (cuándo avisar) | Igual + permiso del sistema + prueba | 3 |
-| Agentes y cuentas, proveedores, probar clave | Igual | 3 |
-| Conectores (MCP y skills) | Igual | 3 |
-| Bóveda | Igual, con Face ID para ver la lista | 3 |
-| Agente personal (puerta externa, aprobar conexiones con código, revocar) | Igual; aprobar desde el aviso | 3 |
-| Recursos y límites, freno, parar todo, dormir inactivas | Igual | 3 |
-| Monitor (CPU, RAM, disco, por sesión, uso de Claude) | **Swift Charts** | 3 |
-| Otras máquinas | Igual | 1 |
-| Acerca de / actualizar | Igual; la app se actualiza por TestFlight (iOS) o Sparkle (Mac) | 3 |
+| Sección actual | En nativo | Fase | Estado |
+|---|---|---|---|
+| General (tema, cómo enviar, hora del parte) | iOS: lista de ajustes; Mac: escena `Settings` (⌘,) | 1 | **En marcha**: tema y cómo enviar |
+| Avisos (cuándo avisar) | Igual + permiso del sistema + prueba | 3 | Pendiente |
+| Agentes y cuentas, proveedores (también Anthropic por API en OpenCode, PR #26), probar clave | Igual | 3 | Pendiente |
+| Conectores (MCP y skills) | Igual | 3 | Pendiente |
+| Bóveda | Igual, con Face ID para ver la lista | 3 | Pendiente |
+| Agente personal (puerta externa, aprobar conexiones con código, revocar) | Igual; aprobar desde el aviso | 3 | Pendiente |
+| Recursos y límites, freno en dos niveles (pausar nuevas y parar lo que está en curso, PR #14), parar todo, dormir inactivas | Igual | 3 | Pendiente |
+| Monitor: CPU, RAM, disco y por sesión en 30 min, 2, 6, 12 y 24 h (PR #14) | **Swift Charts** | 3 | Pendiente |
+| Monitor avanzado: dónde está la memoria y qué programas la gastan (PR #15) | Igual | 3 | Pendiente |
+| Gestor de memoria: duerme, congela y descongela sesiones; modo prudente, equilibrado o firme (PR #15) | Igual | 3 | Pendiente |
+| Uso de cada cuenta: Claude y Antigravity por ventanas (PR #20), y dólares gastados con claves de API (PR #27) | En la barra lateral del Mac y en Ajustes; además, widget | 1 / 4 | **En marcha**: en la barra de abajo del Mac y en Ajustes, con el gasto de las claves; falta el widget |
+| Otras máquinas | Igual | 1 | Hecho |
+| Acerca de / actualizar | Igual; la app se actualiza por TestFlight (iOS) o Sparkle (Mac) | 3 | Pendiente |
 
 ### 4.10 Lo que hacía la app de escritorio (Tauri)
 
-| Hoy | En nativo (macOS) | Fase |
-|---|---|---|
-| Icono en la bandeja con Abrir/Salir | `MenuBarExtra` con el estado de las sesiones, las que te necesitan y acciones rápidas | 2 |
-| Atajo global Ctrl+Alt+O | Atajo global configurable (paquete `KeyboardShortcuts` o `RegisterEventHotKey`) que abre una **ventana flotante de encargo rápido**, al estilo Spotlight | 2 |
-| Cerrar = esconder (siguen los avisos) | Normal en Mac: la app sigue viva sin ventanas | 1 |
-| Badge en el Dock | `NSApp.dockTile.badgeLabel` | 1 |
-| Recordar tamaño de ventana | Automático en SwiftUI | 1 |
-| Menú Edición | Automático | 1 |
-| Autoactualización firmada | **Sparkle 2** (firmas EdDSA, `appcast.xml` en las releases de GitHub) | 3 |
-| Windows | **Se deja** (pediste solo macOS e iOS). La app Tauri sigue disponible mientras quieras | — |
+| Hoy | En nativo (macOS) | Fase | Estado |
+|---|---|---|---|
+| Icono en la bandeja con Abrir/Salir | `MenuBarExtra` con el estado de las sesiones, las que te necesitan y acciones rápidas | 2 | Pendiente |
+| Atajo global Ctrl+Alt+O | Atajo global configurable (paquete `KeyboardShortcuts` o `RegisterEventHotKey`) que abre una **ventana flotante de encargo rápido**, al estilo Spotlight | 2 | Pendiente |
+| Cerrar = esconder (siguen los avisos) | Normal en Mac: la app sigue viva sin ventanas | 1 | Hecho |
+| Badge en el Dock | `NSApp.dockTile.badgeLabel` | 1 | Pendiente |
+| Recordar tamaño de ventana | Automático en SwiftUI | 1 | Hecho |
+| Menú Edición | Automático | 1 | Hecho |
+| Autoactualización firmada | **Sparkle 2** (firmas EdDSA, `appcast.xml` en las releases de GitHub) | 3 | Pendiente |
+| Windows | **Se deja** (pediste solo macOS e iOS). La app Tauri sigue disponible mientras quieras | — | No se hace |
 
 ---
 
@@ -334,12 +370,12 @@ La web sigue funcionando con cada uno de ellos.
 
 | Cambio | Para qué | Detalle |
 |---|---|---|
-| **Token por dispositivo** | Las apps no usan cookies de formulario | `POST /api/dispositivos` (con la contraseña) devuelve un token largo y aleatorio; se acepta `Authorization: Bearer`. Se guarda en SQLite solo su hash, con nombre del dispositivo y último uso; lista y revocación en Ajustes. La cookie sigue para la web |
-| **Versión del contrato** | Que la app sepa con qué motor habla | `GET /api/version` → `{ version, contrato: 1 }`; la app avisa si el motor es demasiado viejo |
+| **Token por dispositivo** (hecho) | Las apps no usan cookies de formulario | `POST /api/dispositivos` (con la contraseña y el mismo límite de intentos que el login) devuelve un token largo y aleatorio; se acepta en `Authorization: Bearer`, también para abrir `/ws` y `/pty`. Se guarda en SQLite solo su hash, con nombre del dispositivo y último uso. `GET` los lista y `DELETE /api/dispositivos/:id` quita el acceso y corta sus conexiones. La cookie sigue para la web |
+| **Versión del contrato** (hecho) | Que la app sepa con qué motor habla | `GET /api/version` → `{ contrato: 1 }` y, si has entrado, también `version`. La app avisa si el motor es demasiado viejo |
 | **Avisos APNs** | Push nativo | Nuevo `apns.ts`: HTTP/2 directo a Apple con la clave `.p8` del Developer Program (JWT ES256, sin dependencias). Registro: `POST /api/push/apns` con el token del dispositivo. Mismos eventos que el Web Push de ahora (`attention`, `finished`, fallo, servidor, uso, externo), con `category`, `thread-id` y nivel de interrupción. La clave vive en `~/.orquesta/` (600) o en la bóveda |
 | **Acciones desde el aviso** | Permitir/denegar sin abrir | El aviso lleva `sessionId` y `reqId`; la acción llama a `/api/sessions/:id/decide` desde la propia extensión con el token del Llavero (grupo compartido) |
 | **Live Activities** | Isla Dinámica | El motor guarda el *push token* de cada actividad y manda actualizaciones `liveactivity` al cambiar de paso o de estado; la cierra al terminar |
-| **Contrato con ejemplos** | Que nada se rompa | Carpeta `api/contrato/` con un JSON real por ruta y por mensaje de `/ws`. Tests en TypeScript que comprueban que el motor sigue produciendo esa forma, y tests en Swift que comprueban que la app la lee. Si alguien cambia la forma, falla un test en los dos lados |
+| **Contrato con ejemplos** (hecho para lo que usa la app) | Que nada se rompa | Carpeta `api/contrato/` con un JSON por ruta y por mensaje de `/ws`: la forma es la real y los datos, inventados, porque el repositorio es público. Tests en TypeScript que comprueban que el motor sigue produciendo esa forma, y tests en Swift que comprueban que la app la lee. Si alguien cambia la forma, falla un test en los dos lados |
 
 > **Ojo con la privacidad de los avisos.** Con APNs, el aviso sale de tu máquina directo a Apple con *tu* clave: no hay servidor nuestro en medio. Pero la clave va ligada a la cuenta de desarrollador que firma la app. Como Orquesta es pública en GitHub, quien la instale con su propia firma usará su propia clave; si algún día se publicara una app firmada por ti para otros, haría falta repensarlo (por ejemplo, avisos con el contenido cifrado de extremo a extremo). Para tu uso personal no hay problema.
 
@@ -350,13 +386,17 @@ La web sigue funcionando con cada uno de ellos.
 Las semanas son orientativas, trabajando con agentes y con revisión tuya en cada PR. Cada fase acaba en una o varias PR con su etiqueta de versión.
 
 ### Fase 0 — Preparación (≈ 1 semana)
-- Darse de alta en el **Apple Developer Program**; crear identificadores (`app`, grupo de app y de llavero compartidos), clave APNs `.p8`, clave de la API de App Store Connect (para subir a TestFlight desde CI).
+
+**Estado: hecha, salvo lo que necesita el Apple Developer Program**, que pasa a la fase 3 (avisos y publicación).
+- Cuando toque: darse de alta en el **Apple Developer Program**; crear identificadores (`app`, grupo de app y de llavero compartidos), clave APNs `.p8`, clave de la API de App Store Connect (para subir a TestFlight desde CI).
 - Mac mini: Xcode, cuenta de GitHub Actions *self-hosted* opcional (o los ejecutores macOS de GitHub).
 - Crear `apple/` con XcodeGen, los dos paquetes vacíos y CI que compile y pase tests.
-- Recoger los ejemplos del contrato (`api/contrato/`) desde el motor real.
-- **Terminada cuando**: una app vacía «Hola, Orquesta» llega a tu iPhone por TestFlight y al Mac firmada, desde una PR.
+- Escribir los ejemplos del contrato (`api/contrato/`), con datos inventados, y comprobar en los tests que el motor real da esa misma forma.
+- **Terminada cuando**: la CI compila la app para iPhone y Mac, y se abre en los dos desde Xcode.
 
 ### Fase 1 — Núcleo: leer y responder (≈ 4-5 semanas)
+
+**Estado: en marcha.** Lo que falta son las filas de fase 1 que no están en «Hecho» (§4).
 - Motor: token por dispositivo y `/api/version` (TDD, en TypeScript).
 - `OrquestaKit`: modelos `Codable`, cliente API, `ConexionEnVivo` (`/ws`), lógica de agrupación del chat portada desde `util.ts` con sus tests, borradores y bandeja de salida.
 - Pantallas: alta del servidor, barra lateral, chat completo, composer (sin dictado), tarjetas de permiso/pregunta/plan/secreto, nueva sesión, crear proyecto, ajustes básicos, otras máquinas.
@@ -379,7 +419,7 @@ Las semanas son orientativas, trabajando con agentes y con revisión tuya en cad
 - Pulido de diseño y animaciones con tu revisión.
 
 ### Fase 5 (opcional) — El Mac mini como segunda Orquesta (≈ 1-2 semanas)
-El mini PC Linux **sigue siendo el principal y no se toca**. Esta fase solo hace que el mismo motor TypeScript corra **también** en macOS, por si quieres que el Mac mini lleve sus propios proyectos y agentes. Se elige en el selector de servidores, como ya se hace hoy con otras máquinas.
+El mini PC Linux **no se toca**. Esta fase solo hace que el mismo motor TypeScript corra **también** en macOS, por si quieres que el Mac mini lleve sus propios proyectos y agentes. Es un servidor más de la lista de la app.
 
 Lo que hoy es solo de Linux se envuelve para que funcione en los dos sistemas, **sin cambiar nada en Linux** (los tests se pasan en los dos):
 
@@ -394,7 +434,7 @@ Lo que hoy es solo de Linux se envuelve para que funcione en los dos sistemas, *
 
 - Cada máquina guarda sus datos y sus sesiones: no hay mudanza ni copia de `~/.orquesta`.
 - La app de Mac puede añadir una sección «Este Mac también es servidor» (arrancar o parar su motor y ver su registro).
-- **Terminada cuando**: desde el iPhone cambias entre el mini PC y el Mac mini en el selector y las dos funcionan.
+- **Terminada cuando**: desde el iPhone cambias entre el mini PC y el Mac mini en la lista de servidores y los dos funcionan, cada uno por su cuenta.
 
 ### Fase 6 — ¿Motor en Swift? (recomendación: no, salvo que cambie algo)
 
@@ -432,10 +472,10 @@ Con el motor en Linux, reescribirlo en Swift tendría que funcionar en Linux. Sw
 
 ## 11. Decisiones que necesito de ti
 
-1. **¿Te das de alta en el Apple Developer Program?** Sin él no hay avisos nativos ni TestFlight (solo instalación desde Xcode, que caduca cada 7 días). *Recomendado: sí.*
-2. **¿Mínimo iOS 26 / macOS 26?** *Recomendado: sí* (Liquid Glass y dictado en el dispositivo).
+1. **¿Te das de alta en el Apple Developer Program?** Sin él no hay avisos nativos ni TestFlight (solo instalación desde Xcode, que en el iPhone caduca cada 7 días). *Recomendado: sí, antes de la fase 3; hasta entonces no hace falta.*
+2. **¿Mínimo iOS 26 / macOS 26?** *Recomendado: sí* (Liquid Glass y dictado en el dispositivo). El proyecto está hecho así; se cambia en dos líneas de `apple/project.yml`.
 3. **¿iPad sí o no?** Sale casi gratis. *Recomendado: sí, sin diseño específico al principio.*
-4. **¿Quieres que el Mac mini lleve también su propia Orquesta** (fase 5), además del mini PC Linux, que sigue siendo el principal? *Recomendado: decidirlo cuando ya lo tengas; no bloquea nada.*
+4. **¿Quieres que el Mac mini lleve también su propia Orquesta** (fase 5), además de la del mini PC Linux? *Recomendado: decidirlo cuando ya lo tengas; no bloquea nada.*
 5. **¿Motor en Swift (fase 6)?** *Recomendado: no*, mientras el motor tenga que vivir en Linux.
 6. **¿Cuándo se retira la web y la app Tauri?** *Recomendado*: la web, congelada como reserva (el motor la sigue sirviendo, no cuesta nada); Tauri (y Windows), fuera al terminar la fase 3.
 7. **IA local de Apple** (resúmenes en el propio dispositivo): ¿la quieres? Es opcional.
@@ -452,18 +492,17 @@ Con el motor en Linux, reescribirlo en Swift tendría que funcionar en Linux. Sw
 | Renderizar Markdown igual de bien que la web | Parser de Apple (`swift-markdown`) y render propio, con los ejemplos reales de chats como tests de instantánea |
 | Avisos que no llegan (APNs mal configurado) | Botón «Enviar aviso de prueba» (ya existe la ruta), registro de errores de APNs en el monitor |
 | Romper el motor de Linux al hacerlo portable (fase 5) | Lo de macOS va *además* de lo de Linux, detrás de una comprobación del sistema; los tests pasan en Linux y en macOS en CI |
-| Si el Mac mini lleva una Orquesta y se duerme o se reinicia | Agente de inicio + inicio de sesión automático + sin reposo + arranque tras corte de luz; el mini PC Linux sigue siendo el principal |
+| Si el Mac mini lleva una Orquesta y se duerme o se reinicia | Agente de inicio + inicio de sesión automático + sin reposo + arranque tras corte de luz; el mini PC Linux va por su cuenta |
 | Términos de los agentes (Antigravity) | Mismas reglas: solo ACP; se conservan los tests que lo comprueban |
 | Dependencias de terceros abandonadas | Pocas y sustituibles: SwiftTerm, Sparkle, KeyboardShortcuts; Markdown con el parser de Apple |
 
 ---
 
-## 13. Primeros pasos concretos (cuando des el visto bueno)
+## 13. Pasos
 
-1. PR «Fase 0»: carpeta `apple/` con XcodeGen, paquetes vacíos, CI macOS y app «Hola, Orquesta» en TestFlight.
-2. PR del motor: token por dispositivo + `/api/version` + `api/contrato/` con sus tests (etiqueta `minor`).
-3. PR de `OrquestaKit`: modelos y conexión en vivo, todo con tests antes que pantallas.
-4. Maquetas SwiftUI de las 6 pantallas clave para que las revises en tu iPhone.
+1. **Hecho** en la primera entrega: `apple/` con XcodeGen y los dos paquetes, CI de macOS, token por dispositivo, `/api/version`, `api/contrato/` con tests en los dos lados, y las pantallas para leer, escribir y responder.
+2. **Siguiente**: que la pruebes en tu Mac y en tu iPhone, y corregir lo que veas.
+3. **Después**: cerrar la fase 1 (modelo y esfuerzo, adjuntos, crear proyectos) y empezar los paneles de la fase 2 (terminal, cambios, archivos).
 
 ---
 

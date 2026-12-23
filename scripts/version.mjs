@@ -21,4 +21,6 @@ for (const f of ['server/package-lock.json', 'web/package-lock.json', 'desktop/p
 }
 const cargo = path.join(ROOT, 'desktop/src-tauri/Cargo.toml');
 fs.writeFileSync(cargo, fs.readFileSync(cargo, 'utf8').replace(/^version = "[^"]+"/m, `version = "${v}"`));
-console.log(`Versión ${v} en server, web y escritorio.`);
+const apple = path.join(ROOT, 'apple/project.yml');
+fs.writeFileSync(apple, fs.readFileSync(apple, 'utf8').replace(/^(\s*MARKETING_VERSION: ).*$/m, `$1${v}`));
+console.log(`Versión ${v} en server, web, escritorio y apps de Apple.`);

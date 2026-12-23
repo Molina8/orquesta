@@ -15,6 +15,8 @@ test('todas las partes llevan la versión de Orquesta', () => {
   assert.equal(json('desktop/src-tauri/tauri.conf.json').version, v, 'tauri.conf.json');
   const cargo = fs.readFileSync(path.join(ROOT, 'desktop/src-tauri/Cargo.toml'), 'utf8').match(/^version = "([^"]+)"/m)?.[1];
   assert.equal(cargo, v, 'Cargo.toml');
+  const apple = fs.readFileSync(path.join(ROOT, 'apple/project.yml'), 'utf8').match(/^\s*MARKETING_VERSION: (.+)$/m)?.[1];
+  assert.equal(apple, v, 'apple/project.yml');
 });
 
 // Al fusionar una PR en main se publica sola la versión siguiente, según su etiqueta (ver .github/workflows/publicar.yml).

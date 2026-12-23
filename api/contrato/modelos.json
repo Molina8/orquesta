@@ -1,0 +1,29 @@
+{
+  "models": [
+    {
+      "alias": "opus",
+      "id": "claude-opus-5-6",
+      "label": "Opus 5.6",
+      "defaultEffort": "high"
+    },
+    {
+      "alias": "sonnet",
+      "id": "claude-sonnet-5-6",
+      "label": "Sonnet 5.6",
+      "defaultEffort": "medium"
+    },
+    {
+      "alias": "haiku",
+      "id": null,
+      "label": "Haiku",
+      "defaultEffort": null
+    }
+  ],
+  "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ]
+}

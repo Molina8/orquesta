@@ -124,6 +124,7 @@ const mod = (u: URL) => (u.protocol === 'https:' ? https : http);
 const cabeceras = (req: http.IncomingMessage, u: URL, token: string) => {
   const h: http.OutgoingHttpHeaders = { ...req.headers, host: u.host, cookie: `orq=${token}` };
   delete h['x-forwarded-proto']; delete h['tailscale-user-login'];
+  delete h.authorization; // el token de tu dispositivo es de esta Orquesta: no sale hacia otra
   return h;
 };
 
