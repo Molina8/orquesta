@@ -1,3 +1,5 @@
+import CoreGraphics
+
 // Sacados de la web: web/src/marcas.tsx (logotipos de @lobehub/icons, licencia MIT, © LobeHub; solo identifican con qué trabaja
 // cada sesión) y web/public/logo.svg.
 
