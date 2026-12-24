@@ -45,6 +45,9 @@ final class RecorridoTests: XCTestCase {
         let ventana = app.windows.firstMatch, antes = ventana.frame, agarre = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
         agarre.press(forDuration: 0.3, thenDragTo: agarre.withOffset(.init(dx: 40, dy: 30))); pausa(0.5)
         XCTAssertNotEqual(ventana.frame.origin, antes.origin, "La ventana debería moverse")
+        // A su sitio: en una pantalla pequeña, los botones de la derecha quedarían fuera.
+        let vuelta = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
+        vuelta.press(forDuration: 0.3, thenDragTo: vuelta.withOffset(.init(dx: antes.minX - ventana.frame.minX, dy: antes.minY - ventana.frame.minY))); pausa(0.5)
         #endif
 
         // Permiso: se concede y el agente sigue.
@@ -109,7 +112,7 @@ final class RecorridoTests: XCTestCase {
     /// Hasta cuatro sesiones a la vez, pasar una al sitio principal y quitarlas.
     @MainActor private func dividida(_ tema: String) {
         for (n, nombre) in ["Mapa sin conexión", "Exportar recetas a PDF", "Buscador por género y década"].enumerated() {
-            app.descendants(matching: .any).matching(identifier: "dividir").firstMatch.tap()
+            algo("dividir").tap()
             let opcion = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", nombre, nombre)).firstMatch
             XCTAssert(opcion.waitForExistence(timeout: 5), nombre); opcion.tap()
             XCTAssert(algo("hueco-\(nombre)").waitForExistence(timeout: 10), nombre)

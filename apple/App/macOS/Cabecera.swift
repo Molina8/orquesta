@@ -89,7 +89,7 @@ private struct BotonesPanel: View {
                     }
                 }
                 if !lado.isEmpty { Divider(); Button("Cerrar la vista dividida") { app.alLado = [] } }
-            } label: { Icono("split", 16).foregroundStyle(lado.isEmpty ? Tono.t2 : Tono.texto).suave(marcado: !lado.isEmpty, lado: 28) }
+            } label: { Icono("split", 16).foregroundStyle(lado.isEmpty ? Tono.t2 : Tono.texto).suave(marcado: !lado.isEmpty, lado: 28).accessibilityElement(children: .ignore).accessibilityLabel("Ver varias sesiones a la vez") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Ver varias sesiones a la vez").accessibilityLabel("Ver varias sesiones a la vez").accessibilityIdentifier("dividir")
             boton(.terminal, visto); boton(.cambios, visto, cambios); boton(.archivos, visto); boton(.web, visto)
         }
