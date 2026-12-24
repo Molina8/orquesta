@@ -55,8 +55,8 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
     @ObservationIgnored private var recientes: [String] = []
     /// Lo que mide el sitio de los chats, para saber por dónde partirlo.
     @ObservationIgnored var zona = CGSize(width: 800, height: 600)
-    /// La sesión que se está arrastrando.
-    @ObservationIgnored var arrastrada: String?
+    /// La sesión que se está arrastrando. Mientras la hay, los chats la reciben.
+    var arrastrada: String?
     /// El puerto que se ve en la vista previa de cada sesión.
     var puertos: [String: Int] = [:] { didSet { recordar("puertos", puertos) } }
     /// El panel de encargos se abre solo la primera vez; después manda lo que elijas.
