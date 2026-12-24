@@ -87,7 +87,7 @@ final class RecorridoTests: XCTestCase {
         XCTAssert(encargo.waitForExistence(timeout: 10)); XCTAssert(algo("encargo-Portadas borrosas").exists)
         encargo.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForExistence(timeout: 10)); pausa(1.5); captura("encargos", tema)
         XCTAssertLessThanOrEqual(app.buttons["Quitar Buscar también con acentos de la vista dividida"].firstMatch.frame.maxX, algo("panel").frame.minX, "El chat de al lado no debe quedar bajo el panel")
-        app.buttons["Quitar Buscar también con acentos de la vista dividida"].firstMatch.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForNonExistence(timeout: 5))
+        quitar("Buscar también con acentos")
         app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(encargo.waitForNonExistence(timeout: 5))
         #endif
         volver(); ir("Sesiones")
@@ -110,16 +110,19 @@ final class RecorridoTests: XCTestCase {
     }
 
     #if os(macOS)
+    /// Quita un chat de la vista dividida. Pulsa por coordenadas, como un ratón: dentro de un contenedor desplazable, XCTest da
+    /// por no pulsables botones que sí lo son.
+    @MainActor private func quitar(_ n: String) {
+        let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch, h = algo("hueco-\(n)")
+        XCTAssert(b.exists && h.frame.contains(b.frame), "La x de \(n) debe estar en su chat")
+        b.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+        XCTAssert(h.waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
+    }
     /// Arrastrar sesiones de la lista a los lados de un chat, moverlas, agrandarlas y quitarlas.
     @MainActor private func dividida(_ tema: String) {
         func hueco(_ n: String) -> XCUIElement { algo("hueco-\(n)") }
         func arrastrar(_ e: XCUIElement, a n: String, _ x: Double, _ y: Double) {
             e.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).press(forDuration: 0.4, thenDragTo: hueco(n).coordinate(withNormalizedOffset: .init(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.6); pausa(1.2)
-        }
-        func quitar(_ n: String) {
-            let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch
-            XCTAssert(b.isHittable, "VoiceOver debe encontrarlo")
-            b.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
         }
         let carrito = "Carrito que no pierde los discos", exportar = "Exportar recetas a PDF", buscador = "Buscador por género y década", modo = "Modo cocina con la pantalla encendida", clave = "Clave del servicio de fotos"
         arrastrar(algo("sesion-\(exportar)"), a: carrito, 0.9, 0.5)
