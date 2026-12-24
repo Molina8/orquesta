@@ -117,13 +117,9 @@ final class RecorridoTests: XCTestCase {
             e.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).press(forDuration: 0.4, thenDragTo: hueco(n).coordinate(withNormalizedOffset: .init(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.6); pausa(1.2)
         }
         func quitar(_ n: String) {
-            let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch, p = CGPoint(x: b.frame.midX, y: b.frame.midY)
-            if !b.isHittable {
-                // Qué hay ahí, para entenderlo si vuelve a pasar.
-                let encima = app.windows.firstMatch.descendants(matching: .any).allElementsBoundByIndex.filter { $0.frame.contains(p) }.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label) \($0.frame) \($0.isHittable)" }
-                let t = XCTAttachment(string: encima.joined(separator: "\n")); t.name = "encima-\(tema)-\(n)"; t.lifetime = .keepAlways; add(t)
-            }
-            b.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
+            let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch
+            XCTAssert(b.isHittable, "VoiceOver debe encontrarlo")
+            b.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
         }
         let carrito = "Carrito que no pierde los discos", exportar = "Exportar recetas a PDF", buscador = "Buscador por género y década", modo = "Modo cocina con la pantalla encendida", clave = "Clave del servicio de fotos"
         arrastrar(algo("sesion-\(exportar)"), a: carrito, 0.9, 0.5)

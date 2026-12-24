@@ -21,16 +21,16 @@ struct Dividida: View {
             let zona = CGRect(origin: .zero, size: t), (marcos, bordes) = r.colocar(en: zona)
             ScrollViewReader { lector in
                 ScrollView(ancho && alto ? [.horizontal, .vertical] : ancho ? .horizontal : .vertical) {
-                    ZStack(alignment: .topLeading) {
+                    Lienzo {
                         ForEach(marcos) { m in
                             if let s = tienda.sesion(m.id) {
-                                Hueco(s: s, activo: m.id == activa, varios: varios, marco: m.marco).frame(width: m.marco.width, height: m.marco.height).id(m.id).offset(x: m.marco.minX, y: m.marco.minY)
+                                Hueco(s: s, activo: m.id == activa, varios: varios, marco: m.marco).frame(width: m.marco.width, height: m.marco.height).id(m.id).layoutValue(key: Marco.self, value: m.marco)
                             }
                         }
                         ForEach(bordes) { Tirador(b: $0) }
                         if let cae {
                             RoundedRectangle(cornerRadius: 8).fill(Tono.trabajo.opacity(0.16)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.trabajo.opacity(0.7), lineWidth: 1.5) }.padding(4)
-                                .frame(width: cae.marco.width, height: cae.marco.height).offset(x: cae.marco.minX, y: cae.marco.minY).allowsHitTesting(false).accessibilityHidden(true)
+                                .layoutValue(key: Marco.self, value: cae.marco).allowsHitTesting(false).accessibilityHidden(true)
                                 .animation(.easeOut(duration: 0.12), value: cae.marco)
                         }
                     }
@@ -54,6 +54,15 @@ struct Dividida: View {
             }
             .onChange(of: g.size, initial: true) { _, n in app.zona = n }
         }
+    }
+}
+
+/// Pone cada cosa en su marco. Con `offset` se verían igual, pero VoiceOver y el desplazamiento las buscarían en otro sitio.
+private struct Marco: LayoutValueKey { static let defaultValue = CGRect.zero }
+private struct Lienzo: Layout {
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { p.replacingUnspecifiedDimensions() }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for v in subviews { let m = v[Marco.self]; v.place(at: CGPoint(x: b.minX + m.minX, y: b.minY + m.minY), proposal: ProposedViewSize(m.size)) }
     }
 }
 
@@ -101,8 +110,8 @@ private struct Tirador: View {
                 .onChanged { g in let i = inicio ?? b; inicio = i; app.mover(i, hasta: fila ? g.location.x : g.location.y) }
                 .onEnded { _ in inicio = nil })
             .simultaneousGesture(TapGesture(count: 2).onEnded { app.igualar(b) })
-            .offset(x: fila ? b.marco.minX - grueso / 2 : b.marco.minX, y: fila ? b.marco.minY : b.marco.minY - grueso / 2)
             .accessibilityElement().accessibilityLabel("Borde entre chats").accessibilityIdentifier("borde")
+            .layoutValue(key: Marco.self, value: fila ? CGRect(x: b.marco.minX - grueso / 2, y: b.marco.minY, width: grueso, height: b.marco.height) : CGRect(x: b.marco.minX, y: b.marco.minY - grueso / 2, width: b.marco.width, height: grueso))
     }
 }
 
