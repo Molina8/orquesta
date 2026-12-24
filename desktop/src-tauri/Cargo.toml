@@ -1,6 +1,6 @@
 [package]
 name = "orquesta"
-version = "1.29.0"
+version = "1.30.0"
 description = "Orquesta: tus servidores con agentes de IA, en una ventana"
 edition = "2021"
 

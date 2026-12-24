@@ -9,7 +9,7 @@ configFiles: { Debug: Base.xcconfig, Release: Base.xcconfig }
 settings:
   base:
     # La cambia scripts/version.mjs, como la del resto de Orquesta.
-    MARKETING_VERSION: 1.29.0
+    MARKETING_VERSION: 1.30.0
     CURRENT_PROJECT_VERSION: 1
     SWIFT_VERSION: 6.0
 packages:
