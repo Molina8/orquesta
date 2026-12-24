@@ -1,8 +1,8 @@
 // Tarjetas que esperan tu respuesta: preguntas, permisos y planes.
 import { useState } from 'react';
 import { Icon } from '../icons';
-import { act, agentName, api, type Pending, type Session } from '../store';
-import { base, dondeConseguir } from '../util';
+import { act, agentName, api, toast, type Pending, type Session } from '../store';
+import { base, dondeConseguir, puedeIrEnAuto } from '../util';
 import { Markdown } from './Markdown';
 import { CampoSecreto } from './Boveda';
 
@@ -33,16 +33,29 @@ export function pendingHeadline(p: Pending) {
   return permissionSummary(p).title;
 }
 
-export function PendingCard({ s, p, compact }: { s: Session; p: Pending; compact?: boolean }) {
+/** `enAuto`: a quién pone en Auto el botón de «no preguntar más» (por defecto, esa sesión o su bot); null, sin botón. */
+export function PendingCard({ s, p, compact, enAuto }: { s: Session; p: Pending; compact?: boolean; enAuto?: { nombre: string; poner: () => Promise<unknown> } | null }) {
   if (p.kind === 'question') return <QuestionCard s={s} p={p} />;
   if (p.kind === 'plan') return <PlanCard s={s} p={p} compact={compact} />;
   if (p.kind === 'secreto') return <SecretCard s={s} p={p} />;
-  return <PermissionCard s={s} p={p} />;
+  return <PermissionCard s={s} p={p} enAuto={enAuto} />;
 }
 
-function PermissionCard({ s, p }: { s: Session; p: Pending }) {
+/** El detalle de lo que quiere hacer: si es largo, las primeras líneas y un botón para ver el resto. */
+function Detalle({ texto }: { texto: string }) {
+  const largo = texto.split('\n').length > 4 || texto.length > 220;
+  const [todo, setTodo] = useState(false);
+  return <>
+    <div className={'cmd' + (largo && !todo ? ' corta' : '')}>{texto}</div>
+    {largo && <button className="cmd-mas" onClick={() => setTodo(!todo)} aria-expanded={todo}>{todo ? 'Ver menos' : 'Verlo entero'}</button>}
+  </>;
+}
+
+/** Pasar a «Auto»: también lo que ya esperaba sigue solo. En el chat o una rutina de un bot vale para todo el bot. */
+const ponerEnAuto = (s: Session) => act(s.id, 'mode', { mode: 'auto' }).then(() => toast(s.batutaId ? 'En Auto: su chat, sus rutinas y sus encargos' : 'En Auto: ya no te preguntará por lo normal', 'ok'));
+
+function PermissionCard({ s, p, enAuto }: { s: Session; p: Pending; enAuto?: { nombre: string; poner: () => Promise<unknown> } | null }) {
   const { title, detail } = permissionSummary(p);
-  const [showCmd, setShowCmd] = useState(['Bash', 'Edit', 'Write', 'MultiEdit'].includes(p.tool));
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,9 +64,7 @@ function PermissionCard({ s, p }: { s: Session; p: Pending }) {
     <div className="ask">
       <div className="ah"><Icon n="shield" />Permiso <span>{p.tool?.startsWith('mcp__') ? p.tool.split('__')[1] : p.tool}</span></div>
       <div className="q">Quiere {title.charAt(0).toLowerCase() + title.slice(1)}</div>
-      {detail && (showCmd
-        ? <div className="cmd">{detail}</div>
-        : <button className="t2" style={{ fontSize: 12.5 }} onClick={() => setShowCmd(true)}>Ver detalle</button>)}
+      {detail && <Detalle texto={detail} />}
       {denying && <textarea className="input" style={{ marginTop: 8, minHeight: 56 }} placeholder="Por qué no (opcional): el agente lo leerá" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
       <div className="btns">
         {!denying ? <>
@@ -65,6 +76,9 @@ function PermissionCard({ s, p }: { s: Session; p: Pending }) {
           <button className="btn" onClick={() => setDenying(false)}>Volver</button>
         </>}
       </div>
+      {!denying && enAuto !== null && puedeIrEnAuto(s) && <button className="btn auto" disabled={busy} title="Decide solo y para en lo arriesgado"
+        onClick={async () => { setBusy(true); try { await (enAuto ? enAuto.poner() : ponerEnAuto(s)); } catch { /* ya se avisó */ } setBusy(false); }}>
+        <span className="d" />No preguntar más: {enAuto ? `${enAuto.nombre} en Auto` : 'poner en Auto'}</button>}
     </div>
   );
 }

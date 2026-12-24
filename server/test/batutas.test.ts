@@ -355,3 +355,120 @@ test('batutas: cambiar sus permisos llega a su chat, sus rutinas y sus hijas; en
     assert.throws(() => cambiarPermisos('nadie', 'auto'), /ya no existe/);
   } finally { for (const id of [...S.sessions.keys()]) if (id.startsWith('pm-')) S.sessions.delete(id); void db; }
 });
+
+/** Sesiones de mentira para probar permisos: se quitan al acabar. */
+async function conSesiones(prefijo: string, f: (mk: (id: string, o?: any) => any, S: typeof import('../src/sessions.ts')) => Promise<void>) {
+  const S = await import('../src/sessions.ts');
+  const mk = (id: string, o: any = {}) => {
+    const s = new S.Session({ id: prefijo + id, name: id, cwd: '/', status: 'ended', mode: 'acceptEdits', agent: null, parent_id: null, batuta_id: null, batuta_rutina: null, tmux_name: `no-existe-${prefijo}${id}`, created_at: Date.now(), ...o } as any);
+    S.sessions.set(s.id, s); return s;
+  };
+  try { await f(mk, S); } finally { for (const id of [...S.sessions.keys()]) if (id.startsWith(prefijo)) S.sessions.delete(id); }
+}
+/** Un permiso que llegó por el gancho: guarda lo que se le contesta a Claude Code. */
+const permisoEn = (s: any, reqId: string, kind = 'permission') => {
+  const r: any = { salida: null, writeHead() {}, end(t: string) { r.salida = JSON.parse(t); } };
+  s.pending.set(reqId, { view: { reqId, kind, tool: 'Bash', input: { command: 'ls' }, suggestions: [], at: 1 }, payload: { via: 'PermissionRequest' }, res: r });
+  return r;
+};
+
+test('batutas: el modo que eliges en su chat o en una rutina vale para toda la batuta; «plan», solo para esa sesión', async () => {
+  const B = await import('../src/batutas.ts');
+  const { elegirModo } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Un solo permiso', mode: 'acceptEdits' });
+  await conSesiones('em-', async (mk) => {
+    const chat = mk('chat', { batuta_id: b.id }), rutina = mk('rutina', { batuta_id: b.id, batuta_rutina: 't' }), hija = mk('hija', { parent_id: 'em-chat' }), normal = mk('normal');
+    assert.equal(await elegirModo(chat, 'auto'), true, 'avisa de que vale para toda la batuta');
+    assert.equal(B.batuta(b.id)!.mode, 'auto', 'sus próximas rutinas ya no preguntan');
+    assert.deepEqual([chat, rutina, hija].map((s) => s.row.mode), ['auto', 'auto', 'auto']);
+    assert.equal(await elegirModo(chat, 'plan'), false);
+    assert.equal(chat.row.mode, 'plan');
+    assert.equal(B.batuta(b.id)!.mode, 'auto');
+    await elegirModo(rutina, 'manual'); // así llama la web a «Preguntar»
+    assert.equal(B.batuta(b.id)!.mode, 'default');
+    await elegirModo(chat, 'auto');
+    assert.equal(chat.row.mode, 'auto', 'también si ella estaba en plan');
+    assert.equal(await elegirModo(hija, 'plan'), false, 'una hija es una sesión de código normal: solo ella');
+    await elegirModo(normal, 'plan');
+    assert.equal(normal.row.mode, 'plan');
+  });
+});
+
+test('permisos: al pasar a automático, lo que esperaba se reintenta sin preguntarte; las preguntas y los planes siguen', async () => {
+  await conSesiones('au-', async (mk, S) => {
+    const s = mk('viva', { status: 'needs_you' }); s.alive = true;
+    const permiso = permisoEn(s, 'p1'), pregunta = permisoEn(s, 'q1', 'question');
+    await S.setMode(s, 'auto');
+    assert.equal(permiso.salida.hookSpecificOutput.decision.behavior, 'deny', 'no se aprueba a ciegas: lo revisa el modo automático al reintentarlo');
+    assert.match(permiso.salida.hookSpecificOutput.decision.message, /vuelve a intentarlo/i);
+    assert.equal(pregunta.salida, null);
+    assert.deepEqual([...s.pending.keys()], ['q1']);
+    assert.equal(s.modoLuego, 'auto', 'con la pregunta en pantalla no se pulsan teclas todavía');
+    // Mientras se cambia, otra petición tampoco llega a ti.
+    const r: any = { writeHead() {}, on() {}, end(t: string) { r.salida = JSON.parse(t); } };
+    S.handleHook(s, 'PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } }, r);
+    assert.match(r.salida.hookSpecificOutput.decision.message, /vuelve a intentarlo/i);
+    assert.equal(s.pending.size, 1);
+  });
+});
+
+test('permisos: pasar a otro modo que no sea el automático no contesta nada por ti', async () => {
+  await conSesiones('ot-', async (mk, S) => {
+    const s = mk('viva', { status: 'needs_you' }); s.alive = true;
+    const permiso = permisoEn(s, 'p1');
+    await S.setMode(s, 'acceptEdits');
+    assert.equal(permiso.salida, null);
+    assert.equal(s.pending.size, 1);
+  });
+});
+
+test('rutinas: al hacerse otra vez, la anterior que seguía esperándote se cierra; las demás no se tocan', async () => {
+  const B = await import('../src/batutas.ts');
+  const { lanzarTarea, cambiarPermisos } = await import('../src/batutas-trabajo.ts');
+  const b = B.guardarBatuta({ ...base, nombre: 'Sin atascos', mode: 'acceptEdits' });
+  const t = B.guardarTarea({ batuta_id: b.id, nombre: 'Revisión', encargo: 'Mira', days: '1', time: '08:00' });
+  await conSesiones('ra-', async (mk) => {
+    const de = (id: string, o: any) => { const s = mk(id, { batuta_id: b.id, batuta_rutina: t.id, status: 'needs_you', ...o }); s.alive = true; return s; };
+    const vieja = de('vieja', { created_at: 1 }), ultima = de('ultima', { created_at: 3 }), otra = de('otra', { batuta_rutina: 'otra' }), trabajando = de('trabajando', { status: 'working', created_at: 2 });
+    const pv = permisoEn(vieja, 'v'), pu = permisoEn(ultima, 'u'); permisoEn(otra, 'o');
+    // La antigua ya se repitió: pasar a automático no la pone en marcha otra vez.
+    cambiarPermisos(b.id, 'auto');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(pv.salida, null);
+    assert.match(pu.salida.hookSpecificOutput.decision.message, /vuelve a intentarlo/i, 'la última sí sigue sola');
+    await lanzarTarea(t.id, async () => ({ id: 'ra-nueva' }));
+    assert.deepEqual([vieja, otra, trabajando].map((s) => s.row.status), ['ended', 'working', 'working']);
+  });
+});
+
+test('batutas: una sola vez, las que tenían el chat en automático pasan a serlo del todo', async () => {
+  const { db } = await import('../src/db.ts');
+  const B = await import('../src/batutas.ts');
+  const a = B.guardarBatuta({ ...base, nombre: 'Chat auto', mode: 'acceptEdits' }), c = B.guardarBatuta({ ...base, nombre: 'Chat no', mode: 'acceptEdits' });
+  const fila = (id: string, mode: string) => db.prepare("INSERT INTO sessions (id, project_id, name, cwd, token, tmux_name, created_at, status, sort, mode) VALUES (?, 'p', ?, '/', ?, ?, 1, 'ended', 1, ?)").run(id, id, 'tk-' + id, 'tm-' + id, mode);
+  fila('up-a', 'auto'); fila('up-c', 'acceptEdits'); B.marcarChat(a.id, 'up-a'); B.marcarChat(c.id, 'up-c');
+  try {
+    B.unirPermisos();
+    assert.deepEqual([a, c].map((x) => B.batuta(x.id)!.mode), ['auto', 'acceptEdits']);
+  } finally { db.prepare("DELETE FROM sessions WHERE id LIKE 'up-%'").run(); }
+});
+
+test('permisos: si Claude Code resuelve la petición por su cuenta, la tarjeta se retira; las que siguen esperando se quedan', async () => {
+  await conSesiones('fa-', async (mk, S) => {
+    const s = mk('viva', { status: 'needs_you' });
+    const pon = (id: string, input: any, at: number) => { const r = permisoEn(s, id); const p = s.pending.get(id); p.view.input = input; p.view.at = at; return r; };
+    const orden = (id: string, command: string, ts: number, doneTs?: number) => ({ id, ts, kind: 'tool', name: 'Bash', input: { command }, done: !!doneTs, doneTs });
+    // «rm» caducó a los dos minutos; «ls» sigue en pantalla; «pwd» se negó antes y ahora la vuelve a pedir (aún sin escribir en la conversación).
+    const caduca = pon('c', { command: 'rm x', description: 'añadida por el gancho' }, 1000), viva = pon('v', { command: 'ls' }, 1000), repetida = pon('r', { command: 'pwd' }, 5000);
+    s.transcript.items = [orden('1', 'rm x', 990, 121000), orden('2', 'ls', 990), orden('3', 'pwd', 900, 4000)] as any;
+    S.retirarCaducadas(s);
+    assert.deepEqual([...s.pending.keys()], ['v', 'r']);
+    assert.deepEqual(caduca.salida, {}, 'se suelta la conexión sin decidir nada');
+    assert.equal(viva.salida, null); assert.equal(repetida.salida, null);
+    assert.equal(s.status, 'needs_you');
+    s.transcript.items = s.transcript.items.map((i: any) => ({ ...i, done: true, doneTs: 130000 }));
+    S.retirarCaducadas(s);
+    assert.equal(s.pending.size, 0);
+    assert.equal(s.status, 'working', 'ya no te necesita');
+  });
+});

@@ -60,6 +60,8 @@ export class Session {
   dialogoVisto = 0;
   /** Modo de permisos que se le pondrá en cuanto no tenga ninguna petición en pantalla. */
   modoLuego: string | null = null;
+  /** Modo que se le está poniendo ahora mismo (Mayús+Tab en su terminal). */
+  cambiandoA: string | null = null;
   /** Lo que Claude Code está escribiendo y aún no está en el transcript (leído de su pantalla). */
   borrador: string | null = null;
   /** Agente ACP (Antigravity, Codex, OpenCode…), si la sesión no es de Claude Code. */
@@ -747,11 +749,28 @@ function conversacionDe(row: SessionRow): string[] {
   return fs.existsSync(sub) && dentro(sub) ? [jsonl, sub] : [jsonl];
 }
 
+/** Lo que se le dice al agente cuando su petición se cierra porque has pasado a automático. */
+const REINTENTAR = 'El usuario no lo ha denegado: ha puesto el modo automático y la petición se ha cerrado al cambiar. Si te sigue haciendo falta, vuelve a intentarlo tal cual.';
+const pasandoAAuto = (s: Session) => s.modoLuego === 'auto' || s.cambiandoA === 'auto';
+
+/**
+ * Al pasar a automático, los permisos que ya esperaban dejan de esperarte. No se aprueban a ciegas: se cierran y el
+ * agente los reintenta, así que los revisa el modo automático como a todo lo demás. Preguntas, planes y secretos siguen.
+ */
+function soltarPermisos(s: Session) {
+  for (const [reqId, p] of [...s.pending]) {
+    if (p.view.kind !== 'permission') continue;
+    if (p.acp) { if (esPeticionSeguraAcp({ ...p.view, title: p.view.input?.description || '', always: false }, s.row.cwd, [ADJ_DIR, os.tmpdir()])) decide(s, reqId, { behavior: 'allow' }); }
+    else decide(s, reqId, { behavior: 'deny', message: REINTENTAR });
+  }
+}
+
 export async function setMode(s: Session, target: string) {
   if (s.isAcp) {
     const res = resolverModoAcp(s.acp?.info.modes || [], target);
     if (s.acp?.alive && res.acpMode && s.acp.info.mode !== res.acpMode) await s.acp.setMode(res.acpMode);
     s.save({ mode: res.autoOrquesta ? 'auto' : (res.acpMode || target) });
+    if (s.row.mode === 'auto') soltarPermisos(s);
     changed();
     return;
   }
@@ -759,13 +778,18 @@ export async function setMode(s: Session, target: string) {
   if (!s.alive) { s.save({ mode: target }); changed(); return; }
   if (target === 'default') target = 'manual'; // así lo llama la pantalla de Claude Code
   // Con un permiso en pantalla, Mayús+Tab no cambia de modo: elige una opción del diálogo. Se cambia al resolverlo.
+  if (target === 'auto' && s.pending.size) { s.modoLuego = target; soltarPermisos(s); return; }
   if (s.pending.size || dialogoDePermiso(await capture(s.row.tmux_name).catch(() => ''))) { s.modoLuego = target; return; }
-  for (let i = 0; i < 6; i++) {
-    const cur = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
-    if (cur === target) break;
-    await keys(s.row.tmux_name, 'BTab');
-    await sleep(450);
-  }
+  s.cambiandoA = target;
+  try {
+    for (let i = 0; i < 6; i++) {
+      const pantalla = await capture(s.row.tmux_name).catch(() => '');
+      if (s.pending.size || dialogoDePermiso(pantalla)) { s.modoLuego = target; return; } // ha pedido algo mientras tanto
+      if (modeFromScreen(pantalla) === target) break;
+      await keys(s.row.tmux_name, 'BTab');
+      await sleep(450);
+    }
+  } finally { s.cambiandoA = null; }
   const now = modeFromScreen(await capture(s.row.tmux_name).catch(() => ''));
   s.save({ mode: now || s.row.mode });
   changed();
@@ -835,6 +859,31 @@ function addPending(s: Session, kind: string, payload: any, res: ServerResponse)
   bus.emit('attention', s, view);
 }
 
+/** ¿La orden de la conversación es la de la tarjeta? El gancho puede traer campos de más o de menos: manda lo que comparten. */
+function mismaOrden(a: any, b: any) {
+  const comunes = Object.keys(a || {}).filter((k) => k in (b || {}));
+  return comunes.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && (comunes.length > 0 || !Object.keys(a || {}).length);
+}
+
+/**
+ * Tarjetas que ya no espera nadie: Claude Code resolvió la petición por su cuenta (con sus filtros propios, deniega a los
+ * dos minutos sin respuesta) pero deja el gancho abierto. Se nota porque esa orden ya tiene resultado, posterior a la
+ * petición, en la conversación. Sin esto, la sesión seguía diciendo «te necesita» y contestar no hacía nada.
+ */
+export function retirarCaducadas(s: Session) {
+  let quitadas = 0;
+  for (const [reqId, p] of [...s.pending]) {
+    if (!p.res) continue;
+    const resuelta = s.transcript.items.some((i) => i.kind === 'tool' && i.done && (i.doneTs || 0) > p.view.at && i.name === p.view.tool && mismaOrden(i.input, p.view.input));
+    if (!resuelta) continue;
+    s.pending.delete(reqId); quitadas++;
+    json(p.res, 200, {});
+  }
+  if (!quitadas) return;
+  if (s.status === 'needs_you' && !s.pending.size) setStatus(s, 'working');
+  changed();
+}
+
 /**
  * Permiso que Claude Code muestra en su terminal sin que Orquesta tenga la tarjeta: pasa cuando se corta el gancho
  * HTTP que lo trae (Orquesta se reinicia al actualizarse). Se rehace la tarjeta leyendo la pantalla y la respuesta
@@ -889,6 +938,7 @@ export function handleHook(s: Session, event: string, payload: any, res: ServerR
       return json(res, 200, {});
     case 'PermissionRequest':
       if (payload.tool_name === 'AskUserQuestion') return addPending(s, 'question', { ...payload, via: 'PermissionRequest' }, res);
+      if (payload.tool_name !== 'ExitPlanMode' && pasandoAAuto(s)) return json(res, 200, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: REINTENTAR } } });
       return addPending(s, payload.tool_name === 'ExitPlanMode' ? 'plan' : 'permission', { ...payload, via: 'PermissionRequest' }, res);
     default: return json(res, 200, {});
   }
@@ -1006,6 +1056,7 @@ export function start() {
           if (f) { s.transcript.file = f; s.save({ transcript_path: f }); }
         }
         const items = await s.transcript.read();
+        if (items.length && s.pending.size) retirarCaducadas(s);
         // El mensaje de verdad sustituye al borrador en el mismo instante: nunca se ven los dos.
         if (s.borrador && items.some((i) => i.kind === 'assistant' && i.text && yaEscrito(s.borrador!, [i.text]))) ponerBorrador(s, null);
         if (items.length) {
@@ -1060,7 +1111,7 @@ export function start() {
       if (mode && mode !== s.row.mode) { s.save({ mode }); changed(); }
       if (s.status === 'starting') continue;
       recuperarDialogo(s, screen);
-      if (s.modoLuego && !s.pending.size && !dialogoDePermiso(screen)) await setMode(s, s.modoLuego).catch((e) => console.error('modo', s.id.slice(0, 8), e.message));
+      if (s.modoLuego && !s.cambiandoA && !s.pending.size && !dialogoDePermiso(screen)) await setMode(s, s.modoLuego).catch((e) => console.error('modo', s.id.slice(0, 8), e.message));
       const busy = isBusy(screen);
       // Interrumpir (Esc) no dispara Stop: si la TUI ya no dice "esc to interrupt", está libre.
       if (s.status === 'working' && !busy && !s.pending.size && Date.now() - (s.row.last_activity || 0) > 3000) setStatus(s, 'idle');

@@ -170,6 +170,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
     act(s.id, 'send', { text: t, attachments: paths, how: busy ? how : 'ahora' }).catch(() => { dropOutbox(ob); restore(); });
   }
 
+  const deBot = !!s?.batutaId && !s.parentId; // el modo de un bot es uno solo
   return (
     <div className="composer">
       {sug && <div className="sugg" role="listbox" onMouseDown={(e) => e.preventDefault()}>
@@ -268,7 +269,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         {s && <><div className="sep" /><MenuItem icon="swap" label="Cambiar de agente…" hint="Sigue con otro agente y le pasa el contexto" onClick={() => { modelMenu.close(); cambiarAgente(s); }} /></>}
       </Popover>}
       {modeMenu.anchor && acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
-        <div className="mh">Permisos</div>
+        <div className="mh">{deBot ? 'Permisos del bot: su chat, sus rutinas y sus encargos' : 'Permisos'}</div>
         {acpModos.map((m) => <MenuItem key={m.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="d" style={{ width: 7, height: 7, borderRadius: '50%', background: m.c }} />{m.label}</span>} hint={m.hint} on={acp.mode === m.id} onClick={() => { modeMenu.close(); act(s!.id, 'mode', { mode: m.id }); }} />)}
       </Popover>}
       {modelMenu.anchor && !acp && <Popover anchor={modelMenu.anchor} onClose={modelMenu.close} up>
@@ -290,7 +291,7 @@ export function Composer({ s, onSend, model, effort, mode, setModel, setEffort, 
         <div className="mh" style={{ paddingTop: 8 }}>Lo eliges una vez y se queda así. Los atajos funcionan siempre.</div>
       </Popover>}
       {modeMenu.anchor && !acp && <Popover anchor={modeMenu.anchor} onClose={modeMenu.close} up align="right">
-        <div className="mh">Permisos</div>
+        <div className="mh">{deBot ? 'Permisos del bot: su chat, sus rutinas y sus encargos' : 'Permisos'}</div>
         {MODES.map((m) => <MenuItem key={m.id} label={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="d" style={{ width: 7, height: 7, borderRadius: '50%', background: m.c }} />{m.label}</span>} hint={m.hint} on={curMode.id === m.id}
           onClick={() => { modeMenu.close(); if (setMode) setMode(m.id); else if (s) act(s.id, 'mode', { mode: m.id }); }} />)}
       </Popover>}

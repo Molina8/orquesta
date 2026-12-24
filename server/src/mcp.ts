@@ -283,7 +283,7 @@ async function call(me: S.Session, name: string, a: any, alCerrar?: (f: () => vo
       return [`Rutina ${prev ? 'cambiada' : 'creada'} (${t.id}): «${t.nombre}», ${BT.cuandoToca(t)}${t.enabled ? '' : ', en pausa'}.`,
         t.enabled ? `Próxima vez: ${proximaVez(t)} (hora de ${zona()}).` : '',
         'El usuario ya la ve en la página Rutinas y en tu ficha.',
-        b.mode === 'auto' ? '' : 'Con tus permisos actuales se parará a pedir permiso cuando necesite ejecutar comandos: díselo al usuario. Si quiere que la haga sin esperarle, puede elegir «Trabaja sola» en tu ficha, en Ajustes.'].filter(Boolean).join(' ');
+        b.mode === 'auto' ? '' : 'Con tus permisos actuales se parará a pedir permiso cuando necesite ejecutar comandos: díselo al usuario. Si quiere que la haga sin esperarle, puede poner «Auto» en los permisos de tu chat (vale para todo el bot).'].filter(Boolean).join(' ');
     }
     case 'skills_propias': case 'skill_guardar': case 'skill_borrar': {
       const b = me.row.batuta_id ? BT.batuta(me.row.batuta_id) : undefined;

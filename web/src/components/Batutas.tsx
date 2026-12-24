@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Icon } from '../icons';
 import { Marca } from '../marcas';
 import { useProyectos, AGENT_LABEL, act, api, getPrefs, go, setPrefs, toast, usePrefs, useRoute, useStore, type AgentId, type Session } from '../store';
-import { EFFORTS, STATUS_TEXT, ago, indicator, puntoEstado, type Indicator, type Punto } from '../util';
-import { abrirAlLado, atencionBatuta, autoAbrirEncargos, rutinasSuperadas, encargosBatuta, estadoBatuta, hijasEnMarcha, ordenEntre, puntoBatuta, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
+import { EFFORTS, MODOS_BOT, STATUS_TEXT, ago, indicator, modeInfo, puntoEstado, type Indicator, type Punto } from '../util';
+import { abrirAlLado, atencionBatuta, autoAbrirEncargos, rutinasSuperadas, encargosBatuta, estadoBatuta, hijasEnMarcha, lineaEspera, ordenEntre, puntoBatuta, diasCortos, proximaRutina, rutinasProgramadas, seccionesLista, trabajosDeBatuta } from '../batutas-util';
 import { munecoSvg, PALETAS, type Estado } from '../munecos';
 import { useAgents } from './Agentes';
 import { DAYS, DAY_ORDER, daysText, modelosVistos } from './Recetas';
@@ -90,8 +90,9 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
   const e = useEstadoBatuta(b.id);
   const chat = useStore((st) => st.sessions.find((x) => x.id === b.chat_id));
   const items = useStore((st) => (chat ? st.items[chat.id] : undefined));
-  const espera = useAtencion(b.id, b.chat_id || '')[0];
-  const linea = chat ? (chat.pending.length || chat.status === 'needs_you' || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : e.punto === 'pregunta' ? (espera ? `${espera.s.name}: ${espera.p ? pendingHeadline(espera.p) : 'te necesita'}` : 'Te necesita') : e.punto === 'trabaja' ? 'Trabajando en otra sesión' : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
+  const cola = useAtencion(b.id, b.chat_id || '');
+  const espera = lineaEspera([...(chat?.pending || []).map((p) => ({ p })), ...cola].map((x) => ({ titular: x.p ? pendingHeadline(x.p) : null })));
+  const linea = espera ? espera : chat ? (chat.status === 'needs_you' || chat.status === 'working' || chat.status === 'starting' ? sessionSubtitle(chat, indicator(chat, items)) : e.punto === 'trabaja' ? 'Trabajando en otra sesión' : ultimaFrase(items) || b.rol || 'Escríbele') : b.rol || 'Escríbele para empezar';
   const cls = ['row', 'bt-row', sel ? 'sel' : '', arr?.sobre === b.id ? (arr.despues ? 'drop-after' : 'drop-before') : '', arr?.id === b.id ? 'dragging' : ''].join(' ');
   const { saltar, ...largo } = usePulsacionLarga((el) => onMenu(b, el));
   return <div draggable={!esTactil()}
@@ -105,7 +106,7 @@ function FilaBatuta({ b, sel, arr, setArr, soltar, onMenu, grande }: { b: Batuta
     </button> :
     <button className={cls} {...largo} onClick={(ev) => { if (saltar(ev)) return; abrirChat(b.id); }} onContextMenu={(ev) => { ev.preventDefault(); if (!esTactil()) onMenu(b, ev.currentTarget); }} title={`${b.nombre}: ${ESTADO_TEXTO[e.estado].toLowerCase()}`}>
       <span className="bt-mini"><MunecoPunto punto={e.punto} forma={b.forma} color={b.color} estado={e.estado} s={42} /></span>
-      <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className="rs">{linea}</div></div>
+      <div style={{ minWidth: 0 }}><div className="rt">{b.nombre}</div><div className={'rs' + (espera ? ' espera' : '')}>{linea}</div></div>
       <span className="rtime">{chat?.lastActivity ? ago(chat.lastActivity) : ''}</span>
       <span className="bt-mas" role="button" aria-label="Más" onClick={(ev) => { ev.stopPropagation(); onMenu(b, ev.currentTarget as HTMLElement); }}><Icon n="more" size={14} /></span>
     </button>}
@@ -186,7 +187,7 @@ export function BatutasLateral({ sel }: { sel?: string }) {
     </div>
     <div className="side-links">
       <button className={'side-link' + (route.view === 'rutinas' ? ' on' : '')} onClick={() => go('rutinas')}><Icon n="timer" size={15} />Rutinas{rutinasActivas > 0 && <span className="t3" title="Rutinas activas">{rutinasActivas}</span>}{rutinasMal > 0 && <i className="pt pregunta" />}</button>
-      <button className="side-link solo-ico" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
+      <button className="side-link solo-ico solo-pc" onClick={() => abrirAjustes('general')} title="Ajustes" aria-label="Ajustes"><Icon n="settings" size={15} /></button>
     </div>
     {menu.anchor && deMenu && <Popover anchor={menu.anchor} onClose={menu.close}>
       <MenuItem icon="pin" label={deMenu.fijada ? 'Soltar' : 'Fijar arriba'} onClick={() => { menu.close(); colocar(deMenu.id, { fijada: !deMenu.fijada }); }} />
@@ -241,18 +242,19 @@ const resumenHijas = (hijas: { ind: string }[]) => {
 
 /**
  * Tira «Encargos» arriba del chat de la batuta. En escritorio se esconde con el panel abierto (sería la misma lista dos
- * veces); en el móvil empieza plegada en una línea. La primera vez que hay hijas, abre el panel (solo en escritorio).
+ * veces); en el móvil no sale. La primera vez que hay hijas, abre el panel (solo en escritorio).
  */
 export function EncargosBatuta({ s }: { s: Session }) {
   const hijas = useHijasEnMarcha(s.id);
   const panel = usePrefs().panel;
-  const [abierta, setAbierta] = useState(() => !esMovil());
+  const [abierta, setAbierta] = useState(true);
   useEffect(() => {
     if (!autoAbrirEncargos({ hijas: hijas.length, decidido: !!localStorage.getItem(DECIDIDO), movil: esMovil() })) return;
     encargosDecidido();
     setPrefs({ panel: 'encargos' });
   }, [hijas.length]);
-  if (!hijas.length || (panel === 'encargos' && !esMovil())) return null;
+  // En el móvil no: el botón de la cabecera ya lleva la cuenta y el punto, y la tira le quitaba sitio al chat.
+  if (!hijas.length || esMovil() || panel === 'encargos') return null;
   return <div className="todo-wrap">
     <button className="todo enc" onClick={() => setAbierta(!abierta)} aria-expanded={abierta} title="Sesiones de código que ha lanzado desde este chat">
       <b>Encargos</b>
@@ -263,6 +265,10 @@ export function EncargosBatuta({ s }: { s: Session }) {
     {abierta && <div className="encargos">{hijas.map(({ s: h, ind }) => <FilaHija key={h.id} h={h} ind={ind} />)}</div>}
   </div>;
 }
+
+/** Pone en Auto al bot entero: su chat, sus rutinas y sus encargos, y lo que ya esperaba sigue solo. */
+const ponerBotEnAuto = (b: Batuta) => api(`/api/batutas/${b.id}/permisos`, { body: { mode: 'auto' } })
+  .then(() => toast(`${b.nombre} en Auto: su chat, sus rutinas y sus encargos`, 'ok')).catch((e) => toast(e.message, 'err'));
 
 const useAtencion = (batutaId: string, chatId: string) => {
   const sessions = useStore((st) => st.sessions);
@@ -302,12 +308,9 @@ export function AtencionBatuta({ s }: { s: Session }) {
     for (const v of viejas) await act(v.id, 'kill').catch(() => {});
     setCerrando(false);
   };
-  const sola = async () => {
-    if (!b || !(await ask({ title: `¿Que ${b.nombre} trabaje sola?`, ok: 'Que trabaje sola',
-      text: 'Decidirá por su cuenta y solo se parará en lo arriesgado. Vale para su chat, sus rutinas y sus encargos, los de ahora y los próximos. Lo que ya está esperando contéstalo una vez. Puedes cambiarlo en sus Ajustes.' }))) return;
-    api(`/api/batutas/${b.id}/permisos`, { body: { mode: 'auto' } }).then(() => toast(`${b.nombre} ya trabaja sola`, 'ok')).catch((e) => toast(e.message, 'err'));
-  };
-  const ofrecerSola = !!b && b.mode !== 'auto' && actual.p?.kind === 'permission';
+  // Una rutina antigua ya repetida no se pone en marcha: se cierra.
+  const vieja = viejas.some((v) => v.id === actual.s.id);
+  const enAuto = b && !vieja ? { nombre: b.nombre, poner: () => ponerBotEnAuto(b) } : null;
   return <section className="aten" aria-label="Te necesita">
     <div className="aten-h">
       <button className="aten-t" onClick={() => setPlegada(!plegada)} aria-expanded={!plegada}>
@@ -322,11 +325,11 @@ export function AtencionBatuta({ s }: { s: Session }) {
     </div>
     {!plegada && <>
       <TrasPausa key={clave(actual)}>
-        {actual.p ? <PendingCard s={actual.s} p={actual.p} />
+        {actual.p ? <PendingCard s={actual.s} p={actual.p} enAuto={enAuto} />
           : <div className="ask"><div className="q" style={{ marginBottom: 0 }}>Está esperando algo en su terminal. Ábrela para contestarle.</div></div>}
       </TrasPausa>
-      {(ofrecerSola || viejas.length > 0) && <div className="aten-f">
-        {ofrecerSola && <button className="bt-link" onClick={sola}>Que trabaje sola</button>}
+      {viejas.length > 0 && <div className="aten-f">
+        {vieja && <span>Esta rutina ya se ha repetido después.</span>}
         {viejas.length > 0 && <button className="bt-link" disabled={cerrando} onClick={cerrarViejas}>{cerrando ? 'Cerrando…' : viejas.length === 1 ? 'Cerrar la antigua' : `Cerrar las ${viejas.length} antiguas`}</button>}
       </div>}
     </>}
@@ -541,11 +544,6 @@ function Cuaderno({ b }: { b: Batuta }) {
 const FORMAS = ['timbal', 'corchea', 'piano', 'campana', 'triangulo'];
 /** Lo que se edita en Ajustes (el cuaderno, las skills y las tareas se guardan aparte). */
 const CAMPOS = ['nombre', 'rol', 'forma', 'color', 'instrucciones', 'proyectos', 'agent', 'provider', 'model', 'effort', 'model_programado', 'effort_programado', 'mode'] as const;
-const PERMISOS = [
-  { id: 'default', label: 'Preguntar antes', hint: 'Te pregunta antes de editar o ejecutar nada' },
-  { id: 'acceptEdits', label: 'Puede escribir', hint: 'Edita archivos, pero se para a preguntarte en casi todos los comandos, también en sus rutinas' },
-  { id: 'auto', label: 'Trabaja sola', hint: 'Decide sola y se para solo en lo arriesgado' },
-];
 const h2 = (t: string, n?: number) => <h2 className="sub-h bt-h2">{t}{n ? <span className="t3">{n}</span> : null}</h2>;
 const Opcion = ({ lb, lh, children }: { lb: string; lh: string; children: React.ReactNode }) =>
   <div className="limit bt-op"><div className="bt-op-t"><div className="lb">{lb}</div><div className="lh">{lh}</div></div>{children}</div>;
@@ -603,6 +601,9 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
     <div className="lb" style={{ margin: '14px 0 6px' }}>Instrucciones</div>
     <textarea className="input bt-instr" value={draft.instrucciones || ''} onChange={(e) => set({ instrucciones: e.target.value })}
       placeholder="Qué hace, qué debe vigilar, cómo quieres que te informe y qué no debe tocar nunca." />
+    <Opcion lb="Permisos" lh={`${MODOS_BOT.find((m) => m.id === (draft.mode || 'acceptEdits'))?.hint || ''}. Vale para su chat, sus rutinas y sus encargos`}>
+      <div className="seg">{MODOS_BOT.map((m) => <button key={m.id} className={(draft.mode || 'acceptEdits') === m.id ? 'on' : ''} onClick={() => set({ mode: m.id })}>{m.label}</button>)}</div>
+    </Opcion>
 
     {h2('Proyectos', proyectos.length)}
     <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Dónde trabaja. Empieza en el principal y puede entrar en los demás.</div>
@@ -627,11 +628,8 @@ function Ajustes({ b, draft, setDraft }: { b?: Batuta; draft: Partial<Batuta>; s
     </Opcion>}
     <Opcion lb="Modelo por defecto" lh="Para lo que le encargas tú">{selModelo('model', 'effort', 'Por defecto')}</Opcion>
     <Opcion lb="Modelo para las tareas programadas" lh="Uno más ligero gasta menos de tu cuota">{selModelo('model_programado', 'effort_programado', 'El mismo')}</Opcion>
-    {agent === 'claude' && <Opcion lb="Permisos" lh={PERMISOS.find((m) => m.id === (draft.mode || 'acceptEdits'))?.hint || ''}>
-      <div className="seg">{PERMISOS.map((m) => <button key={m.id} className={(draft.mode || 'acceptEdits') === m.id ? 'on' : ''} onClick={() => set({ mode: m.id })}>{m.label}</button>)}</div>
-    </Opcion>}
 
-    <div className="bt-guardar">
+    <div className={'bt-guardar' + (cambios ? ' hay' : '')}>
       {b && <button className="btn no" onClick={borrar}><Icon n="trash" size={14} />Borrar batuta</button>}
       <span style={{ flex: 1 }} />
       {b && cambios && <button className="btn" onClick={() => setDraft(b)}>Descartar</button>}
@@ -669,26 +667,33 @@ function Skills({ b, agent }: { b: Batuta; agent: AgentId }) {
 
 function Tareas({ b }: { b: Batuta }) {
   const [f, setF] = useState<Partial<Tarea> | null>(null);
+  const form = useRef<HTMLDivElement>(null);
+  // Al tocar una de la lista, el formulario sale debajo: se trae a la vista (en el móvil quedaba fuera).
+  useEffect(() => { if (f) form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [f?.id, !f]);
   const dias = new Set((f?.days || '').split(',').filter(Boolean).map(Number));
   const toggle = (d: number) => { const n = new Set(dias); if (n.has(d)) n.delete(d); else n.add(d); setF({ ...f, days: [...n].join(',') }); };
   const guardar = () => api('/api/batutas/tareas', { body: { ...f, batuta_id: b.id } }).then(() => setF(null)).catch((e) => toast(e.message, 'err'));
   return <>
     {h2('Programadas', b.tareas.length)}
-    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Trabajos que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. Te avisa si algo no va bien. También se las puedes pedir en su chat.{b.mode !== 'auto' && ' Con sus permisos actuales se para a pedirte permiso para ejecutar comandos; si quieres que no te espere, elige «Trabaja sola» en Ajustes.'}</div>
-    {b.tareas.length > 0 && <div className="cn-list">{b.tareas.map((t) => <div key={t.id} className="cn-row bt-nota">
-      <span><b>{t.nombre}</b> <span className="t2">{daysText(t.days).toLowerCase()} · {t.time}{proximaRutina(t) ? ` · próxima ${proximaRutina(t)!.texto}` : ''}{t.last_run && t.last_session ? ` · última vez ${ago(t.last_run)}` : ''}</span></span>
+    <div className="t3" style={{ fontSize: 12.5, marginBottom: 8 }}>Lo que hace sola a su hora{b.model_programado ? `, con ${b.model_programado}` : ''}. También se lo puedes pedir en su chat.</div>
+    {b.tareas.length > 0 && b.mode !== 'auto' && <div className="bt-aviso"><span>Con «{modeInfo(b.mode === 'default' ? 'manual' : b.mode).label}» se para a pedirte permiso.</span><button className="btn" onClick={() => ponerBotEnAuto(b)}>Poner en Auto</button></div>}
+    {b.tareas.length > 0 && <div className="cn-list">{b.tareas.map((t) => { const prox = proximaRutina(t); return <div key={t.id} className={'cn-row bt-fila bt-prog' + (t.enabled ? '' : ' pausa')}>
+      <button className="bt-prog-b" onClick={() => setF(t)} title={`Editar «${t.nombre}»`}>
+        <span className="bt-rutina-t"><b>{t.nombre}</b><small>{daysText(t.days)} a las {t.time}{prox ? ` · próxima: ${prox.texto}` : ' · en pausa'}</small></span>
+      </button>
       <MandosRutina t={t} />
-      <button className="tb-btn" title="Editar" aria-label="Editar" onClick={() => setF(t)}><Icon n="pencil" size={14} /></button>
-      <button className="tb-btn" title="Borrar" aria-label="Borrar" onClick={() => ask({ title: `¿Borrar la rutina «${t.nombre}»?`, ok: 'Borrar', danger: true }).then((y) => { if (y) api(`/api/batutas/tareas/${t.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err')); })}><Icon n="trash" size={14} /></button>
-    </div>)}</div>}
-    {f ? <div className="bt-form">
+    </div>; })}</div>}
+    {f ? <div className="bt-form" ref={form}>
       <input className="input" placeholder="Nombre (p. ej. «Ensayo de la mañana»)" value={f.nombre || ''} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
       <textarea className="input bt-instr" placeholder="El encargo, completo: qué revisar y cuándo avisarte" value={f.encargo || ''} onChange={(e) => setF({ ...f, encargo: e.target.value })} />
       <div className="cuando">
         <div className="days">{DAY_ORDER.map((d) => <button key={d} className={dias.has(d) ? 'on' : ''} onClick={() => toggle(d)}>{DAYS[d]}</button>)}</div>
         <input className="input" type="time" value={f.time || '08:00'} onChange={(e) => setF({ ...f, time: e.target.value })} style={{ width: 120 }} />
+      </div>
+      <div className="cuando">
+        {f.id && <button className="btn no" onClick={() => ask({ title: `¿Borrar la rutina «${f.nombre}»?`, ok: 'Borrar', danger: true }).then((y) => { if (y) api(`/api/batutas/tareas/${f.id}`, { method: 'DELETE' }).then(() => setF(null)).catch((e) => toast(e.message, 'err')); })}><Icon n="trash" size={14} />Borrar</button>}
         <span style={{ flex: 1 }} />
-        <button className="btn" onClick={() => setF(null)}>Cancelar</button><button className="btn go" onClick={guardar}>Guardar rutina</button>
+        <button className="btn" onClick={() => setF(null)}>Cancelar</button><button className="btn go" onClick={guardar}>Guardar</button>
       </div>
     </div> : <button className="btn bt-add" onClick={() => setF({ nombre: '', encargo: '', days: '1,2,3,4,5', time: '08:00' })}><Icon n="plus" size={14} />Añadir rutina</button>}
   </>;
