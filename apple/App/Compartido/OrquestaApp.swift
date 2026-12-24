@@ -46,14 +46,34 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
     var añadiendo = false
     private var delante = true
 
+    // Lo que hay junto al chat en el Mac. Se recuerda entre una vez y la siguiente.
+    var panel: PanelLado? { didSet { recordar("panel", panel?.rawValue) } }
+    var panelAncho = false { didSet { recordar("panelAncho", panelAncho) } }
+    /// Las sesiones que acompañan a la principal en la vista dividida.
+    var alLado: [String] = [] { didSet { recordar("alLado", alLado) } }
+    /// El puerto que se ve en la vista previa de cada sesión.
+    var puertos: [String: Int] = [:] { didSet { recordar("puertos", puertos) } }
+    /// El panel de encargos se abre solo la primera vez; después manda lo que elijas.
+    private(set) var encargosDecidido = false { didSet { recordar("encargosDecidido", encargosDecidido) } }
+    /// El archivo que se ha pedido ver, con su ruta entera.
+    var archivo: String?
+    private let recuerda: Bool
+
     init() {
         // «-datos nombre» usa otra carpeta y otro llavero: así las pruebas no tocan lo tuyo.
         let aparte = UserDefaults.standard.string(forKey: "datos")
         let carpeta = aparte.map { Carpetas.datos.appendingPathComponent($0) } ?? Carpetas.datos
         servidores = ListaServidores(archivo: carpeta.appendingPathComponent("servidores.json"), llavero: LlaveroSistema(servicio: aparte.map { "Orquesta \($0)" } ?? "Orquesta"))
         borradores = Borradores(archivo: carpeta.appendingPathComponent("borradores.json"))
+        recuerda = aparte == nil
+        if recuerda {
+            let d = UserDefaults.standard
+            panel = d.string(forKey: "panel").flatMap(PanelLado.init); panelAncho = d.bool(forKey: "panelAncho"); alLado = d.stringArray(forKey: "alLado") ?? []
+            puertos = d.dictionary(forKey: "puertos") as? [String: Int] ?? [:]; encargosDecidido = d.bool(forKey: "encargosDecidido")
+        }
         conectar()
     }
+    private func recordar(_ clave: String, _ valor: Any?) { if recuerda { UserDefaults.standard.set(valor, forKey: clave) } }
 
     func conectar() {
         tienda?.parar(); tienda = nil
@@ -93,6 +113,25 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
     func sustituir(por p: Pantalla) { pilas[seccion] = Array((pilas[seccion] ?? []).dropLast()) + [p] }
     func cerrar(_ sesion: String) { for k in pilas.keys { pilas[k]?.removeAll { $0 == .sesion(sesion) } } }
     func abrir(_ b: Bot) async { await tienda?.hacer { abrir(.sesion(try await $0.chat(deBot: b.id))) } }
+
+    var sesionAbierta: Sesion? { if case .sesion(let id) = abierta { tienda?.sesion(id) } else { nil } }
+    /// Las de la vista dividida que aún existen, sin repetir la principal.
+    var acompañan: [Sesion] { guard let s = sesionAbierta else { return [] }; return alLado.filter { $0 != s.id }.compactMap { tienda?.sesion($0) } }
+    func dividir(con id: String) { alLado = ponerAlLado(acompañan.map(\.id), id) }
+    /// Pasa una de las de al lado al sitio principal, y la principal al suyo.
+    func alPrincipal(_ id: String) {
+        guard let s = sesionAbierta, s.id != id else { return }
+        alLado = alLado.map { $0 == id ? s.id : $0 }; abrir(.sesion(id))
+    }
+    /// Abre una sesión lanzada desde otra: si estás en el chat de un bot, a su lado, para no perderlo de vista.
+    func abrirHija(_ id: String) {
+        #if os(macOS)
+        if sesionAbierta?.esChatDeBot == true { return dividir(con: id) }
+        #endif
+        abrir(.sesion(id))
+    }
+    func alternar(_ p: PanelLado) { if p == .encargos || panel == .encargos { encargosDecidido = true }; panel = panel == p ? nil : p }
+    func abrirEncargosSolo() { if !encargosDecidido { encargosDecidido = true; panel = .encargos } }
 
     var claveBorrador: String { servidores.elegido?.id ?? "" }
     func primerPlano(_ si: Bool) {

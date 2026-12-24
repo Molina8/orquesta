@@ -206,7 +206,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Cambiar de agente en una sesión (relevo, previsualización, modo reciente/limpio) | `CambiarAgente.tsx` | Hoja nativa con la vista previa del relevo | 2 | Pendiente |
 | Al cambiar de agente, las hijas siguen enlazadas y se puede migrarlas también (PR #26) | `CambiarAgente.tsx`, `traspaso.ts` | Casilla en la misma hoja | 2 | Pendiente |
 | Sesiones en cola, cupo, «empezar ya» | `sessions.ts`, `Sidebar.tsx` | Igual | 1 | Hecho |
-| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 | Pendiente |
+| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 | **Hecho en el Mac**: hasta cuatro en la misma ventana, como en la web. Faltan las ventanas sueltas y el iPad |
 | Modo «código» / modo «bot» (batutas) | `Batutas.tsx › ModoSwitch` | En iPhone, `TabView` (Sesiones · Bots · Ajustes); en Mac, sección de la barra lateral | 2 | Hecho |
 
 ### 4.3 Chat
@@ -216,7 +216,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Chat limpio: tú, el agente, pasos plegados, eventos, hijas, informes, relevo, tareas en segundo plano | `Chat.tsx`, `util.ts` | Vista de chat propia: `ScrollView` + `LazyVStack` con identidades estables; si un chat muy largo no va fluido, `UICollectionView`/`NSCollectionView` por debajo. Agrupación de pasos en `OrquestaKit` (portada de `util.ts`, con sus tests) | 1 | Hecho |
 | Carga por tramos (`snapshot`/`items`) y «mensajes anteriores» | `Chat.tsx › Anterior` | Igual, con precarga al acercarse al principio | 1 | **En marcha**: con un botón; falta la precarga al acercarse |
 | Markdown con código, tablas, enlaces | `Markdown.tsx` (marked + DOMPurify) | Parser **swift-markdown** (de Apple) + render propio en SwiftUI; resaltado de código nativo. Sin HTML: no hace falta sanear | 1 | **En marcha**: falta colorear el código |
-| Enlaces a archivos y a la vista previa | `enlaces.ts` | Abren el panel de archivos o la vista previa; los de internet, en Safari | 1 | **En marcha**: los de internet sí; archivos y vista previa llegan con sus paneles |
+| Enlaces a archivos y a la vista previa | `enlaces.ts` | Abren el panel de archivos o la vista previa; los de internet, en Safari | 1 | **Hecho en el Mac**: los archivos y las webs del servidor se abren en su panel. En el iPhone, solo los de internet |
 | Medios (imágenes, vídeo, PDF) | `Media.tsx` | Imagen con zoom, `VideoPlayer` (AVKit), PDFKit, **Quick Look** | 2 | **En marcha**: se ven las imágenes del chat; faltan zoom, vídeo y PDF |
 | Minimapa de turnos | `Chat.tsx › MiniMap` | Barra de desplazamiento con marcas por turno | 3 | Pendiente |
 | Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 | Hecho |
@@ -254,12 +254,12 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 
 | Hoy | Archivo | En nativo | Fase | Estado |
 |---|---|---|---|---|
-| Terminal (tmux de Claude o shell del proyecto), teclas extra en móvil | `Panels.tsx › TerminalPanel`, `terminal.ts` | **SwiftTerm** sobre el mismo WebSocket `/pty` (su `TerminalViewDelegate` manda lo que escribes y `feed(byteArray:)` pinta lo que llega). Fila de teclas extra (Esc, Tab, ⇧Tab, flechas, Ctrl) sobre el teclado del iPhone | 2 | Pendiente |
+| Terminal (tmux de Claude o shell del proyecto), teclas extra en móvil | `Panels.tsx › TerminalPanel`, `terminal.ts` | **SwiftTerm** sobre el mismo WebSocket `/pty` (su `TerminalViewDelegate` manda lo que escribes y `feed(byteArray:)` pinta lo que llega). Fila de teclas extra (Esc, Tab, ⇧Tab, flechas, Ctrl) sobre el teclado del iPhone | 2 | **Hecho en el Mac** (SwiftTerm 1.10.1: las siguientes piden aprobar un complemento al compilar). Falta el iPhone, con sus teclas extra |
 | Inicio de sesión de un agente en terminal | `/pty?login=` | Igual, con SwiftTerm | 2 | Pendiente |
-| Cambios (git status, diff), barra de la rama (PR, borrar rama) | `ChangesPanel`, `RamaBar` | Vista de diff nativa (unificada en iPhone, lado a lado en Mac) | 2 | Pendiente |
-| Archivos: árbol y visor | `FilesPanel` | `OutlineGroup` + visor con resaltado; Quick Look para medios | 2 | Pendiente |
-| Vista previa web del proyecto, con selector de elementos | `WebPanel`, `preview.ts`, `selector.ts` | `WKWebView` (aquí sí: es la web *de tu proyecto*), con el script del selector inyectado como `WKUserScript` | 2 | Pendiente |
-| Inspector lateral | `Panels.tsx` | En Mac/iPad: `.inspector`; en iPhone: hoja | 1 | Pendiente |
+| Cambios (git status, diff), barra de la rama (PR, borrar rama) | `ChangesPanel`, `RamaBar` | Vista de diff nativa (unificada en iPhone, lado a lado en Mac) | 2 | **Hecho en el Mac**: lista, diff unificado y barra de la rama. Falta el diff lado a lado y el iPhone |
+| Archivos: árbol y visor | `FilesPanel` | `OutlineGroup` + visor con resaltado; Quick Look para medios | 2 | **Hecho en el Mac**: carpetas, texto, Markdown, imágenes y descargar; vídeo y PDF se abren en su app. Falta colorear el código, y el iPhone |
+| Vista previa web del proyecto, con selector de elementos | `WebPanel`, `preview.ts`, `selector.ts` | `WKWebView` (aquí sí: es la web *de tu proyecto*), con el script del selector inyectado como `WKUserScript` | 2 | **Hecho en el Mac**, con el selector de elementos. Pide un motor igual de nuevo: la app entra en la vista previa con su token. Falta el iPhone |
+| Inspector lateral | `Panels.tsx` | En Mac/iPad: `.inspector`; en iPhone: hoja | 1 | **Hecho en el Mac**, con el aspecto y los anchos de la web en vez de `.inspector`. Falta el iPhone |
 
 ### 4.7 Orquestación, historial y rutinas
 
@@ -280,7 +280,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Muñecos animados por estado (reposo, trabaja, necesita, listo, falla) | `munecos.ts`, CSS | Redibujados como `Shape` de SwiftUI con degradados; animaciones con `PhaseAnimator`/`KeyframeAnimator`; un toque de háptica al cambiar a «te necesita» | 3 | **En marcha**: dibujados con su pose en cada estado; faltan las animaciones |
 | Cuaderno (notas), skills, tareas de la batuta, colocar en proyecto | `Batutas.tsx` | Igual | 3 | Pendiente |
 | Circulito de estado de cada bot, que cuenta su chat, sus encargos y sus rutinas (PR #31) | `batutas-util.ts › puntoBatuta` | El mismo punto que en las sesiones | 1 | Hecho |
-| Panel «Encargos y rutinas» del chat del bot, y sus hijas agrupadas por estado (PR #17 y #19) | `Batutas.tsx › EncargosPanel` | Inspector en el Mac, hoja en el iPhone | 2 | Pendiente |
+| Panel «Encargos y rutinas» del chat del bot, y sus hijas agrupadas por estado (PR #17 y #19) | `Batutas.tsx › EncargosPanel` | Inspector en el Mac, hoja en el iPhone | 2 | **Hecho en el Mac**. Faltan el botón de gestionar rutinas (no hay ficha del bot), la tira sobre el chat y el iPhone |
 | Permisos del bot entero: preguntar, puede escribir o trabaja sola (PR #32) | `batutas/:id/permisos` | En su ficha | 3 | Pendiente |
 | «No preguntar más: <bot> en Auto» en la tarjeta de permiso (PR #33, sin fusionar) | `Pending.tsx` | El mismo botón en la tarjeta | 1 | Pendiente |
 | La lista de bots dice qué te espera (PR #33, sin fusionar) | `Batutas.tsx` | La segunda línea de cada bot, igual que la web | 1 | Pendiente: hoy sale lo primero que espera; revisar con la PR |

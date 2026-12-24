@@ -63,6 +63,8 @@ final class RecorridoTests: XCTestCase {
 
         #if os(macOS)
         adjuntos(tema)
+        dividida(tema)
+        paneles(tema)
         #endif
 
         for (nombre, boton) in [("Exportar recetas a PDF", "responder"), ("Mapa sin conexión", "aprobar"), ("Clave del servicio de fotos", "")] {
@@ -76,6 +78,14 @@ final class RecorridoTests: XCTestCase {
         XCTAssert(timbal.waitForExistence(timeout: 10))
         pausa(1); captura("bots", tema)
         timbal.tap(); XCTAssert(algo("mensaje").waitForExistence(timeout: 10)); pausa(1.5); captura("chat-bot", tema)
+        #if os(macOS)
+        // Los encargos del bot se abren solos la primera vez, y al pulsar uno se pone al lado del chat.
+        let encargo = algo("encargo-Buscar también con acentos")
+        XCTAssert(encargo.waitForExistence(timeout: 10)); XCTAssert(algo("encargo-Portadas borrosas").exists)
+        encargo.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForExistence(timeout: 10)); pausa(1.5); captura("encargos", tema)
+        app.buttons["quitar-hueco"].firstMatch.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForNonExistence(timeout: 5))
+        app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(encargo.waitForNonExistence(timeout: 5))
+        #endif
         volver(); ir("Sesiones")
         #if os(macOS)
         app.typeKey("n", modifierFlags: .command)
@@ -96,6 +106,49 @@ final class RecorridoTests: XCTestCase {
     }
 
     #if os(macOS)
+    /// Hasta cuatro sesiones a la vez, pasar una al sitio principal y quitarlas.
+    @MainActor private func dividida(_ tema: String) {
+        for (n, nombre) in ["Mapa sin conexión", "Exportar recetas a PDF", "Buscador por género y década"].enumerated() {
+            app.descendants(matching: .any).matching(identifier: "dividir").firstMatch.tap()
+            let opcion = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", nombre, nombre)).firstMatch
+            XCTAssert(opcion.waitForExistence(timeout: 5), nombre); opcion.tap()
+            XCTAssert(algo("hueco-\(nombre)").waitForExistence(timeout: 10), nombre)
+            pausa(1.5); captura("dividida-\(n + 2)", tema)
+        }
+        let carrito = algo("hueco-Carrito que no pierde los discos"), mapa = algo("hueco-Mapa sin conexión")
+        XCTAssertLessThan(carrito.frame.minX, mapa.frame.minX)
+        app.buttons["Pasar Mapa sin conexión al sitio principal"].firstMatch.tap(); pausa(1)
+        XCTAssertLessThan(mapa.frame.minX, carrito.frame.minX, "Deberían cambiarse el sitio")
+        app.buttons["Pasar Carrito que no pierde los discos al sitio principal"].firstMatch.tap(); pausa(1)
+        for _ in 0..<3 { app.buttons["quitar-hueco"].firstMatch.tap(); pausa(0.5) }
+        XCTAssertFalse(app.buttons["quitar-hueco"].firstMatch.exists); XCTAssert(carrito.exists)
+    }
+    /// Los paneles de la derecha en una sesión normal.
+    @MainActor private func paneles(_ tema: String) {
+        func abrirPanel(_ p: String) { app.buttons["panel-\(p)"].firstMatch.tap() }
+        abrirPanel("cambios")
+        let cambio = algo("cambio-src/carrito/Carrito.tsx")
+        XCTAssert(cambio.waitForExistence(timeout: 10)); cambio.tap(); pausa(1.5)
+        XCTAssert((algo("codigo").value as? String)?.contains("enMemoria.set") == true, "Debería verse el diff")
+        captura("panel-cambios", tema)
+        abrirPanel("archivos")
+        let src = algo("archivo-src"); XCTAssert(src.waitForExistence(timeout: 10)); pausa(0.5); captura("panel-archivos", tema)
+        src.tap(); algo("archivo-carrito").tap(); algo("archivo-guardar.ts").tap()
+        XCTAssert(algo("codigo").waitForExistence(timeout: 10)); pausa(1)
+        XCTAssert((algo("codigo").value as? String)?.contains("localStorage") == true); captura("panel-archivo", tema)
+        algo("volver-carpeta").tap(); XCTAssert(algo("archivo-guardar.ts").waitForExistence(timeout: 5))
+        abrirPanel("terminal"); pausa(2)
+        algo("panel").coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).tap(); app.typeText("git status"); pausa(1); captura("panel-terminal", tema)
+        abrirPanel("web")
+        let puerto = algo("puerto-5173"); XCTAssert(puerto.waitForExistence(timeout: 10)); pausa(0.5); captura("panel-puertos", tema); puerto.tap()
+        let comprar = app.webViews.buttons["Comprar"].firstMatch
+        XCTAssert(comprar.waitForExistence(timeout: 15), "Debería verse la web del proyecto"); captura("panel-web", tema)
+        // Señalar un elemento lo añade al mensaje.
+        app.buttons["Seleccionar un elemento para referenciarlo en tu mensaje"].firstMatch.tap(); pausa(0.5); comprar.tap(); pausa(1)
+        XCTAssert((algo("mensaje").value as? String)?.contains("#comprar") == true, "El elemento debería estar en el mensaje"); captura("panel-elemento", tema)
+        algo("mensaje").tap(); app.typeKey("a", modifierFlags: .command); app.typeKey(.delete, modifierFlags: [])
+        app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(algo("panel").waitForNonExistence(timeout: 5))
+    }
     /// Pegar una foto y un archivo, enviarlos, y cambiar de modelo.
     @MainActor private func adjuntos(_ tema: String) {
         let foto = NSImage(size: .init(width: 240, height: 160), flipped: false) { r in NSGradient(starting: .systemOrange, ending: .systemPurple)!.draw(in: r, angle: 40); return true }

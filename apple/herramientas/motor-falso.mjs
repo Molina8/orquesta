@@ -25,7 +25,11 @@ const CHARLAS = {
 let S; // el estado de la demostración
 function empezar() {
   const e = leer('ws/state.json'), items = {};
-  e.sessions = leer('ws/sessions.json').list; e.projects = leer('ws/projects.json').list;
+  e.sessions = leer('ws/sessions.json').list;
+  // Lo que ha encargado un bot desde su chat, para ver su panel.
+  for (const [i, name, status, activity, hace] of [[31, 'Buscar también con acentos', 'working', 'Ejecutando las pruebas', 40e3], [32, 'Portadas borrosas', 'idle', null, 9 * 60e3], [33, 'Error al pagar con cupón', 'idle', null, 3 * 36e5]])
+    e.sessions.push({ ...structuredClone(e.sessions.find((x) => x.id === n(3))), id: n(i), parentId: n(10), name, status, activity, alive: true, pending: [], queue: [], lastActivity: Date.now() - hace, createdAt: Date.now() - 864e5 / 2, stoppedAt: i === 32 ? Date.now() - hace : null, seenAt: i === 33 ? Date.now() : 1 });
+ e.projects = leer('ws/projects.json').list;
   items[n(1)] = leer('ws/snapshot.json').items;
   for (const s of e.sessions) items[s.id] ??= (CHARLAS[s.id] || ['Sigue con «' + s.name + '».', 'De acuerdo. Lo miro y te cuento.']).map((text, i) => ({ id: s.id + '-' + i, ts: (s.lastActivity || Date.now()) - 60000 + i * 20000, kind: i ? 'assistant' : 'user', text, ...(i ? {} : { images: [] }) }));
   S = { estado: e, items, bots: leer('batutas.json'), dispositivos: [], cuenta: 0 };
@@ -74,6 +78,64 @@ const ACCIONES = {
   archive(s) { S.estado.sessions = S.estado.sessions.filter((x) => x !== s); sesiones(); }, descongelar(s) { s.congelada = null; sesiones(); },
 };
 
+// ---------- los paneles de la derecha ----------
+const CAMBIOS = { 'src/carrito/guardar.ts': ['M', 9, 3], 'src/carrito/Carrito.tsx': ['M', 4, 1], 'test/carrito.test.ts': ['?', 12, 0] };
+const DIFF = `diff --git a/x b/x
+--- a/x
++++ b/x
+@@ -12,9 +12,15 @@ export function guardar(carrito: Carrito) {
+   const clave = 'carrito:' + carrito.cliente;
+-  localStorage.setItem(clave, JSON.stringify(carrito));
+-  return true;
++  try {
++    localStorage.setItem(clave, JSON.stringify({ ...carrito, guardado: Date.now() }));
++    return true;
++  } catch (e) {
++    // Sin sitio o en privado: se queda en memoria hasta que cierre la pestaña, y se lo decimos a quien compra con un aviso discreto.
++    enMemoria.set(clave, carrito);
++    return false;
++  }
+ }
+ 
+ export function recuperar(cliente: string): Carrito | null {
+@@ -40,3 +46,2 @@ export function vaciar(cliente: string) {
+   localStorage.removeItem('carrito:' + cliente);
+-  console.log('vacío');
+ }
+`;
+const FICHEROS = {
+  'README.md': '# Tienda de discos\n\nVende vinilos de segunda mano.\n\n- `npm run dev` arranca la tienda\n- `npm test` pasa las pruebas\n', 'package.json': '{\n  "name": "tienda",\n  "private": true\n}\n', '.env.example': 'CLAVE=\n',
+  'src/carrito/guardar.ts': "export function guardar(carrito: Carrito) {\n  const clave = 'carrito:' + carrito.cliente;\n  localStorage.setItem(clave, JSON.stringify(carrito));\n  return true;\n}\n", 'src/carrito/Carrito.tsx': 'export const Carrito = () => null;\n', 'src/index.ts': "import './carrito/guardar';\n",
+};
+const carpeta = (dir) => {
+  const v = new Map();
+  for (const [f, t] of Object.entries(FICHEROS)) if (!dir || f.startsWith(dir + '/')) { const [name, ...mas] = f.slice(dir ? dir.length + 1 : 0).split('/'), rel = dir ? dir + '/' + name : name; v.set(name, { name, rel, dir: mas.length > 0, size: mas.length ? 0 : t.length, mtime: Date.now() }); }
+  return [...v.values()].sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name));
+};
+function paneles(ruta, q) {
+  const s = S.estado.sessions.find((x) => x.id === q.get('session'));
+  if (ruta === '/api/git') return { repo: true, branch: s?.rama?.branch || 'main', files: Object.entries(CAMBIOS).map(([path, [status, add, del]]) => ({ path, status, add, del })) };
+  if (ruta === '/api/diff') return { diff: DIFF };
+  if (ruta === '/api/tree') return carpeta(q.get('dir') || '');
+  if (ruta === '/api/text') { const t = FICHEROS[q.get('rel')]; return { text: t ?? null, reason: t == null ? 'No existe' : null, size: t?.length ?? 0 }; }
+  if (ruta === '/api/ports') return { ports: [{ port: 5173, proc: 'node', cwd: s?.cwd || '/home/ana/tienda', sessions: S.estado.sessions.map((x) => x.id) }, { port: 5432, proc: 'postgres', cwd: '/', sessions: [] }], publicPort: PUERTO + 1, localPort: PUERTO + 1, mainLocal: PUERTO };
+}
+/** Una terminal que repite lo que escribes. */
+function terminal(c, url) {
+  const aviso = () => `\x1b[90m${url.searchParams.get('cols')}×${url.searchParams.get('rows')}\x1b[0m`;
+  c.send(`\x1b[1;32mana@taller\x1b[0m:\x1b[1;34m~/tienda\x1b[0m$ npm test   ${aviso()}\r\n\r\n \x1b[32m✓\x1b[0m guarda el carrito\r\n \x1b[32m✓\x1b[0m lo recupera al volver\r\n \x1b[31m✗\x1b[0m avisa si no hay sitio\r\n\r\n\x1b[1;32mana@taller\x1b[0m:\x1b[1;34m~/tienda\x1b[0m$ `);
+  c.on('message', (d) => { const t = String(d); if (t[0] !== '\0') c.send(t.replaceAll('\r', '\r\n$ ')); });
+}
+/** El puente de la vista previa: la primera vez, con el token; después, con su cookie. */
+const SELECTOR_JS = new Function('return ' + fs.readFileSync(path.join(RAIZ, 'server/src/selector.ts'), 'utf8').match(/SELECTOR_JS = (`(?:[^`\\]|\\[^])*`)/)[1])(); // sin pasar por TypeScript
+http.createServer((req, res) => {
+  const puerta = req.url.startsWith('/__orquesta/puerto/');
+  if (puerta ? !quien(req) : !/orqv=demo/.test(req.headers.cookie || '')) { res.writeHead(401); return res.end('Entra primero en Orquesta'); }
+  if (puerta) { res.writeHead(302, { location: '/', 'set-cookie': 'orqv=demo; Path=/; HttpOnly' }); return res.end(); }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(`<!doctype html><script>${SELECTOR_JS}</script><title>Tienda</title><body style="font:16px system-ui;margin:40px;background:#fffaf0;color:#222"><h1>Vinilos de segunda mano</h1><p>Hoy, tres novedades de jazz.</p><button id="comprar" style="font-size:18px;padding:14px 22px" onclick="document.title='comprado'">Comprar</button>`);
+}).listen(PUERTO + 1, '127.0.0.1');
+
 const quien = (req) => S.dispositivos.find((d) => req.headers.authorization === 'Bearer ' + d.token);
 const servidor = http.createServer(async (req, res) => {
   const responder = (codigo, o) => { res.writeHead(codigo, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
@@ -96,6 +158,7 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/upload' && m === 'POST') { const p = `/demo/${++S.cuenta}-${url.searchParams.get('name')}`; subidos.set(p, crudo); return responder(200, { path: p, url: enlace(p) }); }
     if (ruta === '/api/file') { const d = subidos.get(url.searchParams.get('p')); if (!d) return responder(404, { error: 'No encontrado' }); res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(d); }
     if (ruta === '/api/agentes') return responder(200, leer('agentes.json'));
+    const p = m === 'GET' && paneles(ruta, url.searchParams); if (p) return responder(200, p);
     let x = ruta.match(/^\/api\/batutas\/([^/]+)\/chat$/);
     if (x) { const s = S.estado.sessions.find((y) => y.batutaId === x[1] && S.bots.batutas.some((bot) => bot.chatId === y.id)) ?? S.estado.sessions.find((y) => y.batutaId === x[1]); return s ? responder(200, { id: s.id }) : responder(404, { error: 'En la demostración solo tienen chat Timbal y Corchea' }); }
     x = ruta.match(/^\/api\/projects\/([^/]+)$/);
@@ -106,6 +169,7 @@ const servidor = http.createServer(async (req, res) => {
     }
     x = ruta.match(/^\/api\/sessions\/([^/]+)(?:\/(\w+))?$/);
     const s = x && S.estado.sessions.find((y) => y.id === x[1]);
+    if (s && x[2] === 'rama') { if (m === 'DELETE') { ACCIONES.archive(s); return responder(200, { ok: true }); } return responder(200, { exists: true, branch: s.rama?.branch || 'main', base: 'main', ahead: 2, behind: 0, dirty: 3, merged: false, cerrable: false, pr: { number: 42, state: 'OPEN', url: 'https://github.com/ana/tienda/pull/42' } }); }
     if (s && m === 'DELETE') { ACCIONES.archive(s); return responder(200, { ok: true }); }
     if (s && x[2] === 'items') return responder(200, { items: [], antes: 0 });
     if (s && m === 'POST' && Object.hasOwn(ACCIONES, x[2])) { ACCIONES[x[2]](s, b); return responder(200, { ok: true }); }
@@ -117,6 +181,7 @@ const wss = new WebSocketServer({ noServer: true });
 servidor.on('upgrade', (req, socket, cabeza) => {
   if (!quien(req)) return socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
   wss.handleUpgrade(req, socket, cabeza, (c) => {
+    const url = new URL(req.url, 'http://x'); if (url.pathname === '/pty') return terminal(c, url);
     conexiones.add(c); c.dispositivo = quien(req)?.id; c.on('close', () => conexiones.delete(c));
     const mandar = (o) => c.send(JSON.stringify(o));
     mandar(S.estado);

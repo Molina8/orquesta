@@ -25,10 +25,18 @@ struct ChatVista: View {
             .navigationBarTitleDisplayMode(.inline)
             .modifier(MenuSesion(s: s, sitio: .barra))
             #endif
+            #if os(iOS)
+            // En el Mac puede haber varios a la vista: lo lleva la ventana.
             .onChange(of: app.enPrimerPlano, initial: true) { _, delante in tienda.mirar(id, visible: delante) }
             .onAppear { tienda.mirar(id, visible: app.enPrimerPlano) }
             .onDisappear { tienda.dejar(id) }
+            #endif
             .environment(\.openURL, OpenURLAction { u in
+                #if os(macOS)
+                // Una web del servidor o un archivo se ven en el panel, que es el de la sesión principal.
+                if let ruta = archivo(deEnlace: u, cwd: s.cwd) { app.alPrincipal(id); verArchivo(ruta, de: s, app, tienda); return .handled }
+                if case .vista(let p) = destinoEnlace(u.absoluteString) { app.alPrincipal(id); app.puertos[id] = p; app.panel = .web; return .handled }
+                #endif
                 switch destinoEnlace(u.absoluteString) {
                 case .fuera(let x): return .systemAction(x)
                 case .vista(let p): tienda.aviso = .init(texto: "Es una web del servidor (puerto \(p)). La vista previa aún no está en la app: ábrela desde la web.", malo: false, sesion: nil); return .handled
@@ -238,7 +246,7 @@ private struct Hija: View {
         let id = (try? JSONDecoder().decode(JSON.self, from: Data((i.output ?? "").utf8)))?["id"].cadena, s = tienda.sesion(id), nombre = s?.name ?? i.input["nombre"].cadena ?? "Sesión hija"
         if i.done, i.error { Label("No se pudo crear «\(nombre)»: \((i.output ?? "").prefix(200))", systemImage: "exclamationmark.triangle").font(Letra.boton).foregroundStyle(Tono.error) }
         else {
-            Button { if let id { app.abrir(.sesion(id)) } } label: {
+            Button { if let id { app.abrirHija(id) } } label: {
                 HStack(spacing: 10) {
                     if let s { IconoSesion(s, punto: tienda.indicador(s).punto) } else { PuntoEstado(.trabaja) }
                     VStack(alignment: .leading, spacing: 2) { Text(nombre).font(Letra.boton.weight(.medium)); Text(s.map { subtituloSesion($0, tienda.indicador($0)) } ?? (i.done ? "Archivada" : "Creando…")).font(Letra.nota).foregroundStyle(Tono.t2) }.lineLimit(1)

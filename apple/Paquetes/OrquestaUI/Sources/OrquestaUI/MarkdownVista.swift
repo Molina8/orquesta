@@ -85,7 +85,13 @@ func conEstilo(_ t: [Trozo]) -> AttributedString {
         if x.estilos.contains(.negrita) { i.insert(.stronglyEmphasized) }
         if x.estilos.contains(.cursiva) { i.insert(.emphasized) }
         if x.estilos.contains(.tachado) { i.insert(.strikethrough) }
-        if x.estilos.contains(.codigo) { i.insert(.code); a.backgroundColor = Tono.codigoFondo; a.foregroundColor = Tono.codigo }
+        if x.estilos.contains(.codigo) {
+            i.insert(.code); a.backgroundColor = Tono.codigoFondo; a.foregroundColor = Tono.codigo
+            #if os(macOS)
+            // Una ruta se abre en el panel de archivos; una dirección escrita como código, como cualquier enlace.
+            if x.enlace == nil { a.link = enlaceArchivo(x.texto) ?? (x.texto.wholeMatch(of: #/https?:\/\/[^\s<>"']+/#) != nil ? URL(string: x.texto) : nil) }
+            #endif
+        }
         if !i.isEmpty { a.inlinePresentationIntent = i }
         if let e = x.enlace, let u = URL(string: e) { a.link = u; a.foregroundColor = Tono.trabajo }
         r += a
