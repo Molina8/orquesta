@@ -78,10 +78,10 @@ private struct BarraRama: View {
                     HStack(spacing: 10) {
                         Icono("branch", 14)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(r.branch).font(Letra.mono).foregroundStyle(Tono.texto).textSelection(.enabled)
+                            Text(r.branch).font(Letra.mono).foregroundStyle(Tono.texto).textSelection(.enabled).truncationMode(.middle)
                             HStack(spacing: 0) {
                                 if let pr = r.pr, r.exists { if let u = URL(string: pr.url) { Link(pr.texto, destination: u).foregroundStyle(Tono.trabajo) } else { Text(pr.texto) }; if !r.sePuedeCerrar { Text(" · ") } }
-                                if r.pr == nil || !r.exists || !r.sePuedeCerrar { Text(r.texto) }
+                                if r.pr == nil || !r.exists || !r.sePuedeCerrar { Text(r.texto).help(r.texto) }
                             }.font(.system(size: 12)).foregroundStyle(Tono.t3)
                         }.lineLimit(1)
                         Spacer(minLength: 0)

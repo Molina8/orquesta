@@ -117,6 +117,7 @@ final class RecorridoTests: XCTestCase {
             XCTAssert(opcion.waitForExistence(timeout: 5), nombre); opcion.tap()
             XCTAssert(algo("hueco-\(nombre)").waitForExistence(timeout: 10), nombre)
             pausa(1.5); captura("dividida-\(n + 2)", tema)
+            XCTAssertFalse(app.buttons["Ir al final"].firstMatch.exists, "Al repartir la ventana, los chats deben seguir por el final")
         }
         let carrito = algo("hueco-Carrito que no pierde los discos"), mapa = algo("hueco-Mapa sin conexión")
         XCTAssertLessThan(carrito.frame.minX, mapa.frame.minX)
@@ -189,7 +190,13 @@ final class RecorridoTests: XCTestCase {
     @MainActor private func abrirSesion(_ n: String) {
         let s = algo("sesion-\(n)")
         XCTAssert(s.waitForExistence(timeout: 10), n)
-        for _ in 0..<6 where !s.isHittable {
+        #if os(macOS)
+        // Lo que queda bajo la barra de estado cuenta como pulsable, pero el clic iría a la barra.
+        func alcanza() -> Bool { s.isHittable && s.frame.maxY <= algo("uso").frame.minY }
+        #else
+        func alcanza() -> Bool { s.isHittable }
+        #endif
+        for _ in 0..<6 where !alcanza() {
             #if os(macOS)
             app.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -160)
             #else

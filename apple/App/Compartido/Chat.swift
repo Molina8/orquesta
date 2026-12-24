@@ -9,6 +9,7 @@ struct ChatVista: View {
     @Environment(Tienda.self) private var tienda
     @State private var abajo = true
     @State private var subiendo = false
+    @State private var medida = Medida()
     @State private var soltando = false
 
     var body: some View {
@@ -81,7 +82,9 @@ struct ChatVista: View {
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
             // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
-            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+            // Al partir la ventana el sistema recoloca el chat un instante después: eso tampoco eres tú subiendo.
+            if v.contenido != antes.contenido || v.alto != antes.alto { medida.cambio = .now }
+            if medida.cambio.duration(to: .now) < .milliseconds(400) { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
         }
@@ -99,6 +102,8 @@ struct ChatVista: View {
     private func enMarcha(_ b: Bloque?) -> Bool { if case .grupo(let g) = b { g.enMarcha } else { false } }
 }
 
+/// Cuándo cambió por última vez lo que ocupa el chat. Es una referencia para apuntarlo sin repintar.
+private final class Medida { var cambio = ContinuousClock.now }
 /// Por dónde va el desplazamiento del chat.
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
