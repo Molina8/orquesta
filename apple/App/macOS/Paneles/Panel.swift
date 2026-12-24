@@ -68,9 +68,9 @@ struct PiePanel<C: View>: View {
 }
 
 /// Algo que se pregunta antes de hacerlo.
-struct Pregunta { let titulo, texto, ok: String; var peligro = false; let hacer: @MainActor () -> Void }
+struct Confirmacion { let titulo, texto, ok: String; var peligro = false; let hacer: @MainActor () -> Void }
 extension View {
-    func preguntar(_ p: Binding<Pregunta?>) -> some View {
+    func preguntar(_ p: Binding<Confirmacion?>) -> some View {
         alert(p.wrappedValue?.titulo ?? "", isPresented: Binding { p.wrappedValue != nil } set: { if !$0 { p.wrappedValue = nil } }, presenting: p.wrappedValue) { x in
             Button("Cancelar", role: .cancel) {}
             Button(x.ok, role: x.peligro ? .destructive : nil) { x.hacer() }

@@ -11,7 +11,7 @@ struct PanelCambios: View {
     @State private var elegido: String?
     @State private var lineas: [LineaDiff] = []
     @State private var vuelta = 0
-    @State private var pregunta: Pregunta?
+    @State private var pregunta: Confirmacion?
 
     var body: some View {
         let l = estado?.files ?? []
@@ -30,7 +30,7 @@ struct PanelCambios: View {
                 PiePanel {
                     Text("\(Text("+\(l.reduce(0) { $0 + $1.add })").foregroundStyle(Tono.bien)) \(Text("−\(l.reduce(0) { $0 + $1.del })").foregroundStyle(Tono.error))").font(.system(size: 12.5)).monospacedDigit()
                     Spacer(minLength: 0)
-                    Button { pregunta = Pregunta(titulo: "¿Pedir al agente que deshaga estos cambios?", texto: "Volverá la carpeta al último commit. Antes te dirá qué va a deshacer.", ok: "Pedirlo") { pedir("Deshaz los cambios sin guardar en git de esta carpeta y déjala como en el último commit. Antes, dime en una frase qué vas a deshacer.") } } label: { Text("Deshacer…") }.buttonStyle(Boton()).help("Pedir al agente que lo deshaga")
+                    Button { pregunta = Confirmacion(titulo: "¿Pedir al agente que deshaga estos cambios?", texto: "Volverá la carpeta al último commit. Antes te dirá qué va a deshacer.", ok: "Pedirlo") { pedir("Deshaz los cambios sin guardar en git de esta carpeta y déjala como en el último commit. Antes, dime en una frase qué vas a deshacer.") } } label: { Text("Deshacer…") }.buttonStyle(Boton()).help("Pedir al agente que lo deshaga")
                     Button("Hacer commit") { pedir("Haz commit de los cambios con un mensaje claro en español que explique qué y por qué.") }.buttonStyle(Boton(.principal))
                 }
             }
@@ -70,7 +70,7 @@ private struct BarraRama: View {
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @State private var r: SituacionRama?
-    @State private var pregunta: Pregunta?
+    @State private var pregunta: Confirmacion?
     var body: some View {
         Group {
             if let r {
@@ -105,17 +105,17 @@ private struct BarraRama: View {
     }
     private func pedir(_ t: String) { Task { await tienda.enviar(t, a: s, como: .ahora) } }
     private func preguntarFusionar(_ r: SituacionRama) {
-        pregunta = Pregunta(titulo: "¿Validar y fusionar en \(r.base)?", texto: "La sesión fusionará su pull request (o la abrirá y fusionará si aún no existe) y actualizará la rama principal sin tocar cambios ajenos. Si hay conflictos, te los explicará antes de resolverlos.", ok: "Validar y fusionar") {
+        pregunta = Confirmacion(titulo: "¿Validar y fusionar en \(r.base)?", texto: "La sesión fusionará su pull request (o la abrirá y fusionará si aún no existe) y actualizará la rama principal sin tocar cambios ajenos. Si hay conflictos, te los explicará antes de resolverlos.", ok: "Validar y fusionar") {
             pedir("Lo he revisado y lo valido: fusiona tu pull request en «\(r.base)» con gh pr merge --merge (si aún no existe, haz commit de lo pendiente, súbela y créala antes). Después actualiza «\(r.base)» en la carpeta principal con git pull --ff-only, sin tocar otros cambios que haya allí. Si hay conflictos, explícamelos antes de resolverlos.")
         }
     }
     private func preguntarCerrar(_ r: SituacionRama) {
-        pregunta = Pregunta(titulo: "¿Cerrar esta sesión?", texto: "La \((r.pr?.texto ?? "").replacing("PR", with: "pull request")) en GitHub: su trabajo ya está a salvo. Se borra la carpeta de la rama \(r.branch) y la conversación va al Historial.", ok: "Cerrar") { borrar(false) }
+        pregunta = Confirmacion(titulo: "¿Cerrar esta sesión?", texto: "La \((r.pr?.texto ?? "").replacing("PR", with: "pull request")) en GitHub: su trabajo ya está a salvo. Se borra la carpeta de la rama \(r.branch) y la conversación va al Historial.", ok: "Cerrar") { borrar(false) }
     }
     private func preguntarBorrar(_ r: SituacionRama) {
         pregunta = r.aSalvo
-            ? Pregunta(titulo: "¿Borrar la rama y archivar la sesión?", texto: "Se borra la carpeta de la rama \(r.branch). Su trabajo ya está en \(r.base). La conversación queda en el Historial.", ok: "Borrar") { borrar(false) }
-            : Pregunta(titulo: "¿Borrar la rama sin llevarla?", texto: "\(r.texto). Si la borras, ese trabajo se pierde.", ok: "Borrar igualmente", peligro: true) { borrar(true) }
+            ? Confirmacion(titulo: "¿Borrar la rama y archivar la sesión?", texto: "Se borra la carpeta de la rama \(r.branch). Su trabajo ya está en \(r.base). La conversación queda en el Historial.", ok: "Borrar") { borrar(false) }
+            : Confirmacion(titulo: "¿Borrar la rama sin llevarla?", texto: "\(r.texto). Si la borras, ese trabajo se pierde.", ok: "Borrar igualmente", peligro: true) { borrar(true) }
     }
     private func borrar(_ forzar: Bool) { Task { if await tienda.hacer({ try await $0.borrarRama(s.id, forzar: forzar) }) { app.cerrar(s.id) } } }
 }
