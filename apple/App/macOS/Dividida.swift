@@ -34,30 +34,21 @@ struct Dividida: View {
                     }
                     .frame(width: t.width, height: t.height, alignment: .topLeading).coordinateSpace(.named("reparto"))
                     .background { if varios { Clics { p in if let m = marcos.first(where: { $0.marco.contains(p) }) { app.activar(m.id) } } } }
-                    .onDrop(of: [.sesion], delegate: Suelta(app: app, r: r, zona: zona, cae: $cae))
+                    .overlay { Receptor { p in
+                        let d = app.arrastrada == nil ? nil : p.flatMap { r.destino($0, en: zona) }
+                        if d != cae { cae = d }
+                        return d != nil
+                    } alSoltar: { p in
+                        cae = nil
+                        guard let id = app.arrastrada, let d = r.destino(p, en: zona) else { return false }
+                        app.arrastrada = nil; app.soltar(id, en: d)
+                        return true
+                    } }
                 }
                 .scrollDisabled(!sobra).scrollIndicators(sobra ? .automatic : .never)
                 .onChange(of: activa) { _, id in if sobra { withAnimation { lector.scrollTo(id) } } }
             }
             .onChange(of: g.size, initial: true) { _, n in app.zona = n }
-        }
-    }
-
-    private struct Suelta: DropDelegate {
-        let app: ModeloApp, r: Reparto, zona: CGRect
-        @Binding var cae: DondeCae?
-        func validateDrop(info: DropInfo) -> Bool { app.arrastrada != nil && info.hasItemsConforming(to: [.sesion]) }
-        func dropUpdated(info: DropInfo) -> DropProposal? {
-            let d = r.destino(info.location, en: zona)
-            if d != cae { cae = d }
-            return DropProposal(operation: .move)
-        }
-        func dropExited(info: DropInfo) { cae = nil }
-        func performDrop(info: DropInfo) -> Bool {
-            cae = nil
-            guard let id = app.arrastrada, let d = r.destino(info.location, en: zona) else { return false }
-            app.arrastrada = nil; app.soltar(id, en: d)
-            return true
         }
     }
 }
@@ -132,12 +123,37 @@ struct SueltaSimple: ViewModifier {
     @Environment(ModeloApp.self) private var app
     @State private var encima = false
     func body(content: Content) -> some View {
-        content.onDrop(of: activo ? [.sesion] : [], isTargeted: $encima) { _ in
+        content.overlay { if activo { Receptor { p in encima = p != nil && app.arrastrada != nil; return encima } alSoltar: { _ in
+            encima = false
             guard let id = app.arrastrada else { return false }
             app.arrastrada = nil; app.soltar(id, en: nil)
             return true
-        }
+        } } }
         .overlay { if encima { RoundedRectangle(cornerRadius: 8).fill(Tono.trabajo.opacity(0.16)).padding(4).allowsHitTesting(false) } }
+    }
+}
+
+/// Recibe las sesiones que se sueltan encima. Es de AppKit porque el chat ya acepta archivos, y en SwiftUI eso tapa lo que haya
+/// detrás aunque sea de otro tipo. Los clics y los archivos lo atraviesan.
+private struct Receptor: NSViewRepresentable {
+    /// Por dónde va lo que se arrastra (nada al salir); dice si ahí se puede soltar.
+    let alPasar: (CGPoint?) -> Bool
+    let alSoltar: (CGPoint) -> Bool
+    func makeNSView(context: Context) -> Vista { let v = Vista(); v.registerForDraggedTypes([.init(UTType.sesion.identifier)]); return v }
+    func updateNSView(_ v: Vista, context: Context) { v.padre = self }
+    final class Vista: NSView {
+        var padre: Receptor?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func draggingEntered(_ i: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(i) }
+        override func draggingUpdated(_ i: any NSDraggingInfo) -> NSDragOperation {
+            guard padre?.alPasar(convert(i.draggingLocation, from: nil)) == true else { return [] }
+            return i.draggingSourceOperationMask.contains(.move) ? .move : .copy
+        }
+        override func draggingExited(_ i: (any NSDraggingInfo)?) { _ = padre?.alPasar(nil) }
+        override func draggingEnded(_ i: any NSDraggingInfo) { _ = padre?.alPasar(nil) }
+        override func prepareForDragOperation(_ i: any NSDraggingInfo) -> Bool { true }
+        override func performDragOperation(_ i: any NSDraggingInfo) -> Bool { padre?.alSoltar(convert(i.draggingLocation, from: nil)) ?? false }
     }
 }
 
