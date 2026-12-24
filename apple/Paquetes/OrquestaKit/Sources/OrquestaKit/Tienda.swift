@@ -26,6 +26,7 @@ import Observation
     public private(set) var cuotas: Cuotas?
     public private(set) var gasto: [String: Gasto] = [:]
     public private(set) var actualizacion: Actualizacion?
+    public private(set) var modelos: [ModeloClaude] = []
     public var aviso: Aviso?
 
     @ObservationIgnored public let api: ClienteAPI
@@ -34,6 +35,8 @@ import Observation
     @ObservationIgnored private var usados: Set<String> = []
     @ObservationIgnored private var cargando: Set<String> = []
     @ObservationIgnored private var mirando: String?
+    /// La que se sigue en vivo, esté o no la app delante.
+    @ObservationIgnored private var siguiendo: String?
 
     public init(api: ClienteAPI, abre: any AbreCanales = WebSocketReal()) { self.api = api; vivo = EnVivo(api.peticionEnVivo(), abre: abre) }
 
@@ -57,10 +60,12 @@ import Observation
     }
     /// La sesión que hay en pantalla: se reciben sus mensajes y se marca como vista.
     public func mirar(_ id: String?, visible: Bool = true) {
-        mirando = visible ? id : nil
+        mirando = visible ? id : nil; siguiendo = id
         Task { [vivo] in await vivo.seguir(id.map { [$0] } ?? []); await vivo.mirar(id, visible: visible) }
         marcarVista()
     }
+    /// Un chat se va de la pantalla. Si ya se mira otro, no se toca: SwiftUI pone el nuevo antes de quitar el viejo.
+    public func dejar(_ id: String) { if siguiendo == id { mirar(nil) } }
     private func marcarVista() {
         guard let id = mirando, let s = sesion(id), let p = s.stoppedAt, p > (s.seenAt ?? 0) else { return }
         Task { [api] in try? await api.accion(id, "seen") }
@@ -72,10 +77,12 @@ import Observation
             avisarCambios(x.sessions)
             maquina = x.machine; proyectos = x.projects; sesiones = x.sessions; sistema = x.system
             freno = x.brake ?? freno; cuotas = x.cuotas ?? cuotas; gasto = x.gasto ?? gasto; actualizacion = x.update ?? actualizacion
-            lista = true; marcarVista(); recargarBots()
+            lista = true; marcarVista(); recargarBots(); cargarModelos()
         case .proyectos(let l): proyectos = l
         case .sesiones(let l): avisarCambios(l); sesiones = l; marcarVista()
-        case .foto(let id, let l, let n): items[id] = l; antes[id] = n; ultimos[id] = l.last; retirar(id)
+        case .foto(let id, let l, let n):
+            // Si aún escribe, el motor manda lo que lleva justo después de la foto.
+            escribiendo[id] = nil; items[id] = l; antes[id] = n; ultimos[id] = l.last; retirar(id)
         case .items(let id, let nuevos):
             var l = items[id] ?? []
             var donde = Dictionary(l.enumerated().map { ($1.id, $0) }) { a, _ in a }
@@ -105,6 +112,8 @@ import Observation
     private func retirar(_ id: String) { bandeja = asentar(bandeja, id, items[id] ?? [], &usados) }
     public func recargarBots() { Task { if let b = try? await api.bots() { bots = b } } }
 
+    private func cargarModelos() { guard modelos.isEmpty else { return }; Task { if let m = try? await api.modelos() { modelos = m } } }
+
     // ---------- consultas ----------
     public func sesion(_ id: String?) -> Sesion? { id.flatMap { i in sesiones.first { $0.id == i } } }
     public func indicador(_ s: Sesion) -> Indicador { s.estado == .cerrada ? .cerrada : OrquestaKit.indicador(s, ultimo: ultimos[s.id]) }
@@ -120,11 +129,11 @@ import Observation
     @discardableResult public func accion(_ s: Sesion, _ cual: String, _ cuerpo: JSON = [:]) async -> Bool { await hacer { try await $0.accion(s.id, cual, cuerpo) } }
 
     /// Envía un mensaje. Si no llega a enviarse devuelve false, para que quien lo escribió no lo pierda.
-    public func enviar(_ texto: String, a s: Sesion, como: ComoEnviar) async -> Bool {
+    public func enviar(_ texto: String, _ adjuntos: [Adjunto] = [], a s: Sesion, como: ComoEnviar) async -> Bool {
         let como = s.ocupada ? como : .ahora
-        let o = Enviado(clave: UUID().uuidString, sesion: s.id, texto: texto, at: ahoraMs, enCola: s.ocupada, como: como, base: items[s.id].map { l in l.count { $0.kind == .usuario } })
+        let o = Enviado(clave: UUID().uuidString, sesion: s.id, texto: texto, at: ahoraMs, enCola: s.ocupada, como: como, base: items[s.id].map { l in l.count { $0.kind == .usuario } }, imagenes: adjuntos.map(\.url))
         if como != .cola { bandeja.append(o) }
-        let bien = await accion(s, "send", ["text": .texto(texto), "attachments": .lista([]), "how": .texto(como.rawValue)])
+        let bien = await accion(s, "send", ["text": .texto(texto), "attachments": .lista(adjuntos.map { .texto($0.path) }), "how": .texto(como.rawValue)])
         if !bien { bandeja.removeAll { $0.clave == o.clave } }
         else { Task { try? await Task.sleep(for: .seconds(120)); bandeja.removeAll { $0.clave == o.clave } } }
         return bien

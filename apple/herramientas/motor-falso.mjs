@@ -52,10 +52,13 @@ function contestar(s, texto) {
   }, 150);
 }
 
+const subidos = new Map(); // lo que se adjunta, en memoria: ruta → bytes
+const enlace = (p) => '/api/file?p=' + encodeURIComponent(p);
+
 const ACCIONES = {
   send(s, b) {
-    if (s.status === 'working' && b.how === 'cola') { s.queue.push({ id: 'q' + ++S.cuenta, text: b.text }); return sesiones(); }
-    s.status = 'idle'; poner(s.id, item('user', { text: b.text, images: [] }));
+    if (s.status === 'working' && b.how === 'cola') { s.queue.push({ id: 'q' + ++S.cuenta, text: [b.text, ...(b.attachments || []).map((a) => `[Imagen adjunta: ${a}]`)].filter(Boolean).join('\n') }); return sesiones(); }
+    s.status = 'idle'; poner(s.id, item('user', { text: b.text, images: (b.attachments || []).map(enlace) }));
     contestar(s, 'Esto es una **demostración**: no hay ningún agente detrás, pero así se vería su respuesta mientras la escribe.');
   },
   decide(s, b) {
@@ -64,6 +67,7 @@ const ACCIONES = {
     contestar(s, b.behavior === 'deny' ? 'De acuerdo, no lo hago.' : 'Gracias, sigo con ello.'); },
   queue(s, b) { const q = s.queue.find((x) => x.id === b.id); s.queue = s.queue.filter((x) => x !== q); if (b.action === 'now' && q) return ACCIONES.send(s, { text: q.text }); sesiones(); },
   rename(s, b) { s.name = b.name; sesiones(); }, pin(s, b) { s.pinned = b.pinned; sesiones(); }, mode(s, b) { s.mode = b.mode; if (s.acp) s.acp.mode = b.mode; sesiones(); },
+  model(s, b) { if (b.model) { s.model = b.model; if (s.acp) s.acp.model = b.model; if (s.statusline) s.statusline.model = null; } if (b.effort) s.effort = b.effort; sesiones(); },
   stop(s) { s.status = 'idle'; poner(s.id, item('event', { event: 'interrupted' })); sesiones(); },
   kill(s) { Object.assign(s, { status: 'ended', alive: false }); sesiones(); }, resume(s) { Object.assign(s, { status: 'idle', alive: true }); sesiones(); },
   start(s) { const q = s.queue.shift(); if (q) ACCIONES.send(s, { text: q.text }); },
@@ -74,8 +78,8 @@ const quien = (req) => S.dispositivos.find((d) => req.headers.authorization === 
 const servidor = http.createServer(async (req, res) => {
   const responder = (codigo, o) => { res.writeHead(codigo, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
   try {
-    let crudo = ''; for await (const t of req) crudo += t;
-    const b = crudo ? JSON.parse(crudo) : {}, ruta = new URL(req.url, 'http://x').pathname, m = req.method, yo = quien(req);
+    const trozos = []; for await (const t of req) trozos.push(t);
+    const crudo = Buffer.concat(trozos), url = new URL(req.url, 'http://x'), ruta = url.pathname, b = crudo.length && ruta !== '/api/upload' ? JSON.parse(crudo) : {}, m = req.method, yo = quien(req);
     if (ruta === '/api/dispositivos' && m === 'POST') {
       if (b.password !== 'demo') return responder(401, { error: 'Contraseña incorrecta' });
       empezar();
@@ -88,14 +92,17 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/dispositivos') return responder(200, { dispositivos: S.dispositivos.map(({ token, ...d }) => ({ ...d, actual: d.id === yo.id, conectado: true })) });
     if (ruta.startsWith('/api/dispositivos/') && m === 'DELETE') { const id = ruta.split('/')[3]; S.dispositivos = S.dispositivos.filter((d) => d.id !== id); for (const c of conexiones) if (c.dispositivo === id) c.close(); return responder(200, { ok: true }); }
     if (ruta === '/api/batutas') return responder(200, S.bots);
+    if (ruta === '/api/models') return responder(200, leer('modelos.json'));
+    if (ruta === '/api/upload' && m === 'POST') { const p = `/demo/${++S.cuenta}-${url.searchParams.get('name')}`; subidos.set(p, crudo); return responder(200, { path: p, url: enlace(p) }); }
+    if (ruta === '/api/file') { const d = subidos.get(url.searchParams.get('p')); if (!d) return responder(404, { error: 'No encontrado' }); res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(d); }
     if (ruta === '/api/agentes') return responder(200, leer('agentes.json'));
     let x = ruta.match(/^\/api\/batutas\/([^/]+)\/chat$/);
     if (x) { const s = S.estado.sessions.find((y) => y.batutaId === x[1] && S.bots.batutas.some((bot) => bot.chatId === y.id)) ?? S.estado.sessions.find((y) => y.batutaId === x[1]); return s ? responder(200, { id: s.id }) : responder(404, { error: 'En la demostración solo tienen chat Timbal y Corchea' }); }
     x = ruta.match(/^\/api\/projects\/([^/]+)$/);
     if (x && m === 'PATCH') { const p = S.estado.projects.find((y) => y.id === x[1]); p.collapsed = b.collapsed ? 1 : 0; difundir({ t: 'projects', list: S.estado.projects }); return responder(200, { ok: true }); }
     if (ruta === '/api/sessions' && m === 'POST') {
-      const s = { ...structuredClone(S.estado.sessions.find((y) => y.id === n(3))), id: n(100 + ++S.cuenta), projectId: b.projectId, parentId: null, name: b.prompt.slice(0, 40), agent: b.agent, queue: [], pending: [], pinned: false };
-      S.estado.sessions.push(s); S.items[s.id] = []; ACCIONES.send(s, { text: b.prompt }); return responder(200, s);
+      const s = { ...structuredClone(S.estado.sessions.find((y) => y.id === n(3))), id: n(100 + ++S.cuenta), projectId: b.projectId, parentId: null, name: b.prompt.slice(0, 40) || 'Sin título', model: b.model ?? null, effort: b.effort ?? null, agent: b.agent, queue: [], pending: [], pinned: false };
+      S.estado.sessions.push(s); S.items[s.id] = []; ACCIONES.send(s, { text: b.prompt, attachments: b.attachments }); return responder(200, s);
     }
     x = ruta.match(/^\/api\/sessions\/([^/]+)(?:\/(\w+))?$/);
     const s = x && S.estado.sessions.find((y) => y.id === x[1]);

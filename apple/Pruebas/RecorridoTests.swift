@@ -38,6 +38,15 @@ final class RecorridoTests: XCTestCase {
         app.typeKey(.escape, modifierFlags: []); XCTAssert(algo("uso-detalle").waitForNonExistence(timeout: 10))
         #endif
 
+        #if os(macOS)
+        // La barra de arriba: se pulsa y la ventana se mueve desde ella.
+        let lateral = app.buttons["lateral"].firstMatch
+        lateral.tap(); XCTAssert(carrito.waitForNonExistence(timeout: 5), "La lista debería ocultarse"); lateral.tap(); XCTAssert(carrito.waitForExistence(timeout: 5))
+        let ventana = app.windows.firstMatch, antes = ventana.frame, agarre = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
+        agarre.press(forDuration: 0.3, thenDragTo: agarre.withOffset(.init(dx: 40, dy: 30))); pausa(0.5)
+        XCTAssertNotEqual(ventana.frame.origin, antes.origin, "La ventana debería moverse")
+        #endif
+
         // Permiso: se concede y el agente sigue.
         carrito.tap()
         let permitir = app.buttons["permitir"].firstMatch
@@ -51,6 +60,10 @@ final class RecorridoTests: XCTestCase {
         app.buttons["enviar"].firstMatch.tap()
         XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'demostración' OR value CONTAINS 'demostración'")).firstMatch.waitForExistence(timeout: 20))
         pausa(1); captura("respuesta", tema)
+
+        #if os(macOS)
+        adjuntos(tema)
+        #endif
 
         for (nombre, boton) in [("Exportar recetas a PDF", "responder"), ("Mapa sin conexión", "aprobar"), ("Clave del servicio de fotos", "")] {
             volver(); abrirSesion(nombre)
@@ -69,7 +82,7 @@ final class RecorridoTests: XCTestCase {
         #else
         app.buttons["Nueva sesión"].firstMatch.tap()
         #endif
-        XCTAssert(app.buttons["empezar"].firstMatch.waitForExistence(timeout: 10)); pausa(1); captura("nueva", tema)
+        XCTAssert(algo("nueva").waitForExistence(timeout: 10)); pausa(1); captura("nueva", tema)
         #if os(macOS)
         app.typeKey(",", modifierFlags: .command); pausa(2)
         #else
@@ -81,6 +94,36 @@ final class RecorridoTests: XCTestCase {
         app.terminate(); abrir(tema, datos: datos)
         XCTAssert(algo("sesion-Mapa sin conexión").waitForExistence(timeout: 15), "Debería seguir conectada")
     }
+
+    #if os(macOS)
+    /// Pegar una foto y un archivo, enviarlos, y cambiar de modelo.
+    @MainActor private func adjuntos(_ tema: String) {
+        let foto = NSImage(size: .init(width: 240, height: 160), flipped: false) { r in NSGradient(starting: .systemOrange, ending: .systemPurple)!.draw(in: r, angle: 40); return true }
+        let portapapeles = NSPasteboard.general
+        portapapeles.clearContents(); portapapeles.setData(NSBitmapImageRep(data: foto.tiffRepresentation!)!.representation(using: .png, properties: [:])!, forType: .png)
+        algo("mensaje").tap(); app.typeKey("v", modifierFlags: .command)
+        XCTAssert(algo("quitar-adjunto").waitForExistence(timeout: 10), "La foto pegada debería verse")
+        portapapeles.clearContents(); portapapeles.writeObjects([NSURL(fileURLWithPath: "/System/Library/CoreServices/SystemVersion.plist")])
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssert(app.buttons["Quitar SystemVersion.plist"].firstMatch.waitForExistence(timeout: 10), "El archivo pegado debería verse")
+        // El texto se sigue pegando como texto.
+        portapapeles.clearContents(); portapapeles.setString("Mira esta foto", forType: .string)
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertEqual(algo("mensaje").value as? String, "Mira esta foto")
+        pausa(1); captura("adjuntos", tema)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssert(algo("quitar-adjunto").waitForNonExistence(timeout: 10)); XCTAssertEqual(algo("mensaje").value as? String, "")
+        pausa(4); captura("adjuntos-enviados", tema)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ver ' AND label CONTAINS 'pegado-'")).firstMatch.exists, "La foto debería verse en el chat")
+        // El botón abre el diálogo de elegir archivos.
+        app.buttons["adjuntar"].firstMatch.tap()
+        let cancelar = app.buttons["Cancelar"].firstMatch
+        XCTAssert(cancelar.waitForExistence(timeout: 10)); cancelar.tap()
+        algo("modelo").tap(); pausa(0.5); captura("modelo", tema, pantalla: true)
+        app.menuItems["Sonnet 5.6"].firstMatch.tap()
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'modelo' AND label CONTAINS 'Sonnet'")).firstMatch.waitForExistence(timeout: 10))
+    }
+    #endif
 
     // ---------- ayudas ----------
     @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
@@ -108,7 +151,7 @@ final class RecorridoTests: XCTestCase {
         #if os(iOS)
         app.tabBars.buttons[s].firstMatch.tap()
         #else
-        app.typeKey(s == "Bots" ? "2" : "1", modifierFlags: .command)
+        app.buttons["modo-\(s)"].firstMatch.tap()
         #endif
         pausa(0.5)
     }

@@ -95,9 +95,10 @@ public struct ClienteAPI: Sendable {
         if let cuerpo { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = try JSONEncoder().encode(cuerpo) }
         return r
     }
-    private func datos(_ ruta: String, _ metodo: String = "GET", _ cuerpo: JSON? = nil) async throws -> Data {
+    private func datos(_ ruta: String, _ metodo: String = "GET", _ cuerpo: JSON? = nil) async throws -> Data { try await mandar(peticion(ruta, metodo, cuerpo)) }
+    private func mandar(_ p: URLRequest) async throws -> Data {
         let (d, r): (Data, HTTPURLResponse)
-        do { (d, r) = try await http.enviar(peticion(ruta, metodo, cuerpo)) }
+        do { (d, r) = try await http.enviar(p) }
         catch let e as URLError { throw ErrorAPI.sinConexion(explicar(e)) }
         if (200..<300).contains(r.statusCode) { return d }
         let texto = (try? JSONDecoder().decode(JSON.self, from: d))?["error"].cadena
@@ -111,7 +112,6 @@ public struct ClienteAPI: Sendable {
         let d = try await datos(ruta, metodo, cuerpo)
         do { return try JSONDecoder().decode(T.self, from: d) } catch { throw ErrorAPI.servidor(200, "El servidor respondió algo que esta app no entiende") }
     }
-    private func seguro(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-_."))) ?? "" }
 
     /// Cambia la contraseña por un token de este dispositivo. Antes comprueba que hay una Orquesta que lo entiende: si no, no le manda la contraseña.
     public func entrar(clave: String, nombre: String) async throws -> DispositivoNuevo {
@@ -130,6 +130,16 @@ public struct ClienteAPI: Sendable {
     public func bots() async throws -> [Bot] { (try await pedir("/api/batutas") as ListaBots).batutas }
     public func chat(deBot id: String) async throws -> String { (try await pedir("/api/batutas/\(seguro(id))/chat", "POST", [:]) as ConID).id }
     public func agentes() async throws -> [Agente] { (try await pedir("/api/agentes") as ListaAgentes).agents }
+    public func modelos() async throws -> [ModeloClaude] { (try await pedir("/api/models") as ListaModelos).models }
+    /// Sube un archivo tal cual; sin sesión, para una que aún no existe.
+    public func subir(_ d: Data, nombre: String, sesion: String?) async throws -> Adjunto {
+        var r = try peticion("/api/upload?name=" + seguro(nombre) + (sesion.map { "&session=" + seguro($0) } ?? ""), "POST", nil)
+        r.httpBody = d; r.timeoutInterval = 300
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let cuerpo = try await mandar(r)
+        guard let j = try? JSONDecoder().decode(JSON.self, from: cuerpo), let p = j["path"].cadena, let u = j["url"].cadena else { throw ErrorAPI.servidor(200, "El servidor respondió algo que esta app no entiende") }
+        return Adjunto(path: p, url: u, nombre: nombre)
+    }
     public func anteriores(_ sesion: String, antesDe item: String) async throws -> TramoItems { try await pedir("/api/sessions/\(seguro(sesion))/items?antes=\(seguro(item))") }
     public func crearSesion(_ o: JSON) async throws -> Sesion { try await pedir("/api/sessions", "POST", o) }
     public func borrarSesion(_ id: String, forzar: Bool) async throws { _ = try await datos("/api/sessions/" + seguro(id) + (forzar ? "?forzar=1" : ""), "DELETE") }

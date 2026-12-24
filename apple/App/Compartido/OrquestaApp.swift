@@ -16,6 +16,7 @@ import SwiftUI
                 .onChange(of: fase, initial: true) { _, f in app.primerPlano(f == .active) }
         }
         #if os(macOS)
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
         .commands { Menus(app: app) }
         #endif
@@ -64,7 +65,10 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
 
     func entrar(direccion: String, clave: String, nombre: String) async throws {
         let base = try normalizarDireccion(direccion)
+        let anterior = servidores.todos.first { $0.base == base }?.dispositivo
         let d = try await ClienteAPI(base: base, token: nil).entrar(clave: clave, nombre: nombre)
+        // Al volver a entrar, el acceso de antes ya no sirve de nada: se quita.
+        if let anterior, anterior != d.id { Task { try? await ClienteAPI(base: base, token: d.token).revocar(anterior) } }
         let otro = servidores.elegido?.base != base
         try servidores.añadir(nombre: base.host() ?? base.absoluteString, base: base, dispositivo: d.id, token: d.token)
         if otro { pilas = [:] }

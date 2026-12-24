@@ -197,12 +197,12 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Barra lateral en árbol (proyectos → sesiones → hijas), estados, color e icono | `Sidebar.tsx` | `NavigationSplitView` con `List` jerárquica (`OutlineGroup` en Mac), badges de estado animados | 1 | Hecho |
 | Arrastrar para ordenar y mover sesiones de proyecto | `Sidebar.tsx` (`sort`) | `.draggable` / `.dropDestination` nativos | 2 | Pendiente |
 | Fijar, renombrar, archivar, matar, reanudar, borrar | `Sidebar.tsx`, menús | Menús contextuales y *swipe actions* nativos | 1 | Hecho (con menús; sin gestos de deslizar) |
-| Ordenar por manual, reciente o prioridad; ver por proyectos o por estado | `Sidebar.tsx` | Menú y control segmentado, como ahora | 1 | **En marcha**: ver por estado; falta elegir el orden |
+| Ordenar por manual, reciente o prioridad; ver por proyectos o por estado | `Sidebar.tsx` | Menú y control segmentado, como ahora | 1 | Hecho |
 | Chats sueltos, sin proyecto, y «Convertir en proyecto…» (PR #28) | `App.tsx`, `projects.ts` | Grupo «Chats» al final de la lista y opción al crear una sesión | 1 | **En marcha**: crear y ver; falta convertir |
 | Enlazar o soltar la directora a mano (PR #26) | `CambiarAgente.tsx`, `sessions/:id/parent` | Menú de la sesión | 2 | Pendiente |
 | Sesión congelada por el gestor de memoria: verlo y «Descongelar» (PR #15) | `Composer.tsx` | Aviso sobre el composer | 1 | Hecho |
 | Crear/editar proyecto (carpeta, icono, color) | `ProjectDialog.tsx` | Hoja nativa con explorador de carpetas del servidor (`/api/dirs`) | 1 | Pendiente |
-| Nueva sesión (agente, proveedor, modelo, esfuerzo, modo, rama propia) | `App.tsx › NewSession` | Formulario nativo; en Mac, ventana o pestaña nueva | 1 | **En marcha**: proyecto, agente, permisos y encargo; faltan proveedor, modelo, esfuerzo y rama a mano |
+| Nueva sesión (agente, proveedor, modelo, esfuerzo, modo, rama propia) | `App.tsx › NewSession` | Formulario nativo; en Mac, ventana o pestaña nueva | 1 | **En marcha**: proyecto, título, agente, modelo y razonamiento de Claude, permisos, adjuntos y encargo; falta el proveedor y el modelo de los demás agentes |
 | Cambiar de agente en una sesión (relevo, previsualización, modo reciente/limpio) | `CambiarAgente.tsx` | Hoja nativa con la vista previa del relevo | 2 | Pendiente |
 | Al cambiar de agente, las hijas siguen enlazadas y se puede migrarlas también (PR #26) | `CambiarAgente.tsx`, `traspaso.ts` | Casilla en la misma hoja | 2 | Pendiente |
 | Sesiones en cola, cupo, «empezar ya» | `sessions.ts`, `Sidebar.tsx` | Igual | 1 | Hecho |
@@ -220,7 +220,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Medios (imágenes, vídeo, PDF) | `Media.tsx` | Imagen con zoom, `VideoPlayer` (AVKit), PDFKit, **Quick Look** | 2 | **En marcha**: se ven las imágenes del chat; faltan zoom, vídeo y PDF |
 | Minimapa de turnos | `Chat.tsx › MiniMap` | Barra de desplazamiento con marcas por turno | 3 | Pendiente |
 | Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 | Hecho |
-| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | **En marcha**: el uso y la máquina, en la barra de abajo del Mac; falta el contexto de cada sesión |
+| Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | **En marcha**: el uso y la máquina, en la barra de abajo del Mac, y el contexto de cada sesión en el cuadro de escribir; falta su detalle |
 | Borrador que el agente está escribiendo (texto en vivo) | `Chat.tsx › Borrador` | Igual, con animación de aparición suave | 1 | **En marcha**: se ve en vivo; falta el desvelado palabra a palabra |
 | Tareas en segundo plano: cuáles siguen y lo que llevan escrito (PR #3) | `Chat.tsx › TareasFondo` | Fila plegable con su salida | 2 | **En marcha**: se ven cuáles son; falta su salida |
 | Relevo y conversación anterior tras cambiar de agente | `Chat.tsx › RelevoCard`, `Anterior` | Igual, plegados | 2 | Pendiente |
@@ -232,10 +232,10 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 |---|---|---|---|---|
 | Composer: texto, enviar ahora / a la cola / parar y enviar, atajos (Intro, Alt, Cmd) | `Composer.tsx` | `TextEditor` propio; en Mac, Intro / ⌥Intro / ⌘Intro; en iPhone, menú del botón de enviar | 1 | Hecho |
 | Autocompletar `/órdenes` y `@archivos` | `Composer.tsx` (`/api/commands`, `/api/find`) | Sugerencias nativas sobre el teclado | 2 | Pendiente |
-| Adjuntar archivos e imágenes | `Composer.tsx`, `/api/upload` | `PhotosPicker`, `fileImporter`, **arrastrar y soltar** y pegar imágenes; subida en segundo plano | 1 | Pendiente |
+| Adjuntar archivos e imágenes | `Composer.tsx`, `/api/upload` | `PhotosPicker`, `fileImporter`, **arrastrar y soltar** y pegar imágenes; subida en segundo plano | 1 | **En marcha**: con el botón, pegando y arrastrando, en el chat y en la sesión nueva; falta que siga subiendo con la app cerrada |
 | Borradores por sesión que sobreviven a todo | `drafts.ts` | Guardado local (SwiftData o archivo) al instante, sin trucos de `pagehide` | 1 | Hecho |
 | Bandeja «Enviando…» | `outbox.ts` | Cola persistente: si no hay red, sale al volver (`URLSession` en segundo plano) | 1 | **En marcha**: se ve lo enviado; falta guardar lo escrito sin conexión para enviarlo al volver |
-| Cambiar modelo, esfuerzo y modo de permisos | `Composer.tsx` | Menús nativos | 1 | **En marcha**: modo de permisos; faltan modelo y esfuerzo |
+| Cambiar modelo, esfuerzo y modo de permisos | `Composer.tsx` | Menús nativos | 1 | Hecho |
 | Modo «Auto» en los agentes ACP (Codex, Antigravity, OpenCode), que decide Orquesta (PR #20) | `util.ts › acpModes`, `acp.ts` | El mismo menú de permisos, con los modos que anuncia el agente más «Auto» | 1 | Hecho |
 | Aviso si pegas una clave en el chat, para guardarla en la bóveda | `Composer.tsx`, `util.ts › extraerSecreto` | Igual | 2 | Pendiente |
 | Dictado (micro → faster-whisper en el servidor) | `voice.ts`, `micro.ts`, `voz.ts`, `voz.py` | **Dictado en el propio dispositivo** con `SpeechAnalyzer`/`SpeechTranscriber`: texto en vivo mientras hablas, sin enviar audio a ningún sitio. Se mantiene la opción del servidor como alternativa | 2 | Pendiente |

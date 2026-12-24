@@ -46,6 +46,7 @@ Vale para el Mac y para el simulador. Es lo que usa la CI para las capturas.
 
 - `Paquetes/OrquestaKit`: modelos, API, conexión en vivo y lógica, sin pantallas. También compila en Linux.
 - `Paquetes/OrquestaUI`: colores, letra, iconos, muñecos y Markdown.
+- `herramientas/iconos.mjs`: vuelve a sacar los iconos de los de la web si allí cambian.
 - `App/`: las pantallas (`Compartido`) y lo propio de cada sistema (`iOS`, `macOS`).
 - `Pruebas/`: recorrido por la app con capturas. Necesita la demostración en marcha.
 

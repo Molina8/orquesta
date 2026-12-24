@@ -216,6 +216,7 @@ public struct Enviado: Identifiable, Hashable, Sendable {
     public let como: ComoEnviar
     /// Cuántos mensajes tuyos tenía el chat al enviar; nil si aún no se había cargado.
     public let base: Int?
+    public var imagenes: [String] = []
     public var id: String { clave }
 }
 /// Cada mensaje tuyo nuevo que aparece en el chat retira al provisional más antiguo. No se compara el texto: el agente lo puede guardar distinto.

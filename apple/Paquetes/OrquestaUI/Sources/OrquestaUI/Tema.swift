@@ -41,12 +41,17 @@ extension Color {
 /// Tamaños de letra: en el iPhone siguen el tamaño de texto que hayas elegido en Ajustes; en el Mac son los de la web.
 public enum Letra {
     #if os(macOS)
-    public static let chat = Font.system(size: 14), fila = Font.system(size: 13), nota = Font.system(size: 11.5), menuda = Font.system(size: 11), boton = Font.system(size: 13), mono = Font.system(size: 12, design: .monospaced)
+    public static let chat = Font.system(size: 15), fila = Font.system(size: 13), nota = Font.system(size: 11.5), menuda = Font.system(size: 11), boton = Font.system(size: 13.5), mono = Font.system(size: 12.5, design: .monospaced)
     public static let titulo = Font.system(size: 17, weight: .semibold)
+    /// Lo que se separan las líneas de un párrafo.
+    public static let interlinea: CGFloat = 5
     #else
     public static let chat = Font.callout, fila = Font.callout, nota = Font.footnote, menuda = Font.caption, boton = Font.subheadline, mono = Font.footnote.monospaced()
     public static let titulo = Font.title3.weight(.semibold)
+    public static let interlinea: CGFloat = 3
     #endif
 }
+/// Medidas de la ventana en la web (--side-w y .titlebar).
+public let anchoLateral: CGFloat = 284
 /// Ancho de la columna del chat, como en la web.
 public let anchoColumna: CGFloat = 700

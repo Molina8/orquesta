@@ -171,7 +171,11 @@ public struct Dispositivo: Decodable, Identifiable, Hashable, Sendable {
     public let actual, conectado: Bool
 }
 public struct ListaDispositivos: Decodable, Sendable { public let dispositivos: [Dispositivo] }
-public struct ModeloClaude: Decodable, Hashable, Sendable { public let alias, label: String }
+public struct ModeloClaude: Decodable, Identifiable, Hashable, Sendable {
+    public let alias, label: String
+    public let defaultEffort: String?
+    public var id: String { alias }
+}
 public struct ListaModelos: Decodable, Sendable { public let models: [ModeloClaude] }
 public struct Agente: Decodable, Identifiable, Hashable, Sendable {
     public let id, label: String
