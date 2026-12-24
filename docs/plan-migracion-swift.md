@@ -206,7 +206,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Cambiar de agente en una sesión (relevo, previsualización, modo reciente/limpio) | `CambiarAgente.tsx` | Hoja nativa con la vista previa del relevo | 2 | Pendiente |
 | Al cambiar de agente, las hijas siguen enlazadas y se puede migrarlas también (PR #26) | `CambiarAgente.tsx`, `traspaso.ts` | Casilla en la misma hoja | 2 | Pendiente |
 | Sesiones en cola, cupo, «empezar ya» | `sessions.ts`, `Sidebar.tsx` | Igual | 1 | Hecho |
-| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 | **Hecho en el Mac**: hasta cuatro en la misma ventana, como en la web. Faltan las ventanas sueltas y el iPad |
+| Vista dividida (varias sesiones a la vez en escritorio) | `App.tsx › split` | En Mac: **varias ventanas** reales (`WindowGroup(for: Sesion.ID)`) y división dentro de una ventana; en iPad: Split View | 2 | **Hecho en el Mac**: las que quieras en la misma ventana, arrastrándolas de la lista a cualquier lado de un chat y tirando de los bordes, como en Visual Studio Code (la web sigue en cuatro). Faltan las ventanas sueltas y el iPad |
 | Modo «código» / modo «bot» (batutas) | `Batutas.tsx › ModoSwitch` | En iPhone, `TabView` (Sesiones · Bots · Ajustes); en Mac, sección de la barra lateral | 2 | Hecho |
 
 ### 4.3 Chat

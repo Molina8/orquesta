@@ -82,13 +82,11 @@ private struct BotonesPanel: View {
         Group {
             if s.esChatDeBot { encargos(visto == .encargos) }
             Menu {
-                if lado.count < 3 {
-                    let otras = tienda.sesiones.filter { x in x.id != s.id && !lado.contains { $0.id == x.id } }.sorted { ($0.estado == .cerrada ? 1 : 0, -($0.lastActivity ?? 0)) < ($1.estado == .cerrada ? 1 : 0, -($1.lastActivity ?? 0)) }
-                    Section(otras.isEmpty ? "No hay otras sesiones" : lado.isEmpty ? "Abrir al lado" : "Añadir otra al lado") {
-                        ForEach(otras) { x in Button { app.dividir(con: x.id) } label: { Text(x.name); Text(tienda.proyectos.first { $0.id == x.projectId }?.name ?? rutaCorta(x.cwd)) } }
-                    }
+                let otras = tienda.sesiones.filter { x in x.id != s.id && !lado.contains { $0.id == x.id } }.sorted { ($0.estado == .cerrada ? 1 : 0, -($0.lastActivity ?? 0)) < ($1.estado == .cerrada ? 1 : 0, -($1.lastActivity ?? 0)) }
+                Section(otras.isEmpty ? "No hay otras sesiones" : lado.isEmpty ? "Abrir al lado" : "Añadir otra al lado") {
+                    ForEach(otras) { x in Button { app.dividir(con: x.id) } label: { Text(x.name); Text(tienda.proyectos.first { $0.id == x.projectId }?.name ?? rutaCorta(x.cwd)) } }
                 }
-                if !lado.isEmpty { Divider(); Button("Cerrar la vista dividida") { app.alLado = [] } }
+                if !lado.isEmpty { Divider(); Button("Cerrar la vista dividida") { app.dejarSoloLaActiva() } }
             } label: { Icono("split", 16).foregroundStyle(lado.isEmpty ? Tono.t2 : Tono.texto).suave(marcado: !lado.isEmpty, lado: 28).accessibilityElement(children: .ignore).accessibilityLabel("Ver varias sesiones a la vez") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Ver varias sesiones a la vez").accessibilityLabel("Ver varias sesiones a la vez").accessibilityIdentifier("dividir")
             boton(.terminal, visto); boton(.cambios, visto, cambios); boton(.archivos, visto); boton(.web, visto)

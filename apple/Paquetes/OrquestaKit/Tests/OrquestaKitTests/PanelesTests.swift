@@ -13,9 +13,6 @@ private func leer<T: Decodable>(_ s: String) throws -> T { try JSONDecoder().dec
         #expect(panel(.encargos, para: ses("a")) == nil); #expect(panel(.encargos, para: ses("a", ["batutaId": "b", "rutina": "r"])) == nil)
         #expect(panel(.encargos, para: ses("a", ["batutaId": "b"])) == .encargos); #expect(panel(.cambios, para: ses("a")) == .cambios); #expect(panel(nil, para: ses("a")) == nil)
     }
-    @Test func comoMuchoTresAlLado() {
-        #expect(ponerAlLado(["a"], "a") == ["a"]); #expect(ponerAlLado(["a", "b", "c"], "d") == ["b", "c", "d"])
-    }
     @Test func elDiffSinCabecerasYConSusNumeros() {
         let d = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n@@ -3,3 +3,4 @@ func hola() {\n uno\n-dos\n--- raya\n+DOS\n+tres\n cuatro\n\\ No newline at end of file\n"
         #expect(leerDiff(d) == [LineaDiff(.tramo, "func hola() {"), LineaDiff(.igual, "uno", 3), LineaDiff(.menos, "dos", 4), LineaDiff(.menos, "-- raya", 5), LineaDiff(.mas, "DOS", 4), LineaDiff(.mas, "tres", 5), LineaDiff(.igual, "cuatro", 6)])

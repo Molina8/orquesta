@@ -8,8 +8,6 @@ import FoundationNetworking
 public enum PanelLado: String, CaseIterable, Sendable { case encargos, terminal, cambios, archivos, web }
 /// Qué panel se ve en esta sesión: el de encargos, solo en el chat de un bot.
 public func panel(_ p: PanelLado?, para s: Sesion) -> PanelLado? { p == .encargos && (s.batutaId == nil || s.rutina != nil) ? nil : p }
-/// Pone una sesión al lado de la principal: sin repetirla y como mucho tres (se va la más antigua).
-public func ponerAlLado(_ l: [String], _ id: String) -> [String] { l.contains(id) ? l : Array((l + [id]).suffix(3)) }
 
 // ---------- cambios ----------
 public struct CambiosGit: Decodable, Hashable, Sendable {

@@ -35,8 +35,8 @@ struct ChatVista: View {
             .environment(\.openURL, OpenURLAction { u in
                 #if os(macOS)
                 // Una web del servidor o un archivo se ven en el panel, que es el de la sesión principal.
-                if let ruta = archivo(deEnlace: u, cwd: s.cwd) { app.alPrincipal(id); verArchivo(ruta, de: s, app, tienda); return .handled }
-                if case .vista(let p) = destinoEnlace(u.absoluteString) { app.alPrincipal(id); app.puertos[id] = p; app.panel = .web; return .handled }
+                if let ruta = archivo(deEnlace: u, cwd: s.cwd) { app.activar(id); verArchivo(ruta, de: s, app, tienda); return .handled }
+                if case .vista(let p) = destinoEnlace(u.absoluteString) { app.activar(id); app.puertos[id] = p; app.panel = .web; return .handled }
                 #endif
                 switch destinoEnlace(u.absoluteString) {
                 case .fuera(let x): return .systemAction(x)

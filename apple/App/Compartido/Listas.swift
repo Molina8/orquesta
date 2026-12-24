@@ -136,6 +136,9 @@ struct FilaSesion: View {
         .padding(.vertical, 1).padding(.leading, nivel.map { 18 + CGFloat($0) * 23 } ?? 0)
         .background(alignment: .leading) { if let nivel { Ramas(nivel: nivel, elegida: abierta && esMac) } }
         .modifier(MenuSesion(s: s, sitio: .contextual))
+        #if os(macOS)
+        .modifier(Arrastrable(s: s))
+        #endif
     }
 }
 /// Las líneas que unen una sesión con su proyecto y con su madre; en la abierta, la marca.
@@ -199,7 +202,7 @@ struct MenuSesion: ViewModifier {
         Button("Renombrar", systemImage: "pencil") { nombre = s.name; renombrando = true }
         #if os(macOS)
         if let abierta = app.sesionAbierta, abierta.id != s.id {
-            if app.acompañan.contains(where: { $0.id == s.id }) { Button("Quitar de la vista dividida", systemImage: "rectangle") { app.alLado.removeAll { $0 == s.id } } }
+            if app.acompañan.contains(where: { $0.id == s.id }) { Button("Quitar de la vista dividida", systemImage: "rectangle") { app.quitar(s.id) } }
             else { Button("Abrir al lado", systemImage: "rectangle.split.2x1") { app.dividir(con: s.id) } }
         }
         #endif
