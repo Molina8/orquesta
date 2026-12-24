@@ -86,6 +86,7 @@ final class RecorridoTests: XCTestCase {
         let encargo = algo("encargo-Buscar también con acentos")
         XCTAssert(encargo.waitForExistence(timeout: 10)); XCTAssert(algo("encargo-Portadas borrosas").exists)
         encargo.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForExistence(timeout: 10)); pausa(1.5); captura("encargos", tema)
+        XCTAssertLessThanOrEqual(app.buttons["quitar-hueco"].firstMatch.frame.maxX, algo("panel").frame.minX, "El chat de al lado no debe quedar bajo el panel")
         app.buttons["quitar-hueco"].firstMatch.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForNonExistence(timeout: 5))
         app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(encargo.waitForNonExistence(timeout: 5))
         #endif

@@ -39,34 +39,44 @@ struct Principal: View {
     /// Los anchos de la web, sin dejar nunca al chat sin sitio.
     private func anchoPanel(_ c: PanelLado) -> CGFloat {
         let quiere: CGFloat = app.panelAncho ? min(ancho * 0.6, 1000) : c == .encargos ? 340 : 500
-        return max(300, min(quiere, ancho - (lateral ? anchoLateral : 0) - 340))
+        return max(300, min(quiere, ancho - (lateral ? anchoLateral : 0) - (app.acompañan.isEmpty ? 340 : 2 * Dividida.minimo)))
     }
 }
 
-/// Uno, dos o tres chats en columnas; cuatro, en cuadrícula.
+/// Uno, dos o tres chats en columnas; cuatro, en cuadrícula. Si no caben a lo ancho, se apilan.
 private struct Dividida: View {
+    /// Con menos ancho, un chat se corta.
+    static let minimo: CGFloat = 300
     let sesiones: [Sesion]
+    @State private var ancho: CGFloat = 800
     var body: some View {
-        Rejilla { ForEach(Array(sesiones.enumerated()), id: \.element.id) { n, s in Hueco(s: s, n: n, de: sesiones.count) } }
+        let columnas = Self.columnas(sesiones.count, ancho)
+        Rejilla { ForEach(Array(sesiones.enumerated()), id: \.element.id) { n, s in Hueco(s: s, n: n, columnas: columnas) } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ancho = $0 }
     }
+    nonisolated static func columnas(_ n: Int, _ ancho: CGFloat) -> Int { max(1, min(n == 4 ? 2 : n, Int(ancho / 300))) }
     private struct Hueco: View {
-        let s: Sesion, n: Int, de: Int
+        let s: Sesion, n: Int, columnas: Int
         @State private var ancho: CGFloat = 800
         var body: some View {
             VStack(spacing: 0) { if n > 0 { CabeceraHueco(s: s) }; ChatVista(id: s.id) }
                 .environment(\.estrecho, ancho < 440)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ancho = $0 }
-                .overlay(alignment: .leading) { if de == 4 ? n % 2 == 1 : n > 0 { Tono.borde.frame(width: 1) } }
-                .overlay(alignment: .top) { if de == 4, n > 1 { Tono.borde.frame(height: 1) } }
+                .overlay(alignment: .leading) { if n % columnas > 0 { Tono.borde.frame(width: 1) } }
+                .overlay(alignment: .top) { if n >= columnas { Tono.borde.frame(height: 1) } }
                 .clipped().accessibilityElement(children: .contain).accessibilityIdentifier("hueco-\(s.name)")
         }
     }
     private struct Rejilla: Layout {
-        private func medidas(_ t: CGSize, _ n: Int) -> (columnas: Int, CGSize) { let c = n == 4 ? 2 : max(1, n); return (c, CGSize(width: t.width / CGFloat(c), height: n == 4 ? t.height / 2 : t.height)) }
         func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { p.replacingUnspecifiedDimensions(by: CGSize(width: 600, height: 400)) }
         func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            let (c, t) = medidas(b.size, subviews.count)
-            for (n, v) in subviews.enumerated() { v.place(at: CGPoint(x: b.minX + CGFloat(n % c) * t.width, y: b.minY + CGFloat(n / c) * t.height), proposal: ProposedViewSize(t)) }
+            guard !subviews.isEmpty else { return }
+            let c = Dividida.columnas(subviews.count, b.width), filas = (subviews.count + c - 1) / c, alto = b.height / CGFloat(filas)
+            for (n, v) in subviews.enumerated() {
+                // La última fila, si no está completa, ocupa todo el ancho.
+                let fila = n / c, enFila = min(c, subviews.count - fila * c), ancho = b.width / CGFloat(enFila)
+                v.place(at: CGPoint(x: b.minX + CGFloat(n % c) * ancho, y: b.minY + CGFloat(fila) * alto), proposal: ProposedViewSize(width: ancho, height: alto))
+            }
         }
     }
 }
