@@ -20,7 +20,7 @@ struct Cabecera: View {
                 MenuServidor()
                 Modos()
             }.padding(.leading, completa ? 12 : 84).padding(.trailing, 10).frame(minWidth: anchoLateral, alignment: .leading).fixedSize()
-            titulo.padding(.leading, 18).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) { titulo }.padding(.leading, 18).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 if app.abierta != nil { Button { app.seccion = .sesiones; app.abrir(.nueva(nil)) } label: { Icono("plus", 16).suave(lado: 28) }.buttonStyle(.plain).help("Nueva sesión (⌘N)").accessibilityLabel("Nueva sesión") }
                 Button { abrirAjustes() } label: { Icono("settings", 16).suave(lado: 28) }.buttonStyle(.plain).help("Ajustes (⌘,)").accessibilityLabel("Ajustes")

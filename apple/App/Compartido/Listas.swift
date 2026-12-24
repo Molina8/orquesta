@@ -40,7 +40,7 @@ struct ListaSesiones: View {
                         if proyectos.isEmpty { Text("Aún no hay proyectos. De momento se crean desde la web.").font(Letra.boton).foregroundStyle(Tono.t2).padding(12) }
                     }
                 }.padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 20)
-            }
+            }.scrollIndicators(.never)
         }
     }
     private struct Nodo: Identifiable { let s: Sesion; let nivel: Int; var id: String { s.id } }

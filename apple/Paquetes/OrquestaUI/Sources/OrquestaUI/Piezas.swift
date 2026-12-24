@@ -113,7 +113,7 @@ public struct Selector<V: Hashable>: View {
         #else
         HStack(spacing: 2) {
             ForEach(opciones, id: \.0) { v, t in
-                Button { valor = v } label: { Text(t).font(.system(size: 12.5, weight: v == valor ? .medium : .regular)).foregroundStyle(v == valor ? Tono.texto : Tono.t2).frame(maxWidth: estirado ? .infinity : nil).padding(.horizontal, 9).padding(.vertical, 5).background(v == valor ? Tono.s3 : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }
+                Button { valor = v } label: { Text(t).lineLimit(1).fixedSize().font(.system(size: 12.5, weight: v == valor ? .medium : .regular)).foregroundStyle(v == valor ? Tono.texto : Tono.t2).frame(maxWidth: estirado ? .infinity : nil).padding(.horizontal, 9).padding(.vertical, 5).background(v == valor ? Tono.s3 : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityAddTraits(v == valor ? .isSelected : [])
             }
         }.padding(2).background(Tono.s1, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.borde) }.accessibilityElement(children: .contain).accessibilityLabel(titulo)

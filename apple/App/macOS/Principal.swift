@@ -8,16 +8,16 @@ struct Principal: View {
     @AppStorage("lateral") private var lateral = true
     var body: some View {
         VStack(spacing: 0) {
-            Cabecera(lateral: $lateral)
+            Cabecera(lateral: $lateral).zIndex(1)
             HStack(spacing: 0) {
-                if lateral { Group { if app.seccion == .bots { ListaBotsVista().padding(.top, 8) } else { ListaSesiones() } }.frame(width: anchoLateral).frame(maxHeight: .infinity).background(Tono.lateral) }
+                if lateral { Group { if app.seccion == .bots { ListaBotsVista().padding(.top, 8) } else { ListaSesiones() } }.frame(width: anchoLateral).frame(maxHeight: .infinity).background(Tono.lateral, ignoresSafeAreaEdges: []) }
                 Group {
                     switch app.abierta {
                     case .sesion(let id): ChatVista(id: id).id(id)
                     case .nueva(let p): NuevaVista(proyecto: p).id(p)
                     case nil: if app.seccion == .bots { EligeBot() } else { Inicio() }
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Tono.fondo)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Tono.fondo, ignoresSafeAreaEdges: [])
             }
             BarraEstado()
         }
