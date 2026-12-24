@@ -15,10 +15,12 @@ struct Dividida: View {
         GeometryReader { g in
             let min = r.minimo, varios = r.ids.count > 1
             // Si no caben todos, el conjunto se desplaza en vez de cortarse.
-            let t = varios ? CGSize(width: max(g.size.width, min.width), height: max(g.size.height, min.height)) : g.size, sobra = t != g.size
+            // La barra de siempre (con ratón) quita sitio; la de trackpad flota.
+            let ancho = varios && min.width > g.size.width, alto = varios && min.height > g.size.height, barra: CGFloat = NSScroller.preferredScrollerStyle == .legacy ? 16 : 0
+            let t = CGSize(width: ancho ? min.width : g.size.width - (alto ? barra : 0), height: alto ? min.height : g.size.height - (ancho ? barra : 0)), sobra = ancho || alto
             let zona = CGRect(origin: .zero, size: t), (marcos, bordes) = r.colocar(en: zona)
             ScrollViewReader { lector in
-                ScrollView([.horizontal, .vertical]) {
+                ScrollView(ancho && alto ? [.horizontal, .vertical] : ancho ? .horizontal : .vertical) {
                     ZStack(alignment: .topLeading) {
                         ForEach(marcos) { m in
                             if let s = tienda.sesion(m.id) {
@@ -47,6 +49,8 @@ struct Dividida: View {
                 }
                 .scrollDisabled(!sobra).scrollIndicators(sobra ? .automatic : .never)
                 .onChange(of: activa) { _, id in if sobra { withAnimation { lector.scrollTo(id) } } }
+                // La que acaba de llegar, a la vista.
+                .onChange(of: r.ids) { antes, ahora in if sobra, let nueva = ahora.first(where: { !antes.contains($0) }) { Task { withAnimation { lector.scrollTo(nueva) } } } }
             }
             .onChange(of: g.size, initial: true) { _, n in app.zona = n }
         }

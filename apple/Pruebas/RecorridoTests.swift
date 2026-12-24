@@ -124,6 +124,8 @@ final class RecorridoTests: XCTestCase {
         arrastrar(algo("sesion-\(modo)"), a: exportar, 0.5, 0.85)
         XCTAssert(hueco(modo).waitForExistence(timeout: 5)); captura("dividida-4", tema)
         XCTAssertFalse(app.buttons["Ir al final"].firstMatch.exists, "Al repartir la ventana, los chats deben seguir por el final")
+        let responder = app.buttons["responder"].firstMatch
+        XCTAssert(responder.exists && hueco(exportar).frame.contains(responder.frame) && responder.isHittable, "La pregunta debe verse hasta los botones")
         // En el centro ocupa su sitio; y una quinta, desde el menú.
         arrastrar(algo("sesion-\(clave)"), a: modo, 0.5, 0.5)
         XCTAssert(hueco(clave).waitForExistence(timeout: 5)); XCTAssertFalse(hueco(modo).exists, "En el centro, la sustituye")
@@ -131,7 +133,7 @@ final class RecorridoTests: XCTestCase {
         let opcion = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", modo, modo)).firstMatch
         XCTAssert(opcion.waitForExistence(timeout: 5)); opcion.tap()
         XCTAssert(hueco(modo).waitForExistence(timeout: 5), "Deben caber más de cuatro"); pausa(1); captura("dividida-5", tema)
-        for n in [modo, clave] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)) }
+        for n in [modo, clave] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)); pausa(1) }
         // La cabecera también se arrastra: se cambian el sitio.
         arrastrar(algo("cabecera-\(exportar)"), a: buscador, 0.5, 0.5)
         XCTAssertEqual(hueco(exportar).frame.minX, hueco(carrito).frame.minX, accuracy: 2, "Deberían cambiarse el sitio")
@@ -142,7 +144,7 @@ final class RecorridoTests: XCTestCase {
         // Pulsar en uno lo hace el activo; al quitar los demás, se queda solo.
         hueco(carrito).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); pausa(0.5)
         XCTAssertEqual(algo("mas").label, carrito)
-        for n in [exportar, buscador] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)) }
+        for n in [exportar, buscador] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)); pausa(1) }
         XCTAssertFalse(app.buttons["quitar-hueco"].firstMatch.exists); XCTAssertEqual(algo("mas").label, carrito)
     }
     /// Los paneles de la derecha en una sesión normal.

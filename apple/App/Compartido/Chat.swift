@@ -88,6 +88,11 @@ struct ChatVista: View {
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
         }
+        // Y otra vez cuando ya se ha asentado: al partir la ventana, lo de arriba puede llegar antes de tiempo.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { t in
+            medida.tamaño = t
+            Task { try? await Task.sleep(for: .milliseconds(200)); if medida.tamaño == t, abajo, !subiendo { lector.scrollTo(Self.fin, anchor: .bottom) } }
+        }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         #endif
@@ -103,7 +108,7 @@ struct ChatVista: View {
 }
 
 /// Cuándo cambió por última vez lo que ocupa el chat. Es una referencia para apuntarlo sin repintar.
-private final class Medida { var cambio = ContinuousClock.now }
+private final class Medida { var cambio = ContinuousClock.now, tamaño = CGSize.zero }
 /// Por dónde va el desplazamiento del chat.
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
