@@ -37,6 +37,9 @@ import Observation
     @ObservationIgnored private var mirando: String?
     /// La que se sigue en vivo, esté o no la app delante.
     @ObservationIgnored private var siguiendo: String?
+    /// Las que hay a su lado en la vista dividida.
+    @ObservationIgnored private var alLado: [String] = []
+    @ObservationIgnored private var visible = true
 
     public init(api: ClienteAPI, abre: any AbreCanales = WebSocketReal()) { self.api = api; vivo = EnVivo(api.peticionEnVivo(), abre: abre) }
 
@@ -60,15 +63,21 @@ import Observation
     }
     /// La sesión que hay en pantalla: se reciben sus mensajes y se marca como vista.
     public func mirar(_ id: String?, visible: Bool = true) {
-        mirando = visible ? id : nil; siguiendo = id
-        Task { [vivo] in await vivo.seguir(id.map { [$0] } ?? []); await vivo.mirar(id, visible: visible) }
-        marcarVista()
+        mirando = visible ? id : nil; siguiendo = id; self.visible = visible
+        Task { [vivo] in await vivo.mirar(id, visible: visible) }
+        seguir(); marcarVista()
     }
+    /// Las de la vista dividida: también se reciben sus mensajes y, si las tienes delante, están vistas.
+    public func acompañar(_ ids: [String]) { guard ids != alLado else { return }; alLado = ids; seguir(); marcarVista() }
+    private func seguir() { let l = [siguiendo].compactMap { $0 } + alLado; Task { [vivo] in await vivo.seguir(l) } }
+    private var delante: [String] { [mirando].compactMap { $0 } + (visible ? alLado : []) }
     /// Un chat se va de la pantalla. Si ya se mira otro, no se toca: SwiftUI pone el nuevo antes de quitar el viejo.
     public func dejar(_ id: String) { if siguiendo == id { mirar(nil) } }
     private func marcarVista() {
-        guard let id = mirando, let s = sesion(id), let p = s.stoppedAt, p > (s.seenAt ?? 0) else { return }
-        Task { [api] in try? await api.accion(id, "seen") }
+        for id in delante {
+            guard let s = sesion(id), let p = s.stoppedAt, p > (s.seenAt ?? 0) else { continue }
+            Task { [api] in try? await api.accion(id, "seen") }
+        }
     }
 
     func aplicar(_ e: Evento) {
@@ -103,7 +112,8 @@ import Observation
     private func avisarCambios(_ nuevas: [Sesion]) {
         guard lista else { return }
         let antes = Dictionary(sesiones.map { ($0.id, $0.estado) }) { a, _ in a }
-        for s in nuevas where s.id != mirando {
+        let delante = delante
+        for s in nuevas where !delante.contains(s.id) {
             guard let a = antes[s.id], a != s.estado else { continue }
             if s.estado == .teNecesita { aviso = Aviso(texto: "\(s.name) te necesita", malo: false, sesion: s.id) }
             else if s.estado == .reposo, a == .trabajando, s.parentId == nil { aviso = Aviso(texto: "\(s.name) ha terminado", malo: false, sesion: s.id) }

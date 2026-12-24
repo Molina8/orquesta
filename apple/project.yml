@@ -15,6 +15,8 @@ settings:
 packages:
   OrquestaKit: { path: Paquetes/OrquestaKit }
   OrquestaUI: { path: Paquetes/OrquestaUI }
+  # La terminal del Mac. No subir de la 1.10: desde la 1.11 lleva un complemento de compilación que Xcode pide aprobar a mano.
+  SwiftTerm: { url: "https://github.com/migueldeicaza/SwiftTerm.git", exactVersion: 1.10.1 }
 
 targetTemplates:
   App:
@@ -72,10 +74,15 @@ targets:
     templateAttributes: { plataforma: macOS }
     platform: macOS
     sources: [App/macOS]
+    dependencies:
+      - package: SwiftTerm
     info:
       path: App/macOS/Info.plist
       properties:
         LSApplicationCategoryType: public.app-category.developer-tools
+        # Lo que se arrastra de la lista a la ventana.
+        UTExportedTypeDeclarations:
+          - { UTTypeIdentifier: app.orquesta.sesion, UTTypeDescription: Sesión de Orquesta, UTTypeConformsTo: [public.data] }
   Pruebas-iOS:
     templates: [Pruebas]
     platform: iOS
