@@ -58,7 +58,13 @@ private func escribir(_ v: some Encodable, _ f: URL) {
 
 /// Lo que está a medio escribir en cada chat: sobrevive a cambiar de pantalla y a cerrar la app.
 @MainActor @Observable public final class Borradores {
-    private struct Borrador: Codable { var texto: String; var at: Date }
+    private struct Borrador: Codable {
+        var texto: String; var at: Date
+        var adjuntos: [Adjunto]? // los archivos de antes no lo tienen
+        var vacio: Bool { texto.allSatisfy(\.isWhitespace) && (adjuntos ?? []).isEmpty }
+    }
+    /// Lo que se está subiendo ahora mismo, en cualquier chat.
+    public internal(set) var subiendo: [Subida] = []
     private var todos: [String: Borrador] = [:]
     @ObservationIgnored private let archivo: URL
     @ObservationIgnored private var guardando: Task<Void, Never>?
@@ -70,13 +76,19 @@ private func escribir(_ v: some Encodable, _ f: URL) {
     public var claves: Set<String> { Set(todos.keys) }
     public subscript(_ clave: String) -> String {
         get { todos[clave]?.texto ?? "" }
-        set {
-            let vacio = newValue.allSatisfy(\.isWhitespace)
-            if vacio, todos[clave] == nil { return }
-            todos[clave] = vacio ? nil : Borrador(texto: newValue, at: Date())
-            guardando?.cancel()
-            guardando = Task { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { guardar() } }
-        }
+        set { cambiar(clave) { $0.texto = newValue } }
+    }
+    public func adjuntos(_ clave: String) -> [Adjunto] { todos[clave]?.adjuntos ?? [] }
+    public func poner(_ a: Adjunto, en clave: String) { cambiar(clave) { b in b.adjuntos = (b.adjuntos ?? []).filter { $0 != a } + [a] } }
+    public func quitar(_ a: Adjunto, de clave: String) { cambiar(clave) { b in b.adjuntos?.removeAll { $0 == a } } }
+    public func vaciar(_ clave: String) { cambiar(clave) { $0.texto = ""; $0.adjuntos = nil } }
+    private func cambiar(_ clave: String, _ que: (inout Borrador) -> Void) {
+        var b = todos[clave] ?? Borrador(texto: "", at: Date())
+        que(&b); b.at = Date()
+        if b.vacio, todos[clave] == nil { return }
+        todos[clave] = b.vacio ? nil : b
+        guardando?.cancel()
+        guardando = Task { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { guardar() } }
     }
     public func guardar() { escribir(todos, archivo) }
 }

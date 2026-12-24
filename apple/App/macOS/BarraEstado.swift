@@ -65,12 +65,12 @@ struct BarraEstado: View {
         let vivas = tienda.sesiones.count { $0.alive }, trabajando = tienda.sesiones.count { $0.estado == .trabajando || $0.estado == .arrancando }
         return HStack(spacing: 14) {
             if let s = tienda.sistema {
-                if let cpu = s.cpu { dato("bot", porcentaje(cpu)).help("CPU") }
-                if let m = s.ramUsed { dato("layers", tamaño(m)).foregroundStyle((s.ram ?? 0) >= 85 ? Tono.aviso : Tono.t2).help("Memoria: \(tamaño(m)) de \(tamaño(s.ramTotal ?? 0))") }
+                if let cpu = s.cpu { dato("cpu", porcentaje(cpu)).help("CPU") }
+                if let m = s.ramUsed { dato("disk", tamaño(m)).foregroundStyle((s.ram ?? 0) >= 85 ? Tono.aviso : Tono.t2).help("Memoria: \(tamaño(m)) de \(tamaño(s.ramTotal ?? 0))") }
             }
             dato("terminal", trabajando > 0 ? "\(trabajando)/\(vivas)" : "\(vivas)").help("\(vivas) sesiones abiertas, \(trabajando) trabajando")
             if !tienda.maquina.isEmpty { dato("server", tienda.maquina) }
         }.fixedSize()
     }
-    private func dato(_ icono: String, _ t: String) -> some View { HStack(spacing: 5) { Icono(icono).foregroundStyle(Tono.t3); Text(t) } }
+    private func dato(_ icono: String, _ t: String) -> some View { HStack(spacing: 5) { Icono(icono, 13).foregroundStyle(Tono.t3); Text(t) } }
 }

@@ -68,8 +68,14 @@ struct MenuServidor: View {
             Divider()
             Button("Añadir servidor…") { app.añadiendo = true }
         } label: {
-            HStack(spacing: 7) { Logo().frame(width: 20, height: 20); Text(app.servidores.elegido?.nombre ?? "").fontWeight(.semibold).lineLimit(1); if app.tienda?.fase == .caida { Text("sin conexión").font(Letra.nota).foregroundStyle(Tono.aviso) }; Icono("down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Tono.t3) }.font(Letra.fila)
-        }.menuStyle(.button).buttonStyle(.plain).accessibilityIdentifier("servidor")
+            let caida = app.tienda?.fase == .caida
+            HStack(spacing: 6) {
+                Circle().fill(caida ? Tono.error : Tono.bien).frame(width: 7, height: 7)
+                Text(app.servidores.elegido?.nombre ?? "").fontWeight(.medium).lineLimit(1).frame(maxWidth: 120).fixedSize()
+                Icono("updown", 12).foregroundStyle(Tono.t2)
+            }.font(.system(size: 12.5)).foregroundStyle(Tono.texto).padding(.horizontal, 8).frame(height: 28).background(Tono.s1, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.borde) }.contentShape(.rect)
+                .accessibilityLabel("Servidor: \(app.servidores.elegido?.nombre ?? "")\(caida ? ", sin conexión" : "")")
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Cambiar de servidor").accessibilityIdentifier("servidor")
     }
 }
 

@@ -9,6 +9,7 @@ struct ChatVista: View {
     @Environment(Tienda.self) private var tienda
     @State private var abajo = true
     @State private var subiendo = false
+    @State private var soltando = false
 
     var body: some View {
         if let s = tienda.sesion(id) {
@@ -16,15 +17,17 @@ struct ChatVista: View {
                 if tienda.fase == .caida { Text("Sin conexión con \(tienda.maquina). Reintentando…").font(Letra.nota).foregroundStyle(Tono.aviso).padding(6).frame(maxWidth: .infinity).background(Tono.avisoFondo) }
                 BarraTareas(tareas: tareas(de: tienda.items[id] ?? []), trabajando: s.estado == .trabajando)
                 mensajes(s)
-                Composer(s: s)
+                Composer(s: s, soltando: soltando)
             }
-            .background(Tono.fondo).navigationTitle(s.name).navigationSubtitle(tienda.proyectos.first { $0.id == s.projectId }?.name ?? "")
+            .background(Tono.fondo).modifier(Soltar(encima: $soltando) { adjuntar($0, en: app.claveBorrador + "/" + id, sesion: id, app, tienda) })
+            .navigationTitle(s.name).navigationSubtitle(tienda.proyectos.first { $0.id == s.projectId }?.name ?? "")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(MenuSesion(s: s, sitio: .barra))
             #endif
-            .modifier(MenuSesion(s: s, contextual: false))
             .onChange(of: app.enPrimerPlano, initial: true) { _, delante in tienda.mirar(id, visible: delante) }
-            .onDisappear { if app.abierta != .sesion(id) { tienda.mirar(nil) } }
+            .onAppear { tienda.mirar(id, visible: app.enPrimerPlano) }
+            .onDisappear { tienda.dejar(id) }
             .environment(\.openURL, OpenURLAction { u in
                 switch destinoEnlace(u.absoluteString) {
                 case .fuera(let x): return .systemAction(x)
@@ -40,7 +43,7 @@ struct ChatVista: View {
         let items = tienda.items[id], (bloques, _) = agruparChat(items ?? [], s), enviados = tienda.bandeja.filter { $0.sesion == id }, quedan = tienda.antes[id] ?? 0
         let trabaja = s.estado == .trabajando || s.estado == .arrancando
         return ScrollViewReader { lector in ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 if quedan > 0 {
                     Button(subiendo ? "Cargando mensajes anteriores…" : "Ver mensajes anteriores (\(quedan))") { subiendo = true; Task { await tienda.cargarAnteriores(id); subiendo = false } }.buttonStyle(.plain).font(Letra.boton).foregroundStyle(Tono.t2).disabled(subiendo)
                 }
@@ -49,7 +52,7 @@ struct ChatVista: View {
                 ForEach(bloques) { BloqueVista(b: $0, escribiendo: trabaja && s.agent != "claude" && $0 == bloques.last).equatable() }
                 ForEach(enviados) { o in
                     VStack(alignment: .trailing, spacing: 4) {
-                        Burbuja(texto: o.texto, imagenes: []).opacity(0.55)
+                        Burbuja(texto: o.texto, imagenes: o.imagenes).opacity(0.55)
                         Text(o.como == .parar && o.enCola ? "Parándolo para enviárselo…" : o.enCola ? "Lo leerá al terminar el paso que está haciendo" : "Enviando…").font(Letra.menuda).foregroundStyle(Tono.t3)
                     }.frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -65,7 +68,7 @@ struct ChatVista: View {
             .overlay(alignment: .bottom) { Color.clear.frame(height: 1).id(Self.fin) }
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .alignment)
         // Pegado al final mientras no subas; si subes, lo nuevo no te mueve de donde lees. Al cargar lo anterior, tampoco.
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
@@ -78,7 +81,7 @@ struct ChatVista: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         .overlay(alignment: .bottom) {
-            if !abajo { Button { withAnimation { lector.scrollTo(Self.fin, anchor: .bottom) } } label: { Label("Ir al final", systemImage: "arrow.down").font(Letra.nota).padding(.horizontal, 12).padding(.vertical, 7).background(Tono.alzado, in: .capsule).overlay { Capsule().strokeBorder(Tono.borde2) } }.buttonStyle(.plain).padding(.bottom, 8) }
+            if !abajo { Button { withAnimation { lector.scrollTo(Self.fin, anchor: .bottom) } } label: { HStack(spacing: 6) { Icono("arrowdown", 13); Text("Ir al final") }.font(Letra.nota).padding(.horizontal, 12).padding(.vertical, 7).background(Tono.alzado, in: .capsule).overlay { Capsule().strokeBorder(Tono.borde2) } }.buttonStyle(.plain).padding(.bottom, 8) }
         }
         .onChange(of: enviados.count) { a, b in if b > a { abajo = true; lector.scrollTo(Self.fin, anchor: .bottom) } }
         // Al abrirlo, cuando ya se sabe lo que ocupa todo.
@@ -127,8 +130,8 @@ struct BloqueVista: View, Equatable {
 private struct Burbuja: View {
     let texto: String, imagenes: [String]
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) { Imagenes(rutas: imagenes); if !texto.isEmpty { Text(texto).font(Letra.chat).textSelection(.enabled) } }
-            .padding(.horizontal, 14).padding(.vertical, 9).background(Tono.s2, in: .rect(cornerRadius: 14)).padding(.leading, 56)
+        VStack(alignment: .leading, spacing: 8) { Imagenes(rutas: imagenes); if !texto.isEmpty { Text(texto).font(Letra.chat).lineSpacing(Letra.interlinea).textSelection(.enabled) } }
+            .padding(.horizontal, 14).padding(.vertical, 9).background(Tono.s2, in: .rect(cornerRadius: 14)).padding(.leading, esMac ? 154 : 56)
     }
 }
 private struct Mensaje: View {
@@ -157,7 +160,7 @@ private struct FilaPlegable<C: View, D: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { withAnimation(.easeOut(duration: 0.15)) { abierta.toggle() } } label: {
                 HStack(spacing: 9) {
-                    if trabaja { PuntoEstado(.trabaja).frame(width: 16) } else { Icono(icono).font(Letra.nota).foregroundStyle(Tono.t2).frame(width: 16) }
+                    if trabaja { PuntoEstado(.trabaja).frame(width: 16) } else { Icono(icono, 16).foregroundStyle(Tono.t2) }
                     // Si no caben el qué y el porqué en una línea (iPhone), el porqué va debajo.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 9) { Text(titulo).fontWeight(.semibold).fixedSize(); Text(detalle).foregroundStyle(Tono.t2).lineLimit(1).frame(minWidth: 120, alignment: .leading) }
@@ -165,7 +168,7 @@ private struct FilaPlegable<C: View, D: View>: View {
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 7) { resultado }.font(Letra.nota).monospacedDigit().layoutPriority(1)
-                    Icono("right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Tono.t3).rotationEffect(.degrees(abierta ? 90 : 0))
+                    Icono("right", 14).foregroundStyle(Tono.t3).rotationEffect(.degrees(abierta ? 90 : 0))
                 }
                 .font(Letra.boton).padding(.horizontal, 11).padding(.vertical, 8).background(Tono.s1, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tono.borde) }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityValue(abierta ? "Desplegado" : "Plegado")
@@ -188,7 +191,7 @@ private struct Actividad: View {
                     ForEach(g.pasos) { i in
                         Button { paso = paso == i.id ? nil : i.id } label: {
                             HStack(spacing: 8) {
-                                Group { if !i.done { PuntoEstado(.trabaja) } else { Icono(i.error ? "x" : "check").foregroundStyle(i.error ? Tono.error : Tono.bien).accessibilityHidden(false).accessibilityLabel(i.error ? "Falló" : "Hecho") } }.font(.system(size: 10, weight: .bold)).frame(width: 14)
+                                Group { if !i.done { PuntoEstado(.trabaja) } else { Icono(i.error ? "x" : "check", 13).foregroundStyle(i.error ? Tono.error : Tono.bien).accessibilityHidden(false).accessibilityLabel(i.error ? "Falló" : "Hecho") } }.font(.system(size: 10, weight: .bold)).frame(width: 14)
                                 Text(texto(i)).lineLimit(1); Spacer(minLength: 0); Cambios(mas: i.add, menos: i.del)
                             }.font(Letra.nota).foregroundStyle(Tono.t2).padding(.horizontal, 6).padding(.vertical, 5)
                         }.buttonStyle(Fila())
@@ -240,7 +243,7 @@ private struct Hija: View {
                     if let s { IconoSesion(s, punto: tienda.indicador(s).punto) } else { PuntoEstado(.trabaja) }
                     VStack(alignment: .leading, spacing: 2) { Text(nombre).font(Letra.boton.weight(.medium)); Text(s.map { subtituloSesion($0, tienda.indicador($0)) } ?? (i.done ? "Archivada" : "Creando…")).font(Letra.nota).foregroundStyle(Tono.t2) }.lineLimit(1)
                     Spacer(minLength: 0)
-                    if s != nil { Icono("right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Tono.t3) }
+                    if s != nil { Icono("right", 14).foregroundStyle(Tono.t3) }
                 }.padding(.horizontal, 12).padding(.vertical, 10).background(Tono.s1, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Tono.borde) }.contentShape(.rect)
             }.buttonStyle(.plain).disabled(s == nil)
         }
@@ -289,10 +292,10 @@ private struct BarraTareas: View {
                         Text("Plan").fontWeight(.medium).foregroundStyle(Tono.texto)
                         Capsule().fill(Tono.s3).frame(width: 70, height: 3).overlay(alignment: .leading) { Capsule().fill(Tono.texto).frame(width: 70 * CGFloat(hechas) / CGFloat(tareas.count)) }
                         Text("\(hechas) de \(tareas.count)" + (actual.map { " · " + ($0.ahora ? $0.haciendo ?? $0.titulo : $0.titulo) } ?? "")).lineLimit(1)
-                        Spacer(minLength: 0); Icono("right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(abierta ? 90 : 0))
+                        Spacer(minLength: 0); Icono("right", 14).rotationEffect(.degrees(abierta ? 90 : 0))
                     }.contentShape(.rect)
                 }.buttonStyle(.plain)
-                if abierta { ForEach(tareas) { t in HStack(spacing: 8) { Group { if t.ahora { PuntoEstado(.trabaja) } else { Icono(t.hecha ? "check" : "clock").accessibilityHidden(false).accessibilityLabel(t.hecha ? "Hecha" : "Pendiente") } }.frame(width: 14); Text(t.titulo) }.foregroundStyle(t.ahora ? Tono.texto : t.hecha ? Tono.t3 : Tono.t2) } }
+                if abierta { ForEach(tareas) { t in HStack(spacing: 8) { Group { if t.ahora { PuntoEstado(.trabaja) } else { Icono(t.hecha ? "check" : "clock", 13).accessibilityHidden(false).accessibilityLabel(t.hecha ? "Hecha" : "Pendiente") } }.frame(width: 14); Text(t.titulo) }.foregroundStyle(t.ahora ? Tono.texto : t.hecha ? Tono.t3 : Tono.t2) } }
             }.font(Letra.nota).foregroundStyle(Tono.t2).padding(.horizontal, 18).padding(.vertical, 8).frame(maxWidth: anchoColumna + 36)
         }
     }
@@ -302,44 +305,8 @@ private struct TareasFondo: View {
     @State private var abierto = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { abierto.toggle() } label: { HStack(spacing: 8) { Icono("clock"); Text(s.bgTasks == 1 ? "1 tarea sigue en segundo plano" : "\(s.bgTasks) tareas siguen en segundo plano"); if !s.tareas.isEmpty { Icono(abierto ? "down" : "right").font(.system(size: 10, weight: .semibold)) } } }.buttonStyle(.plain)
+            Button { abierto.toggle() } label: { HStack(spacing: 8) { Icono("clock"); Text(s.bgTasks == 1 ? "1 tarea sigue en segundo plano" : "\(s.bgTasks) tareas siguen en segundo plano"); if !s.tareas.isEmpty { Icono(abierto ? "down" : "right", 13) } } }.buttonStyle(.plain)
             if abierto { ForEach(s.tareas) { t in Text([t.descripcion, t.comando, t.herramienta].compactMap { $0 }.first { !$0.isEmpty } ?? "Tarea \(t.id)").padding(.leading, 26) } }
         }.font(Letra.boton).foregroundStyle(Tono.t2)
-    }
-}
-
-// ---------- imágenes ----------
-private struct Imagenes: View {
-    let rutas: [String]
-    var body: some View { if !rutas.isEmpty { ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(rutas, id: \.self) { Miniatura(ruta: $0) } } }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal) } }
-}
-private struct Miniatura: View {
-    let ruta: String
-    @Environment(Tienda.self) private var tienda
-    @State private var imagen: Image?
-    @State private var fallo = false
-    @State private var grande = false
-    var body: some View {
-        Button { grande = imagen != nil } label: {
-            Group { if let imagen { imagen.resizable().scaledToFit() } else { Tono.s2.frame(width: 150).overlay { if fallo { Icono("image").foregroundStyle(Tono.t3) } else { ProgressView() } } } }
-                .frame(height: 150).clipShape(.rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tono.borde) }
-        }
-        .buttonStyle(.plain).accessibilityLabel(fallo ? "Imagen que no se pudo cargar" : "Imagen")
-        .task(id: ruta) { do { imagen = Image(datos: try await tienda.api.imagen(ruta)); fallo = imagen == nil } catch { fallo = true } }
-        .sheet(isPresented: $grande) {
-            NavigationStack { ScrollView([.horizontal, .vertical]) { imagen }.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hecho") { grande = false } } } }
-            #if os(macOS)
-            .frame(minWidth: 700, minHeight: 500)
-            #endif
-        }
-    }
-}
-private extension Image {
-    init?(datos: Data) {
-        #if canImport(UIKit)
-        guard let i = UIImage(data: datos) else { return nil }; self.init(uiImage: i)
-        #else
-        guard let i = NSImage(data: datos) else { return nil }; self.init(nsImage: i)
-        #endif
     }
 }

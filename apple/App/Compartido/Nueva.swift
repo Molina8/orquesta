@@ -2,53 +2,87 @@ import OrquestaKit
 import OrquestaUI
 import SwiftUI
 
-/// Empezar una sesión: dónde, con qué agente, con qué permisos y el primer mensaje.
+/// Empezar una sesión, como en la web: en el centro, dónde y con qué agente; abajo, el encargo con sus adjuntos, el modelo y los permisos.
 struct NuevaVista: View {
     let proyecto: String?
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @AppStorage("nuevaAgente") private var agente = "claude"
     @AppStorage("nuevaModo") private var permisos = "auto"
+    @AppStorage("nuevaModelo") private var modelo = ""
+    @AppStorage("nuevaRazonamiento") private var razonamiento = ""
     @State private var donde = idChats
+    @State private var nombre = ""
     @State private var rama = true
     @State private var agentes: [Agente] = []
     @State private var ocupado = false
-    @FocusState private var enfocado: Bool
+    @State private var soltando = false
 
     var body: some View {
-        let clave = app.claveBorrador + "/nueva", texto = Binding { app.borradores[clave] } set: { app.borradores[clave] = $0 }
-        let reales = proyectosVisibles(tienda.proyectos, []), elegido = agentes.first { $0.id == agente }, listo = !ocupado && elegido?.installed != false && !texto.wrappedValue.allSatisfy(\.isWhitespace)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("¿Qué hacemos?").font(Letra.titulo).foregroundStyle(Tono.fuerte)
-                Escribir(texto: texto, pista: "Cuéntale el encargo") { _ in if listo { empezar(texto) } }.focused($enfocado).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 92, alignment: .top)
-                    .background(Tono.alzado, in: .rect(cornerRadius: 15)).overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(Tono.borde2) }.contentShape(.rect).onTapGesture { enfocado = true }
-                VStack(spacing: 0) {
-                    fila("Dónde") { Picker("Dónde", selection: $donde) { ForEach(reales) { Text($0.name).tag($0.id) }; Text("Chat suelto, sin proyecto").tag(idChats) } }
-                    Divider()
-                    fila("Agente") { Picker("Agente", selection: $agente) { if agentes.isEmpty { Text(nombreAgente(agente)).tag(agente) }; ForEach(agentes) { Text($0.installed ? $0.label : "\($0.label) (no instalado)").tag($0.id) } } }
-                    if agente == "claude" { Divider(); fila("Permisos") { MenuModos(modos: modosClaude, actual: modo(permisos)) { permisos = $0 } } }
-                    if donde != idChats { Divider(); Toggle(isOn: $rama) { VStack(alignment: .leading, spacing: 2) { Text("Rama propia y pull request"); Text("Trabaja en una copia aparte y te abre una pull request para que la revises. Si la carpeta no usa git, trabaja en ella.").font(Letra.nota).foregroundStyle(Tono.t2) } }.toggleStyle(.switch).padding(.vertical, 10) }
-                }.font(Letra.boton).padding(.horizontal, 14).background(Tono.s1, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Tono.borde) }
-                if elegido?.loggedIn == false { Text("\(elegido!.label) no tiene la sesión iniciada en el servidor: hazlo desde la web, en Servidor › Agentes.").font(Letra.nota).foregroundStyle(Tono.aviso) }
-                Button(ocupado ? "Empezando…" : "Empezar") { empezar(texto) }.buttonStyle(Boton(.principal)).disabled(!listo).accessibilityIdentifier("empezar")
-            }.padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)
+        let clave = app.claveBorrador + "/nueva"
+        let reales = proyectosVisibles(tienda.proyectos, []), elegido = agentes.first { $0.id == agente }, p = reales.first { $0.id == donde }
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 8) {
+                    Marca(agente).foregroundStyle(Tono.agente(agente)).frame(width: 36, height: 36).frame(width: 64, height: 64).background(Tono.s2, in: .rect(cornerRadius: 16))
+                    Text(nombreAgente(agente)).font(Letra.titulo).foregroundStyle(Tono.fuerte).padding(.top, 6)
+                    Text(p.map { rutaCorta($0.path) } ?? "En una carpeta propia, sin proyecto").font(.system(size: 12.5)).foregroundStyle(Tono.t2).padding(.bottom, 6)
+                    eleccion("Dónde", $donde) { ForEach(reales) { Text($0.name).tag($0.id) }; Divider(); Text("Chat suelto, sin proyecto").tag(idChats) } etiqueta: {
+                        if let p { IconoProyecto(p); Text(p.name) } else { Icono("message", 15); Text("Chat suelto, sin proyecto") }
+                    }
+                    eleccion("Agente", $agente) { if agentes.isEmpty { Text(nombreAgente(agente)).tag(agente) }; ForEach(agentes) { Text($0.installed ? $0.label : "\($0.label) (no instalado)").tag($0.id) } } etiqueta: {
+                        Marca(agente).foregroundStyle(Tono.agente(agente)).frame(width: 15, height: 15); Text(nombreAgente(agente))
+                    }
+                    if elegido?.installed == false { Text("\(elegido!.label) no está instalado en el servidor.").font(Letra.nota).foregroundStyle(Tono.aviso) }
+                    else if elegido?.loggedIn == false { Text("\(elegido!.label) no tiene la sesión iniciada en el servidor: hazlo desde la web, en Servidor › Agentes.").font(Letra.nota).foregroundStyle(Tono.aviso).multilineTextAlignment(.center) }
+                    TextField("Título", text: $nombre, prompt: Text("Título (opcional: si no, sale de tu primer mensaje)")).campo().font(Letra.boton)
+                    if donde != idChats {
+                        Toggle(isOn: $rama) {
+                            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                                Icono("branch", 14).foregroundStyle(Tono.t2)
+                                VStack(alignment: .leading, spacing: 3) { Text("Rama propia y pull request").font(Letra.boton.weight(.medium)); Text("Trabaja en una copia aparte y te abre una pull request para que la revises. Si la carpeta no usa git, trabaja en ella.").font(Letra.nota).foregroundStyle(Tono.t2) }
+                                Spacer(minLength: 8)
+                            }
+                        }.toggleStyle(.switch).tint(Tono.t2).padding(.top, 8)
+                    }
+                    if ocupado { HStack(spacing: 8) { PuntoEstado(.trabaja); Text("Arrancando \(nombreAgente(agente))…") }.font(Letra.boton).foregroundStyle(Tono.t2).padding(.top, 8) }
+                }.padding(20).frame(maxWidth: 420).frame(maxWidth: .infinity)
+            }.defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)
+            CajaEscribir(clave: clave, sesion: nil, pista: "¿Qué hacemos?", soltando: soltando, bloqueada: ocupado || elegido?.installed == false, enfocar: 0) { _ in empezar(clave) } izquierda: {
+                if agente == "claude" { MenuModelo(actual: modeloActual(elegido: modelo, visto: nil, esfuerzo: razonamiento, tienda.modelos)) { modelo = $0 } razonar: { razonamiento = $0 } }
+            } derecha: {
+                if agente == "claude" { MenuModos(modos: modosClaude, actual: modo(permisos)) { permisos = $0 } }
+            }.frame(maxWidth: anchoColumna).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         }
-        .background(Tono.fondo).navigationTitle("Nueva sesión")
+        .background(Tono.fondo).modifier(Soltar(encima: $soltando) { adjuntar($0, en: clave, sesion: nil, app, tienda) })
+        .navigationTitle("Nueva sesión")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onAppear { donde = proyecto ?? reales.first?.id ?? idChats; if esMac { enfocado = true } }
+        .onAppear { donde = proyecto ?? reales.first?.id ?? idChats }
         .task { agentes = (try? await tienda.api.agentes()) ?? [] }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("nueva")
     }
-    private func fila(_ t: String, @ViewBuilder _ c: () -> some View) -> some View { HStack { Text(t); Spacer(); c().labelsHidden().tint(Tono.t2).fixedSize() }.frame(minHeight: 42) }
-    private func empezar(_ texto: Binding<String>) {
+    /// Una elección a todo el ancho (`.pick` de la web).
+    private func eleccion(_ titulo: String, _ v: Binding<String>, @ViewBuilder _ opciones: () -> some View, @ViewBuilder etiqueta: () -> some View) -> some View {
+        Menu { Picker(titulo, selection: v, content: opciones).pickerStyle(.inline).labelsHidden() } label: {
+            HStack(spacing: 8) { etiqueta(); Spacer(minLength: 0); Icono("updown", 13).foregroundStyle(Tono.t2) }.lineLimit(1).font(Letra.boton).foregroundStyle(Tono.texto)
+                .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity).background(Tono.s2, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tono.borde) }.contentShape(.rect)
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(titulo)
+    }
+    private func empezar(_ clave: String) {
         ocupado = true
-        var o: [String: JSON] = ["projectId": .texto(donde), "prompt": .texto(texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)), "agent": .texto(agente)]
+        let texto = app.borradores[clave].trimmingCharacters(in: .whitespacesAndNewlines), adjuntos = app.borradores.adjuntos(clave)
+        var o: [String: JSON] = ["projectId": .texto(donde), "prompt": .texto(texto), "attachments": .lista(adjuntos.map { .texto($0.path) }), "agent": .texto(agente)]
+        if !nombre.allSatisfy(\.isWhitespace) { o["name"] = .texto(nombre) }
         if donde != idChats, rama { o["branch"] = "auto" }
-        if agente == "claude" { o["mode"] = .texto(permisos) }
+        if agente == "claude" {
+            o["mode"] = .texto(permisos)
+            if !modelo.isEmpty { o["model"] = .texto(modelo) }
+            if !razonamiento.isEmpty { o["effort"] = .texto(razonamiento) }
+        }
         Task {
-            await tienda.hacer { let s = try await $0.crearSesion(.objeto(o)); texto.wrappedValue = ""; app.sustituir(por: .sesion(s.id)) }
+            await tienda.hacer { let s = try await $0.crearSesion(.objeto(o)); app.borradores.vaciar(clave); app.sustituir(por: .sesion(s.id)) }
             ocupado = false
         }
     }

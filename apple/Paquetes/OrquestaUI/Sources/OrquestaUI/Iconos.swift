@@ -1,36 +1,29 @@
 import OrquestaKit
 import SwiftUI
 
-/// Los nombres de icono de la web (web/src/icons.tsx) con su símbolo de Apple.
-public let simbolos: [String: String] = [
-    "folder": "folder", "code": "chevron.left.forwardslash.chevron.right", "terminal": "terminal", "globe": "globe", "smartphone": "iphone", "server": "server.rack", "database": "cylinder",
-    "cloud": "cloud", "box": "cube", "package": "shippingbox", "layers": "square.3.layers.3d", "puzzle": "puzzlepiece", "plug": "powerplug", "wrench": "wrench.adjustable", "settings": "gearshape", "flask": "flask",
-    "rocket": "paperplane", "zap": "bolt", "brain": "brain", "bot": "cpu", "sparkle": "sparkles", "lock": "lock", "chart": "chart.bar", "receipt": "doc.plaintext",
-    "cart": "cart", "store": "storefront", "briefcase": "briefcase", "mail": "envelope", "message": "bubble.left", "camera": "camera", "image": "photo",
-    "film": "film", "music": "music.note", "headphones": "headphones", "palette": "paintpalette", "book": "book", "news": "newspaper", "school": "graduationcap",
-    "timer": "timer", "calendar": "calendar", "home": "house", "lightbulb": "lightbulb", "heart": "heart", "leaf": "leaf", "cake": "birthday.cake", "pizza": "fork.knife",
-    "game": "gamecontroller", "gym": "dumbbell", "car": "car", "plane": "airplane",
-    "file": "doc.text", "pencil": "pencil", "search": "magnifyingglass", "list": "list.bullet", "shield": "checkmark.shield", "question": "questionmark.bubble", "clock": "clock", "pause": "pause",
-    "check": "checkmark", "x": "xmark", "xc": "xmark.circle", "checkc": "checkmark.circle", "alert": "exclamationmark.triangle", "stop": "stop", "compact": "arrow.down.and.line.horizontal.and.arrow.up", "pin": "pin.fill",
-    "right": "chevron.right", "down": "chevron.down", "up": "arrow.up", "arrowdown": "arrow.down", "plus": "plus", "play": "play", "archive": "archivebox", "trash": "trash", "user": "person", "batuta": "music.quarternote.3",
-    "external": "arrow.up.right", "chats": "bubble.left.and.bubble.right",
-]
 // Los emojis que se guardaron antes como icono de un proyecto, con su equivalente.
-private let emojis = ["📁": "folder", "🗂": "folder", "🎼": "music", "🎧": "headphones", "📸": "camera", "🛒": "cart", "🍰": "cake", "⏱": "timer", "🎬": "film", "🧪": "flask", "🤖": "bot", "📊": "chart", "🧾": "receipt", "💬": "message", "🎨": "palette", "🛠": "wrench", "🌐": "globe", "📱": "smartphone", "🔒": "lock", "📚": "book", "🚀": "rocket", "🧠": "brain", "🏠": "home", "💡": "lightbulb", "⚙️": "settings", "🌱": "leaf", "🍕": "pizza", "🧩": "puzzle", "✉️": "mail", "⚡": "zap", "📦": "package", "☁️": "cloud"]
+let emojis = ["📁": "folder", "🗂": "folder", "🎼": "music", "🎧": "headphones", "📸": "camera", "🛒": "cart", "🍰": "cake", "⏱": "timer", "🎬": "film", "🧪": "flask", "🤖": "bot", "📊": "chart", "🧾": "receipt", "💬": "message", "🎨": "palette", "🛠": "wrench", "🌐": "globe", "📱": "smartphone", "🔒": "lock", "📚": "book", "🚀": "rocket", "🧠": "brain", "🏠": "home", "💡": "lightbulb", "⚙️": "settings", "🌱": "leaf", "🍕": "pizza", "🧩": "puzzle", "✉️": "mail", "⚡": "zap", "📦": "package", "☁️": "cloud"]
 
+private let iconos = trazosIconos.mapValues(leerTrazo)
+
+/// Un icono de la web por su nombre corto (web/src/icons.tsx).
 public struct Icono: View {
-    let nombre: String
-    public init(_ nombre: String) { self.nombre = nombre }
-    public var body: some View { Image(systemName: simbolos[nombre] ?? simbolos[emojis[nombre] ?? ""] ?? "folder").accessibilityHidden(true) }
+    let ordenes: [OrdenTrazo]
+    @ScaledMetric private var lado: CGFloat
+    public init(_ nombre: String, _ lado: CGFloat = 15) { ordenes = iconos[nombre] ?? iconos[emojis[nombre] ?? "folder"] ?? []; _lado = ScaledMetric(wrappedValue: lado) }
+    public var body: some View {
+        FormaSVG(ordenes: ordenes, caja: 24).stroke(style: StrokeStyle(lineWidth: 1.75 * lado / 24, lineCap: .round, lineJoin: .round)).frame(width: lado, height: lado)
+            .alignmentGuide(.firstTextBaseline) { $0.height * 0.84 }.accessibilityHidden(true)
+    }
 }
 
 /// Icono de proyecto: el símbolo en su color, sobre su tono suave.
 public struct IconoProyecto: View {
     let icono, color: String
-    @ScaledMetric private var lado: CGFloat = 20
+    @ScaledMetric private var lado: CGFloat = 18
     public init(_ p: Proyecto) { icono = p.icon; color = p.color }
     public var body: some View {
-        Icono(icono).font(.system(size: lado * 0.52, weight: .medium)).foregroundStyle(Tono.proyecto(color)).frame(width: lado, height: lado)
+        Icono(icono, 11.5).foregroundStyle(Tono.proyecto(color)).frame(width: lado, height: lado)
             .background(Tono.proyecto(color).opacity(0.2), in: .rect(cornerRadius: lado * 0.27))
     }
 }
@@ -89,6 +82,16 @@ public struct PuntoEstado: View {
         .animation(punto == .trabaja && !quieto ? .easeInOut(duration: 0.55).repeatForever() : nil, value: late)
         .onAppear { late = !quieto }
         .accessibilityLabel(punto.texto)
+    }
+}
+
+/// «ORQUESTA», con la letra de la marca.
+public struct Rotulo: View {
+    let cuerpo: CGFloat
+    public init(_ cuerpo: CGFloat = 26) { self.cuerpo = cuerpo }
+    public var body: some View {
+        camino(leerTrazo(trazoRotulo)).applying(CGAffineTransform(scaleX: cuerpo / 1000, y: cuerpo / 1000)).fill(Tono.texto)
+            .frame(width: cajaRotulo.width * cuerpo / 1000, height: cajaRotulo.height * cuerpo / 1000).accessibilityElement().accessibilityLabel("Orquesta")
     }
 }
 

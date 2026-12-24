@@ -26,6 +26,26 @@ public struct Fila: ButtonStyle {
         c.label.frame(maxWidth: .infinity, alignment: .leading).background(elegida ? Tono.s2 : c.isPressed || encima ? Tono.s1 : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect).onHover { encima = $0 }
     }
 }
+/// Un botón pequeño de barra (`.tb-btn` y `.chip` de la web): sin fondo hasta que pasas por encima.
+public struct Suave: ViewModifier {
+    let marcado: Bool, lado: CGFloat?
+    @State private var encima = false
+    public init(marcado: Bool = false, lado: CGFloat? = nil) { self.marcado = marcado; self.lado = lado }
+    public func body(content: Content) -> some View {
+        content.padding(.horizontal, lado == nil ? 8 : 0).frame(width: lado, height: lado ?? 28).background(marcado ? Tono.s2 : encima ? Tono.s1 : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect).onHover { encima = $0 }
+    }
+}
+extension View { public func suave(marcado: Bool = false, lado: CGFloat? = nil) -> some View { modifier(Suave(marcado: marcado, lado: lado)) } }
+
+/// Cuánto contexto lleva gastado (`.ring`).
+public struct Anillo: View {
+    let parte: Double, color: Color
+    public init(_ porcentaje: Double, _ color: Color = Tono.t2) { parte = min(1, max(0, porcentaje / 100)); self.color = color }
+    public var body: some View {
+        Circle().stroke(Tono.s3, lineWidth: 2.4).overlay { Circle().trim(from: 0, to: parte).stroke(color, lineWidth: 2.4).rotationEffect(.degrees(-90)) }.frame(width: 9.6, height: 9.6).padding(1.2).accessibilityHidden(true)
+    }
+}
+
 /// La tarjeta de lo que espera tu respuesta.
 public struct Tarjeta<C: View>: View {
     let icono, titulo, nota: String
@@ -84,19 +104,19 @@ public struct ConTope: ViewModifier {
 
 /// Elegir entre dos o tres cosas, a todo el ancho: el del sistema en el iPhone y uno neutro, como el de la web, en el Mac.
 public struct Selector<V: Hashable>: View {
-    let titulo: String, opciones: [(V, String)]
+    let titulo: String, opciones: [(V, String)], estirado: Bool
     @Binding var valor: V
-    public init(_ titulo: String, _ valor: Binding<V>, _ opciones: [(V, String)]) { self.titulo = titulo; _valor = valor; self.opciones = opciones }
+    public init(_ titulo: String, _ valor: Binding<V>, _ opciones: [(V, String)], estirado: Bool = true) { self.titulo = titulo; _valor = valor; self.opciones = opciones; self.estirado = estirado }
     public var body: some View {
         #if os(iOS)
         Picker(titulo, selection: $valor) { ForEach(opciones, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden()
         #else
         HStack(spacing: 2) {
             ForEach(opciones, id: \.0) { v, t in
-                Button { valor = v } label: { Text(t).font(Letra.nota.weight(.medium)).foregroundStyle(v == valor ? Tono.texto : Tono.t2).frame(maxWidth: .infinity).padding(.vertical, 5).background(v == valor ? Tono.s3 : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }
+                Button { valor = v } label: { Text(t).lineLimit(1).fixedSize().font(.system(size: 12.5, weight: v == valor ? .medium : .regular)).foregroundStyle(v == valor ? Tono.texto : Tono.t2).frame(maxWidth: estirado ? .infinity : nil).padding(.horizontal, 9).padding(.vertical, 5).background(v == valor ? Tono.s3 : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityAddTraits(v == valor ? .isSelected : [])
             }
-        }.padding(2).background(Tono.s1, in: .rect(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(titulo)
+        }.padding(2).background(Tono.s1, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.borde) }.accessibilityElement(children: .contain).accessibilityLabel(titulo)
         #endif
     }
 }

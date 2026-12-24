@@ -37,9 +37,12 @@ public func proyectosVisibles(_ ps: [Proyecto], _ sesiones: [Sesion]) -> [Proyec
 }
 
 private let agentes = ["claude": "Claude", "antigravity": "Antigravity", "codex": "Codex", "opencode": "OpenCode"]
+private let cuentasPropias = ["claude": "Tu suscripción", "antigravity": "Cuenta de Google", "codex": "Cuenta de ChatGPT", "opencode": "Modelos de OpenCode"]
 private let proveedores = ["anthropic": "Anthropic", "openrouter": "OpenRouter", "xai": "xAI", "openai": "OpenAI"]
 public func nombreAgente(_ a: String) -> String { agentes[a] ?? a }
 public func nombreProveedor(_ p: String) -> String { proveedores[p] ?? p }
+/// Con qué cuenta trabaja una sesión: la del agente o una clave de API.
+public func cuentaSesion(_ s: Sesion) -> String { s.provider.flatMap { $0.isEmpty ? nil : nombreProveedor($0) } ?? cuentasPropias[s.agent] ?? "Su cuenta" }
 /// Segunda línea de una sesión en reposo: el modelo, la cuenta si es de pago por uso y la rama si es propia.
 public func lineaSesion(_ s: Sesion) -> String {
     let m = s.statusline?.model ?? nombreModelo(s.model)

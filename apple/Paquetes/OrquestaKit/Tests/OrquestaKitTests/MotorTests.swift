@@ -15,6 +15,9 @@ private let entorno = ProcessInfo.processInfo.environment
         #expect(try await api.version().version != nil)
         #expect(try await api.dispositivos().contains { $0.actual && $0.nombre == "Prueba de OrquestaKit" })
         #expect(try await !api.agentes().isEmpty)
+        #expect(try await !api.modelos().isEmpty)
+        let foto = Data((0..<2000).map { UInt8($0 % 251) }), a = try await api.subir(foto, nombre: "mañana & tarde.png", sesion: nil)
+        #expect(a.path.hasSuffix(".png")); #expect(try await api.imagen(a.url) == foto)
 
         let t = Tienda(api: api)
         t.arrancar()

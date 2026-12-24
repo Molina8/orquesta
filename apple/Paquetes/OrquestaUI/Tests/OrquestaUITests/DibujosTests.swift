@@ -4,14 +4,15 @@ import Testing
 @testable import OrquestaUI
 
 @MainActor @Suite("Dibujos") struct DibujosTests {
-    @Test func todosLosSímbolosExisten() {
-        for (nombre, simbolo) in simbolos {
-            #if canImport(UIKit)
-            #expect(UIImage(systemName: simbolo) != nil, "\(nombre): \(simbolo)")
-            #else
-            #expect(NSImage(systemSymbolName: simbolo, accessibilityDescription: nil) != nil, "\(nombre): \(simbolo)")
-            #endif
+    @Test func todosLosIconosSePintan() {
+        #expect(trazosIconos.count > 100)
+        for (n, d) in trazosIconos {
+            let r = camino(leerTrazo(d)).boundingRect
+            #expect(!r.isNull && r.minX > -1 && r.minY > -1 && r.maxX < 25 && r.maxY < 25 && max(r.width, r.height) > 5, "\(n): \(r)")
         }
+        for n in emojis.values { #expect(trazosIconos[n] != nil, "\(n)") }
+        let rotulo = camino(leerTrazo(trazoRotulo)).boundingRect
+        #expect(abs(rotulo.width - cajaRotulo.width) < 80 && abs(rotulo.height - cajaRotulo.height) < 60, "\(rotulo)")
     }
     @Test func losLogotiposCabenEnSuCaja() {
         #expect(marcas.count == 4)

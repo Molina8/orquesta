@@ -7,24 +7,40 @@ struct ListaSesiones: View {
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @AppStorage("agrupar") private var porEstado = false
+    @AppStorage("orden") private var orden = Orden.manual
     @State private var plegadas: Set<String> = []
 
     var body: some View {
-        let l = tienda.ordenadas, proyectos = proyectosVisibles(tienda.proyectos, l), arbol = Arbol(l)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
-                Selector("Agrupar", $porEstado, [(false, "Proyectos"), (true, "Estado")]).padding(.bottom, 8)
-                if !tienda.lista { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                else if porEstado { PorEstado(sesiones: l, proyectos: proyectos) }
-                else {
-                    ForEach(proyectos) { p in
-                        let suyas = l.filter { $0.projectId == p.id }
-                        CabeceraProyecto(p: p, sesiones: suyas)
-                        if !p.collapsed { ForEach(aplanar(arbol.raices(p.id), arbol)) { n in FilaSesion(s: n.s, nivel: n.nivel, hijas: arbol.hijas(n.s.id).count, plegada: plegadas.contains(n.s.id)) { plegadas.formSymmetricDifference([n.s.id]) } } }
+        let rango: (Sesion) -> Int = { tienda.indicador($0).rango }
+        let l = ordenar(tienda.ordenadas, orden, rango: rango), proyectos = ordenar(tienda.proyectos, l, orden, rango: rango), arbol = Arbol(l)
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Selector("Agrupar", $porEstado, [(false, "Proyectos"), (true, "Estado")], estirado: false)
+                Spacer(minLength: 0)
+                Menu {
+                    Picker("Ordenar proyectos", selection: $orden) { ForEach(Orden.allCases, id: \.self) { o in VStack { Text(o.titulo); Text(o.pista) }.tag(o) } }.pickerStyle(.inline)
+                } label: { HStack(spacing: 4) { Icono("sort", 14); Text(orden.titulo) }.font(.system(size: 12.5)).foregroundStyle(Tono.t2).suave() }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Ordenar: \(orden.titulo)")
+                if esMac { Button { app.abrir(.nueva(nil)) } label: { Icono("plus", 16).foregroundStyle(Tono.t2).suave(lado: 28) }.buttonStyle(.plain).help("Nueva sesión (⌘N)").accessibilityLabel("Nueva sesión") }
+            }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !tienda.lista { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                    else if porEstado { PorEstado(sesiones: l, proyectos: proyectos) }
+                    else {
+                        ForEach(proyectos) { p in
+                            let suyas = l.filter { $0.projectId == p.id }
+                            VStack(alignment: .leading, spacing: 0) {
+                                CabeceraProyecto(p: p, sesiones: suyas)
+                                if !p.collapsed { ForEach(aplanar(arbol.raices(p.id), arbol)) { n in FilaSesion(s: n.s, nivel: n.nivel, hijas: arbol.hijas(n.s.id).count, plegada: plegadas.contains(n.s.id)) { plegadas.formSymmetricDifference([n.s.id]) } } }
+                            }
+                            .padding(.top, 3).padding(.bottom, p.collapsed || suyas.isEmpty ? 3 : 9)
+                            .overlay(alignment: .top) { if p.id != proyectos.first?.id { Tono.borde.frame(height: 1) } }
+                        }
+                        if proyectos.isEmpty { Text("Aún no hay proyectos. De momento se crean desde la web.").font(Letra.boton).foregroundStyle(Tono.t2).padding(12) }
                     }
-                    if proyectos.isEmpty { Text("Aún no hay proyectos. De momento se crean desde la web.").font(Letra.boton).foregroundStyle(Tono.t2).padding(12) }
-                }
-            }.padding(.horizontal, 10).padding(.bottom, 20)
+                }.padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 20)
+            }.scrollIndicators(.never)
         }
     }
     private struct Nodo: Identifiable { let s: Sesion; let nivel: Int; var id: String { s.id } }
@@ -57,20 +73,25 @@ private struct CabeceraProyecto: View {
     @Environment(Tienda.self) private var tienda
     /// Con el proyecto plegado, lo más urgente de dentro.
     private var urgente: Punto? { let i = sesiones.map(tienda.indicador); return [Indicador.teNecesita, .fallo, .trabajando, .porRevisar].first(where: i.contains)?.punto }
+    @State private var encima = false
     var body: some View {
-        HStack(spacing: 0) {
-            Button { if sesiones.isEmpty { app.abrir(.nueva(p.id)) } else { plegar() } } label: {
-                HStack(spacing: 8) {
-                    Icono("right").font(Letra.menuda.weight(.semibold)).foregroundStyle(Tono.t3).rotationEffect(.degrees(p.collapsed || sesiones.isEmpty ? 0 : 90)).frame(width: 12)
-                    IconoProyecto(p)
-                    Text(p.name).font(Letra.fila.weight(.semibold)).lineLimit(1)
-                    Spacer(minLength: 4)
+        Button { if sesiones.isEmpty { app.abrir(.nueva(p.id)) } else { plegar() } } label: {
+            HStack(spacing: 7) {
+                Icono("right", 13).foregroundStyle(Tono.t3).rotationEffect(.degrees(p.collapsed ? 0 : 90)).opacity(sesiones.isEmpty ? 0 : 1)
+                IconoProyecto(p)
+                Text(p.name).font(Letra.fila.weight(sesiones.isEmpty ? .medium : .semibold)).foregroundStyle(sesiones.isEmpty ? Tono.t2 : Tono.texto).lineLimit(1)
+                Spacer(minLength: 4)
+                HStack(spacing: 6) {
                     if p.collapsed, let u = urgente { PuntoEstado(u) }
                     if !sesiones.isEmpty { Text("\(sesiones.count)").font(Letra.nota.weight(.medium)).foregroundStyle(Tono.t3).monospacedDigit() }
-                }.padding(.horizontal, 6).padding(.vertical, 7)
-            }.buttonStyle(Fila()).accessibilityValue(p.collapsed ? "Plegado" : "Desplegado")
-            Button { app.abrir(.nueva(p.id)) } label: { Icono("plus").font(Letra.nota).foregroundStyle(Tono.t2).frame(width: 30, height: 30).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Nueva sesión en \(p.name)")
-        }.padding(.top, 6)
+                }.opacity(encima ? 0 : 1).padding(.trailing, esMac ? 0 : 28)
+            }.padding(.leading, 4).padding(.trailing, 6).padding(.vertical, 7)
+        }.buttonStyle(Fila()).accessibilityValue(p.collapsed ? "Plegado" : "Desplegado")
+        .overlay(alignment: .trailing) {
+            // En el Mac, como en la web, sale al pasar por encima.
+            Button { app.abrir(.nueva(p.id)) } label: { Icono("plus", 14).foregroundStyle(Tono.t2).suave(lado: 24) }.buttonStyle(.plain).padding(.trailing, 4).opacity(encima || !esMac ? 1 : 0).help("Nueva sesión aquí").accessibilityLabel("Nueva sesión en \(p.name)")
+        }
+        .onHover { if esMac { encima = $0 } }
         .contextMenu {
             Button("Nueva sesión") { app.abrir(.nueva(p.id)) }
             Button(p.collapsed ? "Desplegar" : "Plegar", action: plegar)
@@ -81,34 +102,50 @@ private struct CabeceraProyecto: View {
 
 struct FilaSesion: View {
     let s: Sesion
-    var nivel = 0, hijas = 0, plegada = false, proyecto: String?
+    /// Lo hondo que está en el árbol de su proyecto; sin él, es una lista suelta (por estado).
+    var nivel: Int?
+    var hijas = 0, plegada = false, proyecto: String?
     var plegar: () -> Void = {}
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     var body: some View {
         let ind = tienda.indicador(s), abierta = app.abierta == .sesion(s.id)
         let borrador = !abierta && s.pending.isEmpty && app.borradores.claves.contains(app.claveBorrador + "/" + s.id)
-        HStack(spacing: 0) {
-            Button { app.abrir(.sesion(s.id)) } label: {
-                HStack(spacing: 10) {
-                    IconoSesion(s, punto: ind.punto, fondo: fondoLista)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            if s.pinned { Icono("pin").font(.system(size: 9)).foregroundStyle(Tono.t3) }
-                            if s.role == "directora" { Icono("batuta").font(Letra.menuda).foregroundStyle(Tono.cola) }
-                            Text(s.name).font(Letra.fila.weight(.medium)).lineLimit(1)
-                        }
-                        Text("\(Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3))\(Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso))\(subtituloSesion(s, ind))").font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
-                    }.foregroundStyle(s.estado == .cerrada ? Tono.t3 : Tono.texto)
-                    Spacer(minLength: 0)
-                    if hijas == 0, ind != .trabajando { TimelineView(.everyMinute) { _ in Text(hace(s.lastActivity)).font(Letra.menuda).foregroundStyle(Tono.t3).monospacedDigit() } }
-                }.padding(.leading, 7 + CGFloat(nivel) * 18).padding(.trailing, 7).padding(.vertical, 6)
-            }.buttonStyle(Fila(elegida: abierta && esMac)).accessibilityIdentifier("sesion-\(s.name)")
+        Button { app.abrir(.sesion(s.id)) } label: {
+            HStack(spacing: 9) {
+                IconoSesion(s, punto: ind.punto, fondo: fondoLista)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        if s.pinned { Icono("pin", 11).foregroundStyle(Tono.t3) }
+                        if s.role == "directora" { Icono("batuta", 12).foregroundStyle(Tono.cola) }
+                        Text(s.name).font(Letra.fila.weight(.medium)).lineLimit(1)
+                    }
+                    Text("\(Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3))\(Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso))\(subtituloSesion(s, ind))").font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
+                }.foregroundStyle(s.estado == .cerrada ? Tono.t3 : Tono.texto)
+                Spacer(minLength: 0)
+                if hijas > 0 { Color.clear.frame(width: 34, height: 1) }
+                else if ind != .trabajando { TimelineView(.everyMinute) { _ in Text(hace(s.lastActivity)).font(Letra.menuda).foregroundStyle(Tono.t3).monospacedDigit() } }
+            }.padding(.leading, 6).padding(.trailing, 7).padding(.vertical, 5)
+        }.buttonStyle(Fila(elegida: abierta && esMac)).accessibilityIdentifier("sesion-\(s.name)")
+        .overlay(alignment: .trailing) {
             if hijas > 0 {
-                Button(action: plegar) { HStack(spacing: 3) { Text("\(hijas)").monospacedDigit(); Icono("right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(plegada ? 0 : 90)) }.font(Letra.nota).foregroundStyle(Tono.t2).frame(minWidth: 30, minHeight: 30).contentShape(.rect) }
+                Button(action: plegar) { HStack(spacing: 2) { Text("\(hijas)").monospacedDigit(); Icono("right", 12).rotationEffect(.degrees(plegada ? 0 : 90)) }.font(Letra.nota).foregroundStyle(Tono.t2).suave() }
                     .buttonStyle(.plain).accessibilityLabel(plegada ? "Ver sus \(hijas) hijas" : "Plegar sus \(hijas) hijas")
             }
-        }.modifier(MenuSesion(s: s, contextual: true))
+        }
+        .padding(.vertical, 1).padding(.leading, nivel.map { 18 + CGFloat($0) * 23 } ?? 0)
+        .background(alignment: .leading) { if let nivel { Ramas(nivel: nivel, elegida: abierta && esMac) } }
+        .modifier(MenuSesion(s: s, sitio: .contextual))
+    }
+}
+/// Las líneas que unen una sesión con su proyecto y con su madre; en la abierta, la marca.
+private struct Ramas: View {
+    let nivel: Int, elegida: Bool
+    var body: some View {
+        ZStack(alignment: .leading) {
+            ForEach(0...nivel, id: \.self) { n in Tono.borde2.frame(width: 1).padding(.leading, 10 + CGFloat(n) * 23) }
+            if elegida { Capsule().fill(Tono.texto).frame(width: 2).padding(.vertical, 7).padding(.leading, 9.5 + CGFloat(nivel) * 23) }
+        }.accessibilityHidden(true)
     }
 }
 #if os(macOS)
@@ -121,7 +158,9 @@ let fondoLista = Tono.fondo
 
 /// Renombrar, fijar, cerrar, archivar y borrar: igual en la lista (menú contextual) y en el chat (botón «Más»).
 struct MenuSesion: ViewModifier {
-    let s: Sesion, contextual: Bool
+    /// Dónde sale el menú: al pulsar con el botón derecho, en la barra del iPhone o al pulsar lo que envuelve.
+    enum Sitio { case contextual, barra, propio }
+    let s: Sesion, sitio: Sitio
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @State private var renombrando = false
@@ -132,8 +171,11 @@ struct MenuSesion: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if contextual { content.contextMenu { opciones } }
-            else { content.toolbar { ToolbarItem(placement: .primaryAction) { Menu { opciones } label: { Label("Más", systemImage: "ellipsis") }.tint(Tono.texto).accessibilityIdentifier("mas") } } }
+            switch sitio {
+            case .contextual: content.contextMenu { opciones }
+            case .propio: Menu { opciones } label: { content }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            case .barra: content.toolbar { ToolbarItem(placement: .primaryAction) { Menu { opciones } label: { Label("Más", systemImage: "ellipsis") }.tint(Tono.texto).accessibilityIdentifier("mas") } }
+            }
         }
         .alert("Renombrar sesión", isPresented: $renombrando) {
             TextField("Nombre", text: $nombre)

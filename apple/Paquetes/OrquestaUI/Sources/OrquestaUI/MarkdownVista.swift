@@ -22,13 +22,13 @@ private struct BloqueVistaMD: View {
     var body: some View {
         switch bloque {
         case .titulo(let n, let t): Text(conEstilo(t)).font(n == 1 ? Letra.titulo : n == 2 ? Letra.chat.weight(.bold) : Letra.chat.weight(.semibold)).foregroundStyle(Tono.fuerte).padding(.top, 4).accessibilityAddTraits(.isHeader)
-        case .parrafo(let t): Text(conEstilo(t)).lineSpacing(3)
+        case .parrafo(let t): Text(conEstilo(t)).lineSpacing(Letra.interlinea)
         case .lista(let l):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(l.puntos.enumerated()), id: \.offset) { n, p in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if let hecho = p.hecho { Image(systemName: hecho ? "checkmark.square" : "square").foregroundStyle(Tono.t2).accessibilityLabel(hecho ? "Hecho" : "Por hacer") }
-                        else { Text(l.desde.map { "\($0 + n)." } ?? "•").foregroundStyle(Tono.t2).monospacedDigit() }
+                        else { Text(l.desde.map { "\($0 + n)." } ?? "•").foregroundStyle(Tono.t3).monospacedDigit() }
                         BloquesMD(bloques: p.bloques, hueco: 5)
                     }
                 }
@@ -43,33 +43,38 @@ private struct BloqueVistaMD: View {
 private struct Codigo: View {
     let lengua, codigo: String
     @State private var copiado = false
+    @State private var encima = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(lengua.isEmpty ? "texto" : lengua)
-                Spacer()
+        ScrollView(.horizontal) { Text(codigo).font(Letra.mono).lineSpacing(2).foregroundStyle(Tono.texto).fixedSize().padding(.horizontal, 12).padding(.vertical, 11) }.scrollIndicators(.never)
+            .frame(maxWidth: .infinity, alignment: .leading).background(Tono.s1, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tono.borde) }
+            // Como la web, sin cabecera: «Copiar» sale al pasar por encima (en el iPhone, siempre).
+            .overlay(alignment: .topTrailing) {
                 Button(copiado ? "Copiado" : "Copiar") { copiar(codigo); copiado = true; Task { try? await Task.sleep(for: .seconds(1.5)); copiado = false } }.buttonStyle(.plain)
-            }.font(Letra.menuda).foregroundStyle(Tono.t2).padding(.horizontal, 12).padding(.vertical, 7)
-            ScrollView(.horizontal) { Text(codigo).font(Letra.mono).foregroundStyle(Tono.codigo).fixedSize().padding([.horizontal, .bottom], 12) }.scrollIndicators(.never)
-        }.background(Tono.s1, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tono.borde) }
+                    .font(Letra.menuda).foregroundStyle(Tono.t2).padding(.horizontal, 7).padding(.vertical, 3).background(Tono.alzado, in: .rect(cornerRadius: 6)).padding(6).opacity(siempre || encima || copiado ? 1 : 0)
+                    .accessibilityLabel(lengua.isEmpty ? "Copiar el código" : "Copiar el código \(lengua)")
+            }
+            .onHover { encima = $0 }
     }
+    #if os(iOS)
+    private let siempre = true
+    #else
+    private let siempre = false
+    #endif
 }
 private struct Tabla: View {
     let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
     private func celda(_ t: [Trozo], _ n: Int) -> some View {
         let l: HorizontalAlignment = switch lados.indices.contains(n) ? lados[n] : .izquierda { case .izquierda: .leading; case .centro: .center; case .derecha: .trailing }
         // Las celdas largas parten línea; la tabla se desplaza de lado si no cabe.
-        return Text(conEstilo(t)).frame(maxWidth: 320, alignment: Alignment(horizontal: l, vertical: .top)).fixedSize(horizontal: false, vertical: true).gridColumnAlignment(l)
+        return Text(conEstilo(t)).frame(maxWidth: 320, alignment: Alignment(horizontal: l, vertical: .top)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: l, vertical: .top)).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }.gridColumnAlignment(l)
     }
     var body: some View {
         ScrollView(.horizontal) {
-            Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 7) {
-                GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0) } }.fontWeight(.semibold)
-                ForEach(Array(filas.enumerated()), id: \.offset) { _, f in
-                    Divider().gridCellUnsizedAxes(.horizontal)
-                    GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } }
-                }
-            }.font(Letra.boton).padding(.vertical, 4)
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0).background(Tono.s1) } }.fontWeight(.semibold)
+                ForEach(Array(filas.enumerated()), id: \.offset) { _, f in GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } } }
+            }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
         }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
 }
