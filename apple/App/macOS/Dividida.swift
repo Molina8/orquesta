@@ -58,7 +58,7 @@ struct Dividida: View {
 }
 
 /// Pone cada cosa en su marco. Con `offset` se verían igual, pero VoiceOver y el desplazamiento las buscarían en otro sitio.
-private struct Marco: LayoutValueKey { static let defaultValue = CGRect.zero }
+private nonisolated struct Marco: LayoutValueKey { static let defaultValue = CGRect.zero }
 private struct Lienzo: Layout {
     func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { p.replacingUnspecifiedDimensions() }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
