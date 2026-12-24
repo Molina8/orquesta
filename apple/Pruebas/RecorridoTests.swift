@@ -116,6 +116,15 @@ final class RecorridoTests: XCTestCase {
         func arrastrar(_ e: XCUIElement, a n: String, _ x: Double, _ y: Double) {
             e.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).press(forDuration: 0.4, thenDragTo: hueco(n).coordinate(withNormalizedOffset: .init(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.6); pausa(1.2)
         }
+        func quitar(_ n: String) {
+            let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch, p = CGPoint(x: b.frame.midX, y: b.frame.midY)
+            if !b.isHittable {
+                // Qué hay ahí, para entenderlo si vuelve a pasar.
+                let encima = app.windows.firstMatch.descendants(matching: .any).allElementsBoundByIndex.filter { $0.frame.contains(p) }.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label) \($0.frame) \($0.isHittable)" }
+                let t = XCTAttachment(string: encima.joined(separator: "\n")); t.name = "encima-\(tema)-\(n)"; t.lifetime = .keepAlways; add(t)
+            }
+            b.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
+        }
         let carrito = "Carrito que no pierde los discos", exportar = "Exportar recetas a PDF", buscador = "Buscador por género y década", modo = "Modo cocina con la pantalla encendida", clave = "Clave del servicio de fotos"
         arrastrar(algo("sesion-\(exportar)"), a: carrito, 0.9, 0.5)
         XCTAssert(hueco(exportar).waitForExistence(timeout: 5), "Debería abrirse a la derecha"); XCTAssertLessThan(hueco(carrito).frame.minX, hueco(exportar).frame.minX); captura("dividida-2", tema)
@@ -133,7 +142,7 @@ final class RecorridoTests: XCTestCase {
         let opcion = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", modo, modo)).firstMatch
         XCTAssert(opcion.waitForExistence(timeout: 5)); opcion.tap()
         XCTAssert(hueco(modo).waitForExistence(timeout: 5), "Deben caber más de cuatro"); pausa(1); captura("dividida-5", tema)
-        for n in [modo, clave] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)); pausa(1) }
+        for n in [modo, clave] { quitar(n) }
         // La cabecera también se arrastra: se cambian el sitio.
         arrastrar(algo("cabecera-\(exportar)"), a: buscador, 0.5, 0.5)
         XCTAssertEqual(hueco(exportar).frame.minX, hueco(carrito).frame.minX, accuracy: 2, "Deberían cambiarse el sitio")
@@ -144,7 +153,7 @@ final class RecorridoTests: XCTestCase {
         // Pulsar en uno lo hace el activo; al quitar los demás, se queda solo.
         hueco(carrito).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); pausa(0.5)
         XCTAssertEqual(algo("mas").label, carrito)
-        for n in [exportar, buscador] { app.buttons["Quitar \(n) de la vista dividida"].firstMatch.tap(); XCTAssert(hueco(n).waitForNonExistence(timeout: 5)); pausa(1) }
+        for n in [exportar, buscador] { quitar(n) }
         XCTAssertFalse(app.buttons["quitar-hueco"].firstMatch.exists); XCTAssertEqual(algo("mas").label, carrito)
     }
     /// Los paneles de la derecha en una sesión normal.
