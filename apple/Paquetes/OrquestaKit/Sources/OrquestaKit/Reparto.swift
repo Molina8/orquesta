@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// Cómo se reparten la ventana los chats que se ven a la vez, como los editores de Visual Studio Code: cada sitio es un chat o
@@ -7,7 +10,7 @@ public indirect enum Reparto: Hashable, Codable, Sendable {
     public enum Lado: Sendable { case izquierda, derecha, arriba, abajo; var eje: Eje { self == .izquierda || self == .derecha ? .fila : .columna }; var antes: Bool { self == .izquierda || self == .arriba } }
     public struct Parte: Hashable, Codable, Sendable { var peso: Double; var de: Reparto }
     /// Lo que separa dos sitios vecinos: se tira de él para agrandar uno.
-    public struct Borde: Hashable, Identifiable, Sendable { let camino: [Int], indice: Int; public let eje: Eje, marco: CGRect; let desde: CGFloat, medidas: [CGFloat], minimos: [CGFloat]; public var id: String { "\(camino)-\(indice)" } }
+    public struct Borde: Equatable, Identifiable, Sendable { let camino: [Int], indice: Int; public let eje: Eje, marco: CGRect; let desde: CGFloat, medidas: [CGFloat], minimos: [CGFloat]; public var id: String { "\(camino)-\(indice)" } }
     case chat(String)
     case grupo(Eje, [Parte])
 
@@ -77,7 +80,7 @@ public indirect enum Reparto: Hashable, Codable, Sendable {
     }
 
     // ---------- medidas ----------
-    public struct Sitio: Hashable, Identifiable, Sendable { public let id: String, marco: CGRect }
+    public struct Sitio: Equatable, Identifiable, Sendable { public let id: String, marco: CGRect }
     /// Dónde va cada chat y dónde están los bordes de los que se puede tirar.
     public func colocar(en zona: CGRect) -> (marcos: [Sitio], bordes: [Borde]) {
         var marcos: [Sitio] = [], bordes: [Borde] = []
@@ -140,11 +143,16 @@ public indirect enum Reparto: Hashable, Codable, Sendable {
     }
     private static func mitad(_ z: CGRect, _ l: Lado) -> CGRect {
         let w = z.width / 2, h = z.height / 2
-        return switch l { case .izquierda: CGRect(x: z.minX, y: z.minY, width: w, height: z.height); case .derecha: CGRect(x: z.minX + w, y: z.minY, width: w, height: z.height); case .arriba: CGRect(x: z.minX, y: z.minY, width: z.width, height: h); case .abajo: CGRect(x: z.minX, y: z.minY + h, width: z.width, height: h) }
+        switch l {
+        case .izquierda: return CGRect(x: z.minX, y: z.minY, width: w, height: z.height)
+        case .derecha: return CGRect(x: z.minX + w, y: z.minY, width: w, height: z.height)
+        case .arriba: return CGRect(x: z.minX, y: z.minY, width: z.width, height: h)
+        case .abajo: return CGRect(x: z.minX, y: z.minY + h, width: z.width, height: h)
+        }
     }
 }
 /// Dónde caería lo que se arrastra. Sin chat, al lado de todos; sin lado, en el sitio de ese chat.
-public struct DondeCae: Hashable, Sendable {
+public struct DondeCae: Equatable, Sendable {
     public let chat: String?, lado: Reparto.Lado?, marco: CGRect
     public init(chat: String?, lado: Reparto.Lado?, marco: CGRect) { self.chat = chat; self.lado = lado; self.marco = marco }
 }
