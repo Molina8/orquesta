@@ -71,6 +71,10 @@ final class RecorridoTests: XCTestCase {
             pausa(1); captura(["responder": "pregunta", "aprobar": "plan"][boton] ?? "secreto", tema)
         }
         volver(); abrirSesion("Buscador por género y década"); pausa(1.5); captura("markdown", tema)
+        // La última celda de la tabla ocupa varias líneas: la fila crece con ella y no se corta ni pisa lo de debajo.
+        let celda = textoCon("con el pulgar"), encima = textoCon("Índice por género y década"), debajo = textoCon("La consulta ya funciona")
+        XCTAssertGreaterThan(celda.frame.height, encima.frame.height * 1.5, "La celda larga debería partir línea")
+        XCTAssertLessThanOrEqual(celda.frame.maxY, debajo.frame.minY, "La tabla corta su última fila: \(celda.frame) \(debajo.frame)")
         volver(); ir("Bots")
         let timbal = algo("bot-Timbal")
         XCTAssert(timbal.waitForExistence(timeout: 10))
@@ -127,6 +131,7 @@ final class RecorridoTests: XCTestCase {
 
     // ---------- ayudas ----------
     @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    @MainActor private func textoCon(_ t: String) -> XCUIElement { app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", t, t)).firstMatch }
     @MainActor private func campo(_ id: String) -> XCUIElement { let c = algo(id); XCTAssert(c.waitForExistence(timeout: 20), id); return c }
     @MainActor private func escribir(_ c: XCUIElement, _ t: String) { XCTAssert(c.waitForExistence(timeout: 10)); c.tap(); c.typeText(t) }
     @MainActor private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
