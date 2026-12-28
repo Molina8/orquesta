@@ -28,7 +28,11 @@ function empezar() {
   e.sessions = leer('ws/sessions.json').list; e.projects = leer('ws/projects.json').list;
   items[n(1)] = leer('ws/snapshot.json').items;
   for (const s of e.sessions) items[s.id] ??= (CHARLAS[s.id] || ['Sigue con «' + s.name + '».', 'De acuerdo. Lo miro y te cuento.']).map((text, i) => ({ id: s.id + '-' + i, ts: (s.lastActivity || Date.now()) - 60000 + i * 20000, kind: i ? 'assistant' : 'user', text, ...(i ? {} : { images: [] }) }));
-  S = { estado: e, items, bots: leer('batutas.json'), dispositivos: [], cuenta: 0 };
+  // Una sesión que ha contestado y tiene dos tareas en segundo plano.
+  Object.assign(e.sessions.find((s) => s.id === n(6)), { bgTasks: 2, tareas: [
+    { id: 'b7x2', tipo: 'shell', estado: 'running', descripcion: 'Comprobar que ninguna receta se corta', comando: 'npm run comprobar -- --todas' },
+    { id: 'b9k4', tipo: 'shell', estado: 'running', descripcion: 'Esperar a las pruebas en el móvil', comando: 'gh run watch --exit-status' }] });
+  S = { estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0 };
 }
 empezar();
 
@@ -107,6 +111,10 @@ const servidor = http.createServer(async (req, res) => {
     x = ruta.match(/^\/api\/sessions\/([^/]+)(?:\/(\w+))?$/);
     const s = x && S.estado.sessions.find((y) => y.id === x[1]);
     if (s && m === 'DELETE') { ACCIONES.archive(s); return responder(200, { ok: true }); }
+    if (s && x[2] === 'tarea') {
+      const id = url.searchParams.get('id'), van = 212 + Math.floor((Date.now() - S.desde) / 1000), l = [...Array(12)].map((_, i) => `${van - 11 + i} de 640 fichas`);
+      return responder(200, id === 'b7x2' ? { ...leer('sesiones-tarea.json'), texto: ['Comprobando las fichas…', ...l].join('\n'), ultima: l.at(-1), desde: S.desde - 12 * 60e3 } : { ruta: '/tmp/x.output', texto: '', recortada: false, ultima: '', desde: S.desde - 40e3 });
+    }
     if (s && x[2] === 'items') return responder(200, { items: [], antes: 0 });
     if (s && m === 'POST' && Object.hasOwn(ACCIONES, x[2])) { ACCIONES[x[2]](s, b); return responder(200, { ok: true }); }
     responder(404, { error: 'La demostración no tiene esto' });

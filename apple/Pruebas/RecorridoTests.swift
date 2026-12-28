@@ -71,6 +71,13 @@ final class RecorridoTests: XCTestCase {
             pausa(1); captura(["responder": "pregunta", "aprobar": "plan"][boton] ?? "secreto", tema)
         }
         volver(); abrirSesion("Buscador por género y década"); pausa(1.5); captura("markdown", tema)
+        // Lo que sigue en segundo plano: qué es, lo último que ha escrito y, al abrirlo, su salida.
+        volver(); abrirSesion("Modo cocina con la pantalla encendida")
+        let tarea = algo("tarea-Comprobar que ninguna receta se corta")
+        XCTAssert(tarea.waitForExistence(timeout: 10)); XCTAssert(textoCon("de 640 fichas").waitForExistence(timeout: 10), "Debería verse lo último que ha escrito")
+        pausa(1); captura("tareas", tema)
+        tarea.tap(); XCTAssert(textoCon("npm run comprobar").waitForExistence(timeout: 10)); XCTAssert(textoCon("Comprobando las fichas").waitForExistence(timeout: 10))
+        pausa(1); captura("tarea-abierta", tema)
         volver(); ir("Bots")
         let timbal = algo("bot-Timbal")
         XCTAssert(timbal.waitForExistence(timeout: 10))
@@ -127,6 +134,7 @@ final class RecorridoTests: XCTestCase {
 
     // ---------- ayudas ----------
     @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    @MainActor private func textoCon(_ t: String) -> XCUIElement { app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", t, t)).firstMatch }
     @MainActor private func campo(_ id: String) -> XCUIElement { let c = algo(id); XCTAssert(c.waitForExistence(timeout: 20), id); return c }
     @MainActor private func escribir(_ c: XCUIElement, _ t: String) { XCTAssert(c.waitForExistence(timeout: 10)); c.tap(); c.typeText(t) }
     @MainActor private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }

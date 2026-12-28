@@ -211,9 +211,13 @@ private struct Cambios: View {
 struct Salida: View {
     let texto: String
     var cabecera: String?
+    var fondo = Tono.s1
+    /// Si no cabe, se abre por el final: lo último que ha escrito.
+    var porElFinal = false
+    var alto: CGFloat = 260
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 6) { if let cabecera { Text(cabecera).foregroundStyle(Tono.texto) }; if !texto.isEmpty { Text(texto).foregroundStyle(Tono.t2) } }.font(Letra.mono).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
-            .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.borde) }
+            .frame(maxHeight: alto).defaultScrollAnchor(porElFinal ? .bottom : .top).fixedSize(horizontal: false, vertical: true).background(fondo, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.borde) }
     }
 }
 private struct DetallePaso: View {
@@ -298,15 +302,5 @@ private struct BarraTareas: View {
                 if abierta { ForEach(tareas) { t in HStack(spacing: 8) { Group { if t.ahora { PuntoEstado(.trabaja) } else { Icono(t.hecha ? "check" : "clock", 13).accessibilityHidden(false).accessibilityLabel(t.hecha ? "Hecha" : "Pendiente") } }.frame(width: 14); Text(t.titulo) }.foregroundStyle(t.ahora ? Tono.texto : t.hecha ? Tono.t3 : Tono.t2) } }
             }.font(Letra.nota).foregroundStyle(Tono.t2).padding(.horizontal, 18).padding(.vertical, 8).frame(maxWidth: anchoColumna + 36)
         }
-    }
-}
-private struct TareasFondo: View {
-    let s: Sesion
-    @State private var abierto = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { abierto.toggle() } label: { HStack(spacing: 8) { Icono("clock"); Text(s.bgTasks == 1 ? "1 tarea sigue en segundo plano" : "\(s.bgTasks) tareas siguen en segundo plano"); if !s.tareas.isEmpty { Icono(abierto ? "down" : "right", 13) } } }.buttonStyle(.plain)
-            if abierto { ForEach(s.tareas) { t in Text([t.descripcion, t.comando, t.herramienta].compactMap { $0 }.first { !$0.isEmpty } ?? "Tarea \(t.id)").padding(.leading, 26) } }
-        }.font(Letra.boton).foregroundStyle(Tono.t2)
     }
 }

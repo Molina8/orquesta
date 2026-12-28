@@ -14,6 +14,7 @@ import Testing
         #expect(try leer(ListaAgentes.self, "agentes").agents.map(\.id) == ["claude", "codex", "antigravity", "opencode"])
         #expect(try leer(ListaModelos.self, "modelos").models.first?.label == "Opus 5.6")
         #expect(try leer(TramoItems.self, "sesiones-items").items.count == 1)
+        #expect(try leer(SalidaTarea.self, "sesiones-tarea").ultima == "212 de 640 fichas")
     }
 
     @Test func bots() throws {

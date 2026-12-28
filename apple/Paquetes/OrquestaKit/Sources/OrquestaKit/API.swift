@@ -144,6 +144,8 @@ public struct ClienteAPI: Sendable {
     public func crearSesion(_ o: JSON) async throws -> Sesion { try await pedir("/api/sessions", "POST", o) }
     public func borrarSesion(_ id: String, forzar: Bool) async throws { _ = try await datos("/api/sessions/" + seguro(id) + (forzar ? "?forzar=1" : ""), "DELETE") }
     public func plegar(_ proyecto: String, _ si: Bool) async throws { _ = try await datos("/api/projects/" + seguro(proyecto), "PATCH", ["collapsed": .bool(si)]) }
+    /// Una tarea en segundo plano: lo que lleva escrito (el final, hasta `max` caracteres), lo último y desde cuándo corre.
+    public func tarea(_ sesion: String, _ id: String, max: Int) async throws -> SalidaTarea { try await pedir("/api/sessions/\(seguro(sesion))/tarea?id=\(seguro(id))&max=\(max)") }
     /// Una acción sobre una sesión: send, stop, decide, rename, pin…
     public func accion(_ sesion: String, _ cual: String, _ cuerpo: JSON = [:]) async throws { _ = try await datos("/api/sessions/\(seguro(sesion))/\(cual)", "POST", cuerpo) }
 

@@ -222,7 +222,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Barra de tareas (todo-list del agente) | `Chat.tsx › TaskBar` | Igual, más una **Live Activity** (§5) | 1 / 4 | Hecho |
 | Indicador de contexto y uso de Claude | `ContextPop.tsx`, `StatusBar.tsx` | Indicador circular nativo; detalle en *popover* | 2 | **En marcha**: el uso y la máquina, en la barra de abajo del Mac, y el contexto de cada sesión en el cuadro de escribir; falta su detalle |
 | Borrador que el agente está escribiendo (texto en vivo) | `Chat.tsx › Borrador` | Igual, con animación de aparición suave | 1 | **En marcha**: se ve en vivo; falta el desvelado palabra a palabra |
-| Tareas en segundo plano: cuáles siguen y lo que llevan escrito (PR #3) | `Chat.tsx › TareasFondo` | Fila plegable con su salida | 2 | **En marcha**: se ven cuáles son; falta su salida |
+| Tareas en segundo plano: cuáles siguen y lo que llevan escrito (PR #3) | `Chat.tsx › TareasFondo` | Tarjeta con una fila por tarea: qué es, cuánto lleva, lo último que ha escrito y, al abrirla, el comando y su salida en vivo | 2 | Hecho |
 | Relevo y conversación anterior tras cambiar de agente | `Chat.tsx › RelevoCard`, `Anterior` | Igual, plegados | 2 | Pendiente |
 | Descargar y compartir los archivos que pasa un agente (PR #24) | `Media.tsx`, `descargar.ts` | `ShareLink` y Quick Look | 2 | Pendiente |
 

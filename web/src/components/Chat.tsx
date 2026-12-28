@@ -1,10 +1,10 @@
 // El chat: tus mensajes, el texto de Claude y filas de actividad plegadas con el "qué".
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons';
-import { act, agentName, api, cargarAnteriores, go, useStore, type Item, type Session } from '../store';
+import { act, agentName, api, cargarAnteriores, go, useStore, type Item, type Session, type TareaFondo } from '../store';
 import { BatutaVacia, EncargosBatuta } from './Batutas';
 import { kTok } from './CambiarAgente';
-import { STATUS_TEXT, etiquetaTarea, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group } from '../util';
+import { STATUS_TEXT, detalleTarea, etiquetaTarea, lleva, ago, buildBlocks, dur, hhmm, indicator, modelName, stepFile, stepText, tasksFrom, tokens, type Block, type Group, type SalidaTarea } from '../util';
 import { Markdown } from './Markdown';
 import { RamaBar } from './Panels';
 import { Thumbs } from './Media';
@@ -221,46 +221,47 @@ function Activity({ g, onPath }: { g: Group; onPath: (p: string) => void }) {
   );
 }
 
-/** Tareas que siguen en segundo plano: cuáles son y, al pulsar una, lo último que ha escrito. */
+/** Lo que sigue en marcha cuando el agente ya ha contestado: qué es, desde cuándo y lo último que ha escrito. */
 function TareasFondo({ s }: { s: Session }) {
-  const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
-  const tareas = s.tareas || [];
-  const n = s.bgTasks;
+  const [todas, setTodas] = useState(false);
+  const tareas = s.tareas || [], n = s.bgTasks;
+  const vistas = todas || tareas.length <= 4 ? tareas : tareas.slice(0, 3);
   return (
-    <div>
-      <button className="ev" style={{ cursor: tareas.length ? 'pointer' : 'default' }} onClick={() => tareas.length && setOpen(!open)} aria-expanded={open}>
-        <Icon n="clock" />{n === 1 ? '1 tarea sigue en segundo plano' : `${n} tareas siguen en segundo plano`}
-        {tareas.length > 0 && <Icon n={open ? 'down' : 'right'} size={13} />}
-      </button>
-      {open && <div className="steps">
-        {tareas.map((t) => {
-          const e = etiquetaTarea(t);
-          return <div key={t.id}>
-            <button className="step" onClick={() => setSel(sel === t.id ? null : t.id)} title={e.detalle || e.titulo}>
-              <span className="st working" style={{ width: 14, height: 14 }} />
-              <span className="sd"><b>{e.titulo}</b> · {e.clase}</span>
-              <span className="res t3" style={{ fontSize: 11.5 }}>{t.id}</span>
-            </button>
-            {sel === t.id && <SalidaTarea s={s} id={t.id} detalle={e.detalle} />}
-          </div>;
-        })}
-      </div>}
+    <div className="fondo">
+      <div className="fondo-h"><b>{n === 1 ? '1 tarea en segundo plano' : `${n} tareas en segundo plano`}</b><span>{agentName(s)} sigue solo cuando {n === 1 ? 'termine' : 'terminen'}</span></div>
+      {vistas.map((t) => <FilaTarea key={t.id} s={s} t={t} />)}
+      {vistas.length < tareas.length && <button className="fondo-mas" onClick={() => setTodas(true)}>Ver {tareas.length - vistas.length} más</button>}
     </div>
   );
 }
 
-function SalidaTarea({ s, id, detalle }: { s: Session; id: string; detalle: string }) {
-  const [r, setR] = useState<{ ruta: string | null; texto: string; recortada: boolean } | null>(null);
-  const cargar = () => api<{ ruta: string | null; texto: string; recortada: boolean }>(`/api/sessions/${s.id}/tarea?id=${encodeURIComponent(id)}`).then(setR).catch(() => setR({ ruta: null, texto: '', recortada: false }));
-  // Mientras está abierta, se actualiza sola cada pocos segundos.
-  useEffect(() => { cargar(); const t = setInterval(cargar, 4000); return () => clearInterval(t); }, [s.id, id]);
+function FilaTarea({ s, t }: { s: Session; t: TareaFondo }) {
+  const [abierta, setAbierta] = useState(false);
+  const [r, setR] = useState<SalidaTarea | null>(null);
+  const e = etiquetaTarea(t);
+  // Se actualiza sola: a menudo si está abierta, y plegada solo lo justo para enseñar la última línea.
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () => { if (!document.hidden) api<SalidaTarea>(`/api/sessions/${s.id}/tarea?id=${encodeURIComponent(t.id)}&max=${abierta ? 16000 : 600}`).then((x) => vivo && setR(x)).catch(() => {}); };
+    cargar(); const reloj = setInterval(cargar, abierta ? 3000 : 8000);
+    return () => { vivo = false; clearInterval(reloj); };
+  }, [s.id, t.id, abierta]);
   const pre = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { const el = pre.current; if (el) el.scrollTop = el.scrollHeight; }, [r?.texto]);
+  useLayoutEffect(() => { const el = pre.current; if (el) el.scrollTop = el.scrollHeight; }, [r?.texto, abierta]);
+  const comando = t.comando || '';
   return (
-    <div className="step-out" ref={pre}>
-      {detalle && <div className="cmdl">$ {detalle}</div>}
-      {!r ? 'Cargando…' : r.texto ? (r.recortada ? '…\n' : '') + r.texto : r.ruta ? 'Todavía no ha escrito nada' : 'Esta tarea no deja una salida que se pueda leer desde aquí'}
+    <div className={'fondo-t' + (abierta ? ' open' : '')}>
+      <button className="fondo-f" onClick={() => setAbierta(!abierta)} aria-expanded={abierta}>
+        <span className="fondo-p"><span className="pt trabaja" /></span>
+        <span className="fondo-q"><span className="fondo-n">{e.titulo}</span><span className={'fondo-u' + (r?.ultima ? ' mono' : '')}>{detalleTarea(e.clase, r)}</span></span>
+        {r?.desde ? <span className="fondo-d">{lleva(Date.now() - r.desde)}</span> : null}
+        <span className="chev"><Icon n="right" /></span>
+      </button>
+      {abierta && <div className="fondo-in">
+        {comando && <><div className="fondo-l">Comando</div><div className="step-out fondo-c">{comando}</div></>}
+        <div className="fondo-l">Salida</div>
+        <div className="step-out" ref={pre}>{!r ? 'Cargando…' : r.texto.trim() ? (r.recortada ? '…\n' : '') + r.texto.trimEnd() : r.ruta ? 'Aún no ha escrito nada. Aquí irá saliendo lo que escriba.' : 'Esta tarea no deja una salida que se pueda leer desde aquí.'}</div>
+      </div>}
     </div>
   );
 }
