@@ -1,6 +1,6 @@
 # Sesiones locales: trabajar en el Mac y mover sesiones entre el Mac y el servidor
 
-> Estado: **propuesta, pendiente de validar**. No hay código todavía. Escrita sobre la versión 1.30.0 (28 de diciembre de 2026).
+> Estado: **validada el 28 de diciembre de 2026**. Escrita sobre la versión 1.30.0. Las fases, en el apartado 8.
 > Amplía la fase 5 de [`plan-migracion-swift.md`](plan-migracion-swift.md).
 > En los ejemplos, «taller» es el servidor.
 
