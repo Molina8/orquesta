@@ -45,6 +45,25 @@ public struct EnCola: Decodable, Identifiable, Hashable, Sendable { public let i
 public struct TareaFondo: Decodable, Identifiable, Hashable, Sendable {
     public let id: String
     public let tipo, estado, descripcion, comando, agente, herramienta: String?
+    public var titulo: String { [descripcion, comando, herramienta].compactMap { $0 }.first { !$0.isEmpty } ?? "Tarea \(id)" }
+    /// De qué clase es, dicho en llano.
+    public var clase: String {
+        let t = tipo ?? "tarea"
+        return (["shell": "Comando", "subagent": "Subagente", "monitor": "Vigilancia", "workflow": "Flujo", "teammate": "Compañero", "cloud session": "Sesión en la nube", "MCP task": "Herramienta"][t] ?? t) + (agente.map { " · " + $0 } ?? "")
+    }
+    /// La segunda línea: lo último que ha escrito o, si aún no hay nada, qué es.
+    public func detalle(_ r: SalidaTarea?) -> String {
+        if let u = r?.ultima, !u.isEmpty { return u }
+        return r?.ruta != nil ? clase + " · aún no ha escrito nada" : clase
+    }
+}
+/// Lo que se sabe de una tarea en segundo plano al preguntar por ella. Un motor anterior no dice desde cuándo ni lo último.
+public struct SalidaTarea: Decodable, Hashable, Sendable {
+    public let ruta, ultima: String?
+    public let texto: String
+    public let recortada: Bool
+    public let desde: Double?
+    public init(ruta: String?, ultima: String?, texto: String, recortada: Bool, desde: Double?) { self.ruta = ruta; self.ultima = ultima; self.texto = texto; self.recortada = recortada; self.desde = desde }
 }
 public struct Opcion: Decodable, Identifiable, Hashable, Sendable {
     public let id, label: String

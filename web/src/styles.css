@@ -194,6 +194,19 @@ code.link { cursor: pointer; } code.link:hover { text-decoration: underline; }
 .step .sd b { color: var(--text); font-weight: 500; }
 .step .ok { color: var(--ok); } .step .ko { color: var(--err); }
 .step-out { margin: 2px 0 6px 30px; font-family: var(--mono); font-size: 11.5px; background: var(--s1); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; white-space: pre-wrap; max-height: 320px; overflow: auto; color: var(--t2); overflow-wrap: anywhere; }
+/* Lo que sigue en segundo plano: una tarjeta con una fila por tarea */
+.fondo { border: 1px solid var(--border); border-radius: 12px; background: var(--s1); overflow: hidden; font-size: 13.5px; }
+.fondo-h { display: flex; flex-wrap: wrap; gap: 2px 9px; align-items: baseline; padding: 9px 12px; } .fondo-h b { font-weight: 600; } .fondo-h span { color: var(--t2); font-size: 12.5px; }
+.fondo-t { border-top: 1px solid var(--border); }
+.fondo-f { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; min-width: 0; } .fondo-f:hover, .fondo-mas:hover { background: var(--s2); }
+.fondo-q { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; } .fondo-q > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fondo-n { font-weight: 500; } .fondo-u { color: var(--t2); font-size: 12.5px; } .fondo-u.mono { font-family: var(--mono); font-size: 11.5px; }
+.fondo-d { color: var(--t2); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+.fondo-f .chev { color: var(--t3); display: flex; flex: none; transition: transform .15s; } .fondo-t.open .chev { transform: rotate(90deg); }
+.fondo-in { padding: 0 12px 10px 38px; } .fondo-l { color: var(--t2); font-size: 12px; margin: 4px 0 3px; }
+.fondo-p { width: 16px; display: grid; place-items: center; flex: none; }
+.fondo-in .step-out { margin: 0 0 6px; background: var(--bg); max-height: 170px; } .fondo-in .step-out.fondo-c { max-height: 90px; }
+.fondo-mas { display: block; width: 100%; text-align: left; padding: 8px 12px 9px 38px; border-top: 1px solid var(--border); color: var(--t2); font-size: 12.5px; }
 .step-out .cmdl { color: var(--text); margin-bottom: 6px; }
 .meta { font-size: 11.5px; color: var(--t3); margin-top: -4px; }
 .ev { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--t2); }

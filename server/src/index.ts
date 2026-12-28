@@ -250,8 +250,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
       case 'convertir': { const p = await S.convertirEnProyecto(s, String(b.nombre || '')); pushProjects(); return json(res, 200, p); }
       case 'start': if (s.status === 'queued') await S.startQueued(s); return json(res, 200, { ok: true });
       case 'context': return json(res, 200, await S.requestContext(s));
-      // Lo que lleva escrito una tarea en segundo plano.
-      case 'tarea': return json(res, 200, await salidaTarea(s.transcript.file || null, url.searchParams.get('id') || ''));
+      // Lo que lleva escrito una tarea en segundo plano, lo último y desde cuándo corre. `max`: cuánto texto hace falta.
+      case 'tarea': return json(res, 200, await salidaTarea(s.transcript.file || null, url.searchParams.get('id') || '', Math.min(16000, Math.max(0, Number(url.searchParams.get('max'))) || 16000)));
       case 'rama': {
         const r = s.rama; if (!r) return json(res, 404, { error: 'Esta sesión no tiene rama propia' });
         if (method === 'GET') return json(res, 200, await branchInfo(r.root, r.dir, r.branch, r.base));

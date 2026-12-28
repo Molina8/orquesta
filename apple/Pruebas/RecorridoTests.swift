@@ -92,6 +92,13 @@ final class RecorridoTests: XCTestCase {
         XCTAssertGreaterThan(celda.frame.height, encima.frame.height * 1.5, "La celda larga debería partir línea")
         // Entre el texto y el párrafo van el margen de la celda (6) y el hueco entre bloques (11).
         XCTAssertGreaterThan(debajo.frame.minY - celda.frame.maxY, 12, "La tabla corta su última fila: \(celda.frame) \(debajo.frame)")
+        // Lo que sigue en segundo plano: qué es, lo último que ha escrito y, al abrirlo, su salida.
+        volver(); abrirSesion("Modo cocina con la pantalla encendida")
+        let tarea = algo("tarea-Comprobar que ninguna receta se corta")
+        XCTAssert(tarea.waitForExistence(timeout: 10)); XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'de 640 fichas'")).firstMatch.waitForExistence(timeout: 10), "Debería verse lo último que ha escrito")
+        pausa(1); XCTAssertFalse(app.buttons["Ir al final"].firstMatch.exists, "Ya está al final"); captura("tareas", tema)
+        tarea.tap(); XCTAssert(textoCon("npm run comprobar").waitForExistence(timeout: 10)); XCTAssert(textoCon("Comprobando las fichas").waitForExistence(timeout: 10))
+        pausa(1); captura("tarea-abierta", tema)
         volver(); ir("Bots")
         let timbal = algo("bot-Timbal")
         XCTAssert(timbal.waitForExistence(timeout: 10))

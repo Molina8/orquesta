@@ -41,24 +41,51 @@ function salidaValida(ruta: string, id: string) {
   return r.startsWith(tmp + path.sep) && path.basename(r) === `${id}.output` && path.basename(path.dirname(r)) === 'tasks';
 }
 
-/** El final de lo que lleva escrito una tarea en segundo plano (como mucho `max` caracteres). */
-export async function salidaTarea(historialFile: string | null, id: string, max = 16000): Promise<{ ruta: string | null; texto: string; recortada: boolean }> {
-  const nada = { ruta: null, texto: '', recortada: false };
-  if (!historialFile || !ID_OK.test(id)) return nada;
+/** Cuándo se lanzó la tarea `id` (la hora de la línea del historial que lo cuenta). */
+function lanzada(historial: string, id: string): number | null {
+  const m = historial.match(new RegExp(`"(?:backgroundTaskId|agentId|taskId)":"${esc(id)}"`));
+  if (!m || m.index === undefined) return null;
+  const fin = historial.indexOf('\n', m.index);
+  try { return Date.parse(JSON.parse(historial.slice(historial.lastIndexOf('\n', m.index) + 1, fin < 0 ? undefined : fin)).timestamp) || null; } catch { return null; }
+}
+
+/** Lo que se vería en la terminal: sin colores, y de lo que se reescribe en la misma línea (barras de progreso), lo último. */
+export function limpiarSalida(t: string) {
+  return t.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .split('\n').map((l) => l.replace(/\r+$/, '').split('\r').pop()).join('\n');
+}
+
+export type SalidaTarea = { ruta: string | null; texto: string; recortada: boolean; desde: number | null; ultima: string };
+/** De cada tarea ya encontrada, dónde escribe y cuándo empezó: no cambia, y así no se relee el historial entero cada vez. */
+const encontradas = new Map<string, { ruta: string | null; desde: number | null }>();
+
+async function encontrar(historialFile: string, id: string) {
+  const clave = historialFile + '\n' + id, ya = encontradas.get(clave);
+  if (ya) return ya;
   let historial = '';
-  try { historial = await fs.promises.readFile(historialFile, 'utf8'); } catch { return nada; }
+  try { historial = await fs.promises.readFile(historialFile, 'utf8'); } catch { return { ruta: null, desde: null }; }
   const ruta = rutaSalida(historial, id);
-  if (!ruta || !salidaValida(ruta, id)) return nada;
+  const x = { ruta: ruta && salidaValida(ruta, id) ? ruta : null, desde: lanzada(historial, id) };
+  if (x.ruta || x.desde) { if (encontradas.size > 500) encontradas.clear(); encontradas.set(clave, x); }
+  return x;
+}
+
+/** El final de lo que lleva escrito una tarea en segundo plano (como mucho `max` caracteres), lo último y desde cuándo corre. */
+export async function salidaTarea(historialFile: string | null, id: string, max = 16000): Promise<SalidaTarea> {
+  const nada = { ruta: null, texto: '', recortada: false, desde: null, ultima: '' };
+  if (!historialFile || !ID_OK.test(id)) return nada;
+  const { ruta, desde } = await encontrar(historialFile, id);
+  if (!ruta) return { ...nada, desde };
   let fh: fs.promises.FileHandle | null = null;
   try {
     fh = await fs.promises.open(ruta, 'r');
     const { size } = await fh.stat();
-    const desde = Math.max(0, size - max * 4);
-    const buf = Buffer.alloc(size - desde);
-    await fh.read(buf, 0, buf.length, desde);
-    let texto = buf.toString('utf8');
-    const recortada = desde > 0 || texto.length > max;
+    const inicio = Math.max(0, size - max * 4);
+    const buf = Buffer.alloc(size - inicio);
+    await fh.read(buf, 0, buf.length, inicio);
+    let texto = limpiarSalida(buf.toString('utf8'));
+    const recortada = inicio > 0 || texto.length > max;
     if (texto.length > max) texto = texto.slice(-max);
-    return { ruta, texto, recortada };
-  } catch { return { ruta, texto: '', recortada: false }; } finally { await fh?.close(); }
+    return { ruta, texto, recortada, desde, ultima: (texto.trimEnd().split('\n').pop() || '').trim().slice(-300) };
+  } catch { return { ...nada, ruta, desde }; } finally { await fh?.close(); }
 }

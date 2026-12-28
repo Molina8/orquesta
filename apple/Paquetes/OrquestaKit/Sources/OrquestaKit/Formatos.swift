@@ -33,6 +33,11 @@ public func hace(_ ms: Double?, ahora: Double = ahoraMs) -> String {
     if let ayer = cal.date(byAdding: .day, value: -1, to: hoy), cal.isDate(d, inSameDayAs: ayer) { return "ayer" }
     return fecha(ms, s < 6 * 86400 ? "EEE" : "d MMM")
 }
+/// Cuánto lleva en marcha: «40 s», «12 min», «1 h 5 min».
+public func lleva(_ ms: Double) -> String {
+    let s = max(1, Int(ms / 1000)), m = s / 60
+    return s < 60 ? "\(s) s" : m < 60 ? "\(m) min" : "\(m / 60) h" + (m % 60 > 0 ? " \(m % 60) min" : "")
+}
 public func duracion(_ ms: Double) -> String {
     let s = max(1, Int((ms / 1000).rounded()))
     if s < 60 { return "\(s) s" }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destinoEnlace, etiquetaTarea } from '../src/util.ts';
+import { destinoEnlace, detalleTarea, etiquetaTarea, lleva } from '../src/util.ts';
 
 test('destinoEnlace: lo de internet sale al navegador; una web local del servidor, a la vista previa', () => {
   assert.deepEqual(destinoEnlace('https://github.com/x/y/pull/3'), { tipo: 'fuera', url: 'https://github.com/x/y/pull/3' });
@@ -26,4 +26,16 @@ test('etiquetaTarea: qué es cada tarea en segundo plano, dicho en llano', () =>
   assert.deepEqual(etiquetaTarea({ id: 'm1', tipo: 'MCP task', estado: 'running', descripcion: '', herramienta: 'orquesta · crear_sesion' }),
     { titulo: 'orquesta · crear_sesion', clase: 'Herramienta', detalle: '' });
   assert.deepEqual(etiquetaTarea({ id: 'x', tipo: 'rarísima', estado: '', descripcion: '' }), { titulo: 'Tarea x', clase: 'rarísima', detalle: '' });
+});
+
+test('detalleTarea: lo último que ha escrito o, si no hay nada, qué es', () => {
+  const r = { ruta: '/t/b1.output', texto: '', recortada: false };
+  assert.equal(detalleTarea('Comando', null), 'Comando');
+  assert.equal(detalleTarea('Comando', { ...r, ultima: '12 de 40 pruebas' }), '12 de 40 pruebas');
+  assert.equal(detalleTarea('Comando', { ...r, ultima: '' }), 'Comando · aún no ha escrito nada');
+  assert.equal(detalleTarea('Subagente', { ...r, ruta: null }), 'Subagente');
+});
+
+test('lleva: cuánto lleva en marcha, sin segundos que bailen', () => {
+  assert.deepEqual([0, 40e3, 60e3, 12 * 60e3 + 59e3, 3600e3, 65 * 60e3].map(lleva), ['1 s', '40 s', '1 min', '12 min', '1 h', '1 h 5 min']);
 });

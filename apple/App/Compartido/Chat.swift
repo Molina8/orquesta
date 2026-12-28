@@ -73,7 +73,10 @@ struct ChatVista: View {
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
             // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
-            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+            if v.contenido != antes.contenido || v.alto != antes.alto {
+                if abajo { if !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+                else if v.falta <= 60 { abajo = true } // al abrirse, las medidas van llegando: puede acabar abajo sin que nadie lo mueva
+            }
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
         }
@@ -94,9 +97,9 @@ struct ChatVista: View {
 /// Por dónde va el desplazamiento del chat.
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
-    init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom }
-    /// Cuánto falta para llegar al final.
-    var falta: CGFloat { contenido - y - alto }
+    /// Cuánto falta para llegar al final, sin contar lo que tapan las barras (en el iPhone, el chat pasa por debajo de la de arriba).
+    let falta: CGFloat
+    init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom; falta = g.contentSize.height - g.visibleRect.maxY }
 }
 
 private struct Vacio: View {
@@ -211,9 +214,13 @@ private struct Cambios: View {
 struct Salida: View {
     let texto: String
     var cabecera: String?
+    var fondo = Tono.s1
+    /// Si no cabe, se abre por el final: lo último que ha escrito.
+    var porElFinal = false
+    var alto: CGFloat = 260
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 6) { if let cabecera { Text(cabecera).foregroundStyle(Tono.texto) }; if !texto.isEmpty { Text(texto).foregroundStyle(Tono.t2) } }.font(Letra.mono).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
-            .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.borde) }
+            .frame(maxHeight: alto).defaultScrollAnchor(porElFinal ? .bottom : .top).fixedSize(horizontal: false, vertical: true).background(fondo, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.borde) }
     }
 }
 private struct DetallePaso: View {
@@ -298,15 +305,5 @@ private struct BarraTareas: View {
                 if abierta { ForEach(tareas) { t in HStack(spacing: 8) { Group { if t.ahora { PuntoEstado(.trabaja) } else { Icono(t.hecha ? "check" : "clock", 13).accessibilityHidden(false).accessibilityLabel(t.hecha ? "Hecha" : "Pendiente") } }.frame(width: 14); Text(t.titulo) }.foregroundStyle(t.ahora ? Tono.texto : t.hecha ? Tono.t3 : Tono.t2) } }
             }.font(Letra.nota).foregroundStyle(Tono.t2).padding(.horizontal, 18).padding(.vertical, 8).frame(maxWidth: anchoColumna + 36)
         }
-    }
-}
-private struct TareasFondo: View {
-    let s: Sesion
-    @State private var abierto = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { abierto.toggle() } label: { HStack(spacing: 8) { Icono("clock"); Text(s.bgTasks == 1 ? "1 tarea sigue en segundo plano" : "\(s.bgTasks) tareas siguen en segundo plano"); if !s.tareas.isEmpty { Icono(abierto ? "down" : "right", 13) } } }.buttonStyle(.plain)
-            if abierto { ForEach(s.tareas) { t in Text([t.descripcion, t.comando, t.herramienta].compactMap { $0 }.first { !$0.isEmpty } ?? "Tarea \(t.id)").padding(.leading, 26) } }
-        }.font(Letra.boton).foregroundStyle(Tono.t2)
     }
 }

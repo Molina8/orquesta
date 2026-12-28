@@ -9,6 +9,7 @@ Un ejemplo JSON por cada respuesta y mensaje que usan las apps nativas. La **for
 | `dispositivos.json` | `GET /api/dispositivos` (y lo que responde `DELETE /api/dispositivos/:id`) |
 | `sesion.json` | `POST /api/sessions` |
 | `sesiones-items.json` | `GET /api/sessions/:id/items?antes=<id>` |
+| `sesiones-tarea.json` | `GET /api/sessions/:id/tarea?id=<tarea>&max=<caracteres>`: una tarea en segundo plano |
 | `modelos.json`, `agentes.json` | `GET /api/models`, `GET /api/agentes` |
 | `batutas.json`, `batutas-chat.json` | `GET /api/batutas`, `POST /api/batutas/:id/chat` |
 | `error.json`, `ok.json` | Cualquier error, y las acciones que no devuelven nada |

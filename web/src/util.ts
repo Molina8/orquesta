@@ -24,6 +24,18 @@ export function etiquetaTarea(t: TareaFondo) {
   return { titulo, clase, detalle: t.comando && t.comando !== titulo ? t.comando : '' };
 }
 
+/** Lo que se sabe de una tarea al preguntar por ella. */
+export type SalidaTarea = { ruta: string | null; texto: string; recortada: boolean; desde?: number | null; ultima?: string };
+/** La segunda línea de una tarea: lo último que ha escrito o, si aún no hay nada, qué es. */
+export function detalleTarea(clase: string, r: SalidaTarea | null) {
+  return r?.ultima ? r.ultima : r?.ruta ? `${clase} · aún no ha escrito nada` : clase;
+}
+/** Cuánto lleva en marcha: «40 s», «12 min», «1 h 5 min». */
+export function lleva(ms: number) {
+  const s = Math.max(1, Math.floor(ms / 1000)), m = Math.floor(s / 60);
+  return s < 60 ? `${s} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
 export const base = (p: string) => (p || '').split('/').filter(Boolean).pop() || p;
 
 /** "claude-opus-5-5" → "Opus 5.5" sin listas fijas de modelos. */

@@ -56,6 +56,19 @@ import Testing
         #expect(tareas(de: [paso("a", "TodoWrite", ["todos": .lista([.objeto(["content": .texto("Z"), "status": .texto("pending")])])])]).first?.titulo == "Z")
     }
 
+    @Test func tareasEnSegundoPlano() throws {
+        func t(_ j: String) throws -> TareaFondo { try JSONDecoder().decode(TareaFondo.self, from: Data(j.utf8)) }
+        let c = try t(#"{"id":"b1","tipo":"shell","estado":"running","descripcion":"Pasar las pruebas","comando":"npm test"}"#)
+        #expect(c.titulo == "Pasar las pruebas"); #expect(c.clase == "Comando")
+        #expect(c.detalle(nil) == "Comando")
+        #expect(c.detalle(.init(ruta: "/t/b1.output", ultima: "", texto: "", recortada: false, desde: nil)) == "Comando · aún no ha escrito nada")
+        #expect(c.detalle(.init(ruta: "/t/b1.output", ultima: "12 de 40", texto: "12 de 40", recortada: false, desde: nil)) == "12 de 40")
+        let a = try t(#"{"id":"a1","tipo":"subagent","estado":"running","descripcion":"","agente":"Explore"}"#)
+        #expect(a.titulo == "Tarea a1"); #expect(a.clase == "Subagente · Explore")
+        // Un motor anterior no manda ni desde cuándo ni lo último.
+        #expect(try JSONDecoder().decode(SalidaTarea.self, from: Data(#"{"ruta":null,"texto":"","recortada":false}"#.utf8)).desde == nil)
+        #expect([0, 40e3, 60e3, 779e3, 3600e3, 3900e3].map(lleva) == ["1 s", "40 s", "1 min", "12 min", "1 h", "1 h 5 min"])
+    }
     @Test func elResumenFinalSeSepara() {
         #expect(separarResumen("Hecho.\n\n**Resumen:** todo bien").resumen == "todo bien")
         #expect(separarResumen("Hecho.\n\n**Resumen:** todo bien").antes == "Hecho.")

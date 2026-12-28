@@ -7,6 +7,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { arrancarMotor, type Motor } from './motor.ts';
 import { Transcript } from '../src/transcript.ts';
+import { salidaTarea } from '../src/tareas.ts';
 
 const DIR = path.resolve(import.meta.dirname, '..', '..', 'api', 'contrato');
 const ejemplo = (f: string) => JSON.parse(fs.readFileSync(path.join(DIR, f + '.json'), 'utf8'));
@@ -111,6 +112,13 @@ test('los mensajes del chat salen del transcript con la forma de los ejemplos', 
   const ejemplos = [...ejemplo('ws/snapshot').items, ...ejemplo('ws/items').items];
   assert.deepEqual([...new Set(t.visible.map((i) => i.kind))].sort(), ['assistant', 'event', 'tool', 'user']);
   for (const i of t.visible) assert.deepEqual(faltas(ejemplos.filter((e: any) => e.kind === i.kind), JSON.parse(JSON.stringify(i)), i.kind), []);
+});
+
+test('una tarea en segundo plano tiene la forma del ejemplo', async () => {
+  const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'orq-contrato-')), 'tasks'), salida = path.join(d, 'b1.output'), f = path.join(d, 'a.jsonl');
+  fs.mkdirSync(d); fs.writeFileSync(salida, 'hola\n');
+  fs.writeFileSync(f, JSON.stringify({ toolUseResult: { backgroundTaskId: 'b1', backgroundOutputPath: salida }, timestamp: '2025-12-17T10:00:00Z' }) + '\n');
+  igualForma('sesiones-tarea', await salidaTarea(f, 'b1'));
 });
 
 test('los ejemplos no llevan datos de verdad', () => {
