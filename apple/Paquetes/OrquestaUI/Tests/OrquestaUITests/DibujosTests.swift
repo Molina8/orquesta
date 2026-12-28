@@ -41,3 +41,17 @@ import Testing
     }
     #endif
 }
+
+#if os(macOS)
+@Suite("Tamaño") struct AumentoTests {
+    @Test func seAmpliaConTopeYSeRecuerda() throws {
+        let nombre = "prueba-aumento-\(UUID().uuidString)", d = try #require(UserDefaults(suiteName: nombre))
+        defer { d.removePersistentDomain(forName: nombre) }
+        let a = Aumento(d); #expect(a.escala == 1)
+        a.acercar(); a.acercar(); #expect(a.escala == 1.2); #expect(Aumento(d).escala == 1.2)
+        for _ in 0..<20 { a.acercar() }; #expect(a.escala == Aumento.maximo)
+        for _ in 0..<20 { a.alejar() }; #expect(a.escala == Aumento.minimo)
+        a.normal(); #expect(Aumento(d).escala == 1)
+    }
+}
+#endif

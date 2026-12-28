@@ -42,9 +42,25 @@ final class RecorridoTests: XCTestCase {
         // La barra de arriba: se pulsa y la ventana se mueve desde ella.
         let lateral = app.buttons["lateral"].firstMatch
         lateral.tap(); XCTAssert(carrito.waitForNonExistence(timeout: 5), "La lista debería ocultarse"); lateral.tap(); XCTAssert(carrito.waitForExistence(timeout: 5))
-        let ventana = app.windows.firstMatch, antes = ventana.frame, agarre = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
+        // ⌘+ lo hace todo más grande, ⌘− más pequeño y ⌘0 lo deja como venía.
+        let normal = carrito.frame.height
+        for _ in 0..<3 { app.typeKey("+", modifierFlags: .command) }
+        pausa(1); XCTAssertGreaterThan(carrito.frame.height, normal + 3, "⌘+ debería ampliar"); captura("ampliada", tema)
+        app.typeKey("0", modifierFlags: .command); pausa(0.5); XCTAssertEqual(carrito.frame.height, normal, accuracy: 0.5, "⌘0 debería volver al tamaño normal")
+        app.typeKey("-", modifierFlags: .command); pausa(0.5); XCTAssertLessThan(carrito.frame.height, normal, "⌘− debería reducir"); app.typeKey("0", modifierFlags: .command)
+        // Más pequeña que la pantalla, para que tenga adónde agrandarse y adónde volver.
+        let ventana = app.windows.firstMatch, entera = ventana.frame
+        let esquina = ventana.coordinate(withNormalizedOffset: .init(dx: 1, dy: 1)).withOffset(.init(dx: -3, dy: -3))
+        esquina.press(forDuration: 0.3, thenDragTo: esquina.withOffset(.init(dx: -120, dy: -80))); pausa(0.5)
+        XCTAssertLessThan(ventana.frame.width, entera.width, "La ventana debería encoger")
+        let antes = ventana.frame, agarre = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
         agarre.press(forDuration: 0.3, thenDragTo: agarre.withOffset(.init(dx: 40, dy: 30))); pausa(0.5)
         XCTAssertNotEqual(ventana.frame.origin, antes.origin, "La ventana debería moverse")
+        // Con doble clic se agranda, y con otro vuelve a como estaba.
+        let movida = ventana.frame
+        agarre.doubleClick(); pausa(1.5); XCTAssertNotEqual(ventana.frame, movida, "Con doble clic debería agrandarse")
+        agarre.doubleClick(); pausa(1.5); XCTAssertEqual(ventana.frame, movida, "Con otro doble clic debería volver a su sitio")
+        agarre.doubleClick(); pausa(1) // y el resto, con la pantalla entera
         #endif
 
         // Permiso: se concede y el agente sigue.

@@ -271,6 +271,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Recetas y tareas programadas | `Recetas.tsx`, `rutinas.ts` | Formularios nativos con selector de hora | 3 | Pendiente |
 | Página «Rutinas»: las de todos los bots, con su próxima vez, pausarlas o lanzarlas, y las ya hechas (PR #31) | `Batutas.tsx`, `batutas-util.ts › rutinasProgramadas` | Sección propia en Bots | 3 | Pendiente |
 | Parte de la mañana | `/api/brief`, `/api/parte` | Pantalla de resumen + **widget** + aviso a la hora elegida | 3 | Pendiente |
+| Ampliar y reducir (en la web, el zoom del navegador) | — | ⌘+, ⌘− y ⌘0 en el Mac, y en el menú Visualización; en el iPhone, el tamaño de texto del sistema | 1 | Hecho |
 | Paleta de órdenes (⌘K) | `Palette.tsx` | En Mac: paleta propia **y** todo en la barra de menús con atajos (`CommandMenu`); en iPad con teclado: atajos; en iPhone: Spotlight y Atajos | 2 | Pendiente |
 
 ### 4.8 Batutas (bots)

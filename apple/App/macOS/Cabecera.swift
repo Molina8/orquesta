@@ -27,7 +27,7 @@ struct Cabecera: View {
             }.padding(.horizontal, 12)
         }
         .foregroundStyle(Tono.t2).frame(height: Self.alto)
-        .background { Tono.lateral.contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true) }
+        .background { Tono.lateral; Agarre() }
         .overlay(alignment: .bottom) { Tono.borde.frame(height: 1) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in completa = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in completa = false }
@@ -38,9 +38,9 @@ struct Cabecera: View {
             let bot = tienda.bots?.first { $0.id == s.batutaId }
             HStack(spacing: 9) {
                 if let bot { Muneco(bot, pose: .reposo, lado: 24) } else { IconoSesion(s, punto: nil, lado: 20) }
-                Text(s.name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Tono.texto).lineLimit(1).contentShape(.rect)
+                Text(s.name).font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).lineLimit(1).contentShape(.rect)
                     .modifier(MenuSesion(s: s, sitio: .propio)).help("Renombrar, fijar, archivar…").accessibilityIdentifier("mas").layoutPriority(1)
-                if bot == nil, let p = tienda.proyectos.first(where: { $0.id == s.projectId }) { Text("· \(p.name)").font(.system(size: 13.5)).foregroundStyle(Tono.t3).lineLimit(1) }
+                if bot == nil, let p = tienda.proyectos.first(where: { $0.id == s.projectId }) { Text("· \(p.name)").font(Letra.de(13.5)).foregroundStyle(Tono.t3).lineLimit(1).allowsHitTesting(false) }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 5) { Text(nombreAgente(s.agent)); Text("·").foregroundStyle(Tono.t3); Text(cuentaSesion(s)) }.fixedSize()
                         .font(Letra.nota.weight(.medium)).foregroundStyle(Tono.t2).padding(.horizontal, 8).padding(.vertical, 3).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.s2) }
@@ -48,7 +48,7 @@ struct Cabecera: View {
                     Color.clear.frame(width: 0, height: 0)
                 }
             }
-        } else if case .nueva = app.abierta { Text("Nueva sesión").font(.system(size: 13.5, weight: .medium)).foregroundStyle(Tono.texto) }
+        } else if case .nueva = app.abierta { Text("Nueva sesión").font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).allowsHitTesting(false) }
     }
 
     /// Código o bots (`.modo`). Si un bot te necesita mientras estás en lo otro, lo dice el punto azul.
@@ -66,6 +66,24 @@ struct Cabecera: View {
         private func boton(_ s: Seccion, _ icono: String, _ ayuda: String) -> some View {
             Button { app.seccion = s } label: { Icono(icono, 18).foregroundStyle(app.seccion == s ? Tono.texto : Tono.t3).frame(width: 36, height: 28).background(app.seccion == s ? Tono.s3 : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect) }
                 .buttonStyle(.plain).help(ayuda).accessibilityLabel(s.rawValue).accessibilityIdentifier("modo-\(s.rawValue)").accessibilityAddTraits(app.seccion == s ? .isSelected : [])
+        }
+    }
+}
+
+/// Lo que queda libre en la barra se comporta como la de cualquier ventana: arrastrar la mueve y el doble clic hace lo que tengas elegido en
+/// Ajustes del Sistema › Escritorio y Dock (agrandar, minimizar o nada).
+private struct Agarre: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Vista() }
+    func updateNSView(_ v: NSView, context: Context) {}
+    private final class Vista: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "None": break
+            case "Minimize": window?.performMiniaturize(nil)
+            default: window?.performZoom(nil)
+            }
         }
     }
 }

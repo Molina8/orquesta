@@ -26,7 +26,7 @@ struct NuevaVista: View {
                 VStack(spacing: 8) {
                     Marca(agente).foregroundStyle(Tono.agente(agente)).frame(width: 36, height: 36).frame(width: 64, height: 64).background(Tono.s2, in: .rect(cornerRadius: 16))
                     Text(nombreAgente(agente)).font(Letra.titulo).foregroundStyle(Tono.fuerte).padding(.top, 6)
-                    Text(p.map { rutaCorta($0.path) } ?? "En una carpeta propia, sin proyecto").font(.system(size: 12.5)).foregroundStyle(Tono.t2).padding(.bottom, 6)
+                    Text(p.map { rutaCorta($0.path) } ?? "En una carpeta propia, sin proyecto").font(Letra.de(12.5)).foregroundStyle(Tono.t2).padding(.bottom, 6)
                     eleccion("Dónde", $donde) { ForEach(reales) { Text($0.name).tag($0.id) }; Divider(); Text("Chat suelto, sin proyecto").tag(idChats) } etiqueta: {
                         if let p { IconoProyecto(p); Text(p.name) } else { Icono("message", 15); Text("Chat suelto, sin proyecto") }
                     }
