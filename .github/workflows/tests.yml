@@ -34,3 +34,18 @@ jobs:
       - run: npm test
       - if: matrix.parte == 'web'
         run: npm run build
+
+  # De un Mac vacío a Orquesta en marcha, y otra vez apagada, como lo hace la app al encender «Trabajar en este Mac».
+  instalar-mac:
+    name: Instalar en un Mac
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+      - run: bash scripts/probar-instalar-mac.sh
+        env:
+          ORQ_GIT: ${{ github.workspace }}
+          ORQ_RAMA: ${{ github.head_ref || github.ref_name }}

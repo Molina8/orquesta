@@ -482,7 +482,7 @@ S.bus.on('finished', (s: S.Session) => {
   const summary = (last.match(/\*\*Resumen:?\*\*:?\s*([\s\S]+)/)?.[1] || last).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
   setTimeout(() => { if (!watched(s.id) && s.status === 'idle') push({ title: `${s.row.name} ha terminado`, body: summary.slice(0, 180) || 'Listo para que lo revises', url: `/#/s/${s.id}`, tag: s.id }); }, 2000);
 });
-S.bus.on('brake', (on: boolean, reason: string) => { if (on && reason.startsWith('La RAM') && aviso('servidor')) push({ title: 'Servidor al límite', body: reason, url: '/#/servidor', tag: 'servidor' }); });
+S.bus.on('brake', (on: boolean, reason: string) => { if (on && /^(La RAM|El Mac)/.test(reason) && aviso('servidor')) push({ title: 'Servidor al límite', body: reason, url: '/#/servidor', tag: 'servidor' }); });
 S.bus.on('gestor', (text: string) => { if (aviso('servidor')) push({ title: 'Gestor de memoria', body: text, url: '/#/ajustes/monitor', tag: 'gestor' }); });
 S.bus.on('usage', (k: 'h5' | 'd7', v: number, agente = 'claude') => { if (aviso('uso')) push({ title: `Uso de ${agente === 'antigravity' ? 'Antigravity' : 'Claude'} alto`, body: `Llevas el ${Math.round(v)} % ${k === 'h5' ? 'de la ventana de 5 horas' : 'del límite semanal'}.`, url: '/#/servidor', tag: `uso-${agente}-${k}` }); });
 S.bus.on('push', (s: S.Session, text: string) => push({ title: s.row.name, body: text, url: `/#/s/${s.id}`, tag: s.id + 'a' }));
