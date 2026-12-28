@@ -18,8 +18,10 @@ test('planActualizacion: solo con el repositorio limpio y en main, y con los pas
   const dir = fs.mkdtempSync(path.join(process.env.ORQ_DATA!, 'repo-'));
   const git = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
   git('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'a'), '1'); git('add', '.'); git('commit', '-qm', 'x');
-  const plan = planActualizacion(dir);
+  const plan = planActualizacion(dir, false);
   for (const paso of ['pull --ff-only', 'server && npm install', 'web && npm install && npm run build', 'systemctl --user restart orquesta']) assert.ok(plan.includes(paso), paso);
+  const mac = planActualizacion(dir, true);
+  assert.ok(mac.endsWith('launchctl kickstart -k gui/$(id -u)/app.orquesta.motor') && !mac.includes('systemctl'), mac);
   fs.writeFileSync(path.join(dir, 'nuevo-sin-seguir'), '');
   assert.doesNotThrow(() => planActualizacion(dir), 'los archivos sin seguir no molestan');
   fs.writeFileSync(path.join(dir, 'a'), '2');

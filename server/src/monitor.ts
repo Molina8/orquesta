@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CFG, DATA, HOME } from './config.ts';
 import { aSalvar, cargarHistorial, esRango, guardarHistorial, nivelRam, puntosDe, RANGOS, type Nivel, type Point } from './freno.ts';
+import { MAC, carpetasMac, presionMac, procesosMac } from './mac.ts';
 import { systemStats } from './system.ts';
 import type { Raiz } from './procesos.ts';
 import { estadoGestor, frenoGestor } from './gestor.ts';
@@ -14,7 +15,8 @@ const TICK = 100; // ticks de reloj por segundo en Linux
 const PAGE = 4096;
 
 type Proc = { pid: number; ppid: number; comm: string; cpu: number; rss: number; start: number };
-function readProcs(): Map<number, Proc> {
+async function readProcs(): Promise<Map<number, Proc>> {
+  if (MAC) return new Map((await procesosMac()).map((p) => [p.pid, { pid: p.pid, ppid: p.ppid, comm: p.comm, cpu: p.cpu * TICK, rss: p.rss, start: p.desde }]));
   const out = new Map<number, Proc>();
   for (const d of fs.readdirSync('/proc')) {
     if (!/^\d+$/.test(d)) continue;
@@ -29,7 +31,7 @@ function readProcs(): Map<number, Proc> {
   return out;
 }
 
-let lastProcs = readProcs();
+let lastProcs = await readProcs();
 let lastAt = Date.now();
 export type SessionUse = { id: string; name: string; status: string; rss: number; cpu: number; procs: number; idleFor: number | null };
 export type OtherClaude = { pid: number; rss: number; cpu: number; cwd: string | null; since: number };
@@ -45,7 +47,7 @@ const descendants = (root: number, kids: Map<number, number[]>) => {
 };
 
 async function sample() {
-  const procs = readProcs();
+  const procs = await readProcs();
   const now = Date.now();
   const dt = (now - lastAt) / 1000;
   const kids = new Map<number, number[]>();
@@ -81,18 +83,18 @@ async function sample() {
   }
   // Otros Claude Code de este usuario (terminal, VS Code, esta propia conversación…), fuera de Orquesta.
   const others: OtherClaude[] = [];
-  const uptime = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
-  for (const p of procs.values()) {
-    if (owned.has(p.pid) || p.comm !== 'claude') continue;
-    if (procs.get(p.ppid)?.comm === 'claude') continue; // solo el proceso principal
-    let cwd: string | null = null; try { cwd = fs.readlinkSync(`/proc/${p.pid}/cwd`); } catch { /* de otro usuario */ }
+  const uptime = MAC ? 0 : Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
+  const fuera = [...procs.values()].filter((p) => p.comm === 'claude' && !owned.has(p.pid) && procs.get(p.ppid)?.comm !== 'claude'); // solo el proceso principal
+  const carpetas = MAC ? await carpetasMac(fuera.map((p) => p.pid)) : null;
+  for (const p of fuera) {
+    let cwd: string | null = carpetas?.get(p.pid) ?? null; if (!carpetas) try { cwd = fs.readlinkSync(`/proc/${p.pid}/cwd`); } catch { /* de otro usuario */ }
     if (!cwd) continue;
     const tree = descendants(p.pid, kids);
     others.push({
       pid: p.pid, cwd: cwd.replace(HOME, '~'),
       rss: tree.reduce((a, x) => a + (procs.get(x)?.rss || 0), 0),
       cpu: Math.round(tree.reduce((a, x) => a + cpuOf(x), 0) / TICK / dt * 100),
-      since: now - (uptime - p.start / TICK) * 1000,
+      since: MAC ? p.start : now - (uptime - p.start / TICK) * 1000,
     });
   }
   lastProcs = procs; lastAt = now; raices = roots;
@@ -141,14 +143,14 @@ const PANICO = 'Has pulsado el botón de pánico: todo parado durante 10 minutos
 function watch(st: ReturnType<typeof systemStats>) {
   const l = limits();
   const antes = nivel;
-  nivel = nivelRam(st.ram, nivel, l);
+  nivel = MAC ? presionMac() : nivelRam(st.ram, nivel, l);
   const now = Date.now();
   if (panicUntil && now >= panicUntil) panicUntil = 0; // el pánico se quita solo a los 10 minutos
   if (!panicUntil) {
     if (nivel === 'parada' && antes !== 'parada') { respiro = 0; pararPorRam().catch((e) => console.error('parada', e.message)); }
     else if (nivel === 'parada' && now >= respiro) {
       if (!S.brake.hard || S.brake.reason === PANICO) S.setBrake(true, razonParada(), { hard: true, keep: S.brake.keep });
-    } else if (nivel === 'freno' && now >= respiro) S.setBrake(true, `La RAM ha pasado del ${l.frenoRam} %: las sesiones nuevas se crean en pausa hasta que baje del ${l.frenoRam - 5} %.`);
+    } else if (nivel === 'freno' && now >= respiro) S.setBrake(true, MAC ? 'El Mac anda justo de memoria: las sesiones nuevas se crean en pausa hasta que se recupere.' : `La RAM ha pasado del ${l.frenoRam} %: las sesiones nuevas se crean en pausa hasta que baje del ${l.frenoRam - 5} %.`);
     else if (frenoGestor() && now >= respiro) S.setBrake(true, frenoGestor()!);
     else if (S.brake.on) S.setBrake(false);
   }
@@ -163,7 +165,7 @@ function watch(st: ReturnType<typeof systemStats>) {
   }
 }
 
-const razonParada = () => `La RAM ha llegado al ${limits().paradaRam} %: se ha parado lo que estaba en curso menos una sesión hasta que baje del ${limits().paradaRam - 5} %.`;
+const razonParada = () => MAC ? 'El Mac se ha quedado sin memoria: se ha parado lo que estaba en curso menos una sesión hasta que se recupere.' : `La RAM ha llegado al ${limits().paradaRam} %: se ha parado lo que estaba en curso menos una sesión hasta que baje del ${limits().paradaRam - 5} %.`;
 /** RAM al límite: para lo que está en curso menos una sesión (la tuya que miraste la última) y duerme las que están en reposo, que liberan memoria. */
 async function pararPorRam() {
   const todas = [...S.sessions.values()];

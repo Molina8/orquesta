@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CFG, DATA, saveCfg } from './config.ts';
 import { congelarScope, estadoScope, recortarScope, scopes } from './cgrupo.ts';
+import { MAC } from './mac.ts';
 import * as S from './sessions.ts';
 
 export type Modo = 'prudente' | 'equilibrado' | 'firme';
@@ -157,7 +158,8 @@ let ultimaDescongelacion = 0;
 /** Las que ha congelado el gestor: id → desde cuándo y por qué. */
 const congeladas = new Map<string, { desde: number; motivo: string }>();
 
-export const config = () => ({ activo: CFG.gestor?.activo ?? true, modo: (CFG.gestor?.modo || 'equilibrado') as Modo });
+/** En un Mac está siempre apagado: no se puede congelar una sesión entera, y macOS ya comprime y reparte su memoria. */
+export const config = () => ({ activo: !MAC && (CFG.gestor?.activo ?? true), modo: (CFG.gestor?.modo || 'equilibrado') as Modo });
 export function setConfig(p: { activo?: boolean; modo?: Modo }) {
   const c = { ...config(), ...(typeof p.activo === 'boolean' ? { activo: p.activo } : {}), ...(p.modo && p.modo in UMBRALES ? { modo: p.modo } : {}) };
   saveCfg({ gestor: c });
@@ -258,6 +260,7 @@ async function vuelta() {
 const NOMBRE: Record<Nivel, string> = { holgado: 'Holgado', normal: 'Normal', tenso: 'Tenso', critico: 'Crítico' };
 
 export function iniciarGestor() {
+  if (MAC) return;
   // Si el servidor se reinició con sesiones congeladas, no sé por qué lo estaban: las suelto y vuelvo a decidir.
   for (const [, dir] of scopes()) {
     try { if (estadoScope(dir).congelado) congelarScope(dir, false); } catch { /* nada */ }
