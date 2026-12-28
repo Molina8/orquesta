@@ -72,8 +72,7 @@ struct Rejilla: View {
     let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
     private func celda(_ t: [Trozo], _ n: Int) -> some View {
         let l: HorizontalAlignment = switch lados.indices.contains(n) ? lados[n] : .izquierda { case .izquierda: .leading; case .centro: .center; case .derecha: .trailing }
-        // Las celdas largas parten línea.
-        return Text(conEstilo(t)).frame(maxWidth: 320, alignment: Alignment(horizontal: l, vertical: .top)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
+        return AnchoTope(tope: 320) { Text(conEstilo(t)).multilineTextAlignment(l == .trailing ? .trailing : l == .center ? .center : .leading) }.padding(.horizontal, 10).padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: l, vertical: .top)).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }.gridColumnAlignment(l)
     }
     var body: some View {
@@ -81,6 +80,19 @@ struct Rejilla: View {
             GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0).background(Tono.s1) } }.fontWeight(.semibold)
             ForEach(Array(filas.enumerated()), id: \.offset) { _, f in GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } } }
         }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
+    }
+}
+/// Un texto a lo ancho hasta un tope; si no cabe, parte línea. Mide el alto con el ancho que tendrá de verdad: con
+/// `frame(maxWidth:)`, dentro de un desplazamiento horizontal contaba una sola línea y las filas se pisaban.
+private struct AnchoTope: Layout {
+    let tope: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let ancho = min(tope, v.sizeThatFits(.unspecified).width.rounded(.up))
+        return CGSize(width: ancho, height: v.sizeThatFits(ProposedViewSize(width: ancho, height: nil)).height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: nil))
     }
 }
 
