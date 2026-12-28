@@ -181,7 +181,7 @@ Si el Mac arranca y no puede preguntar a taller, deja trabajar pero avisa en las
 
 No hay que programar nada para él. Al instalarlo añade la skill `ego-browser` a los agentes del ordenador, y las sesiones locales usan esos mismos agentes. Una sesión del servidor que necesite navegador se trae al Mac, hace su parte y se devuelve.
 
-**Lo que conviene saber**: ego lite da a los agentes tus sesiones iniciadas (correo, banco, redes). Una sesión local en «Auto» puede actuar en tu nombre sin preguntarte, y una web puede intentar darle instrucciones. Propuesta: la primera sesión local de cada proyecto empieza en «Preguntar», y al traer una del servidor se enseña con qué permisos llega.
+**Lo que conviene saber**: ego lite da a los agentes tus sesiones iniciadas (correo, banco, redes). Una sesión local en «Auto» puede actuar en tu nombre sin preguntarte, y una web puede intentar darle instrucciones. Está decidido que empiecen en «Auto», como las del servidor, sabiendo esto. Lo que lo limita es a qué cuentas entra ego lite: conviene no importar los datos de Chrome e iniciar sesión solo en las webs que se vayan a usar. El modo se cambia en cada sesión, como siempre.
 
 ## 7. Cambios técnicos
 
@@ -243,15 +243,10 @@ Cada una es una pull request que ya sirve por sí sola.
 | Archivos que solo se distinguen en las mayúsculas | macOS no los separa: se detecta al traer el proyecto y se avisa |
 | El Mac se pierde o se rompe | Queda la última copia en taller |
 
-## 10. Decisiones
-
-**Pendientes**
-
-1. **¿Copia en taller de todas las sesiones del Mac, o solo de las que marques?** Recomendado: de todas, y apagarla en las que no quieras. Si hay que acordarse de marcarla, faltará justo el día que haga falta.
-2. **¿Las sesiones locales empiezan en «Preguntar» o en «Auto»?** Recomendado: «Preguntar» la primera vez en cada proyecto, por ego lite.
-
-**Tomadas**
+## 10. Decisiones tomadas
 
 - En el Mac, las sesiones nuevas se crean en el Mac.
 - Una sola lista con las de los dos sitios, también en el iPhone.
 - El Mac es un Mac mini que se apaga por la noche. Sus sesiones se tienen que poder seguir desde el iPhone, encendido o apagado.
+- El Mac deja en el servidor copia de todas sus sesiones. Se puede quitar en las que no se quiera.
+- Las sesiones locales empiezan en «Auto».
