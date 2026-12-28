@@ -19,7 +19,7 @@ struct ListaSesiones: View {
                 Spacer(minLength: 0)
                 Menu {
                     Picker("Ordenar proyectos", selection: $orden) { ForEach(Orden.allCases, id: \.self) { o in VStack { Text(o.titulo); Text(o.pista) }.tag(o) } }.pickerStyle(.inline)
-                } label: { HStack(spacing: 4) { Icono("sort", 14); Text(orden.titulo) }.font(.system(size: 12.5)).foregroundStyle(Tono.t2).suave() }
+                } label: { HStack(spacing: 4) { Icono("sort", 14); Text(orden.titulo) }.font(Letra.de(12.5)).foregroundStyle(Tono.t2).suave() }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Ordenar: \(orden.titulo)")
                 if esMac { Button { app.abrir(.nueva(nil)) } label: { Icono("plus", 16).foregroundStyle(Tono.t2).suave(lado: 28) }.buttonStyle(.plain).help("Nueva sesión (⌘N)").accessibilityLabel("Nueva sesión") }
             }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)

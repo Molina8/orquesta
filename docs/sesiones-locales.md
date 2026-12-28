@@ -207,6 +207,8 @@ No hay que programar nada para él. Al instalarlo añade la skill `ego-browser` 
 
 Cada una es una pull request que ya sirve por sí sola.
 
+**Fase 1, en curso** ([PR #39](https://github.com/Molina8/orquesta/pull/39)): el motor pasa sus tests en macOS, y el instalador, de un Mac vacío a una sesión abierta. Falta comprobarlo en el Mac de verdad, con la cuenta de Claude Code y ego lite.
+
 | Fase | Qué trae | Terminada cuando |
 |---|---|---|
 | **1. El motor en el Mac** | Instalarlo desde la app y usarlo como un servidor más del selector | Una sesión del Mac abre una web con ego lite |

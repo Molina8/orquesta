@@ -12,7 +12,7 @@ struct Inicio: View {
             VStack(spacing: 14) {
                 Logo().frame(width: 84, height: 84)
                 Rotulo()
-                Text("\(trabajan) trabajando · \(esperan.count) te necesitan · \(n == 1 ? "1 proyecto" : "\(n) proyectos")").font(.system(size: 13)).foregroundStyle(Tono.t2)
+                Text("\(trabajan) trabajando · \(esperan.count) te necesitan · \(n == 1 ? "1 proyecto" : "\(n) proyectos")").font(Letra.de(13)).foregroundStyle(Tono.t2)
                 ForEach(esperan) { s in
                     Button { app.abrir(.sesion(s.id)) } label: {
                         HStack(spacing: 10) {

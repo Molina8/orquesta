@@ -80,7 +80,7 @@ struct CajaEscribir<I: View, D: View>: View {
                     Button { enviar(como) } label: { Icono(ocupada ? como.icono : "up", 16).foregroundStyle(Tono.fondo).frame(width: 30, height: 30).background(Tono.texto, in: .circle).contentShape(.circle) }
                         .buttonStyle(.plain).padding(.leading, 4).opacity(listo ? 1 : 0.35).disabled(!listo).accessibilityLabel(ocupada ? como.titulo : "Enviar").accessibilityIdentifier("enviar")
                 }
-            }.font(.system(size: 12.5)).foregroundStyle(Tono.t2)
+            }.font(Letra.de(12.5)).foregroundStyle(Tono.t2)
         }
         .padding(.leading, 15).padding(.trailing, 12).padding(.top, 10).padding(.bottom, 8)
         .background { RoundedRectangle(cornerRadius: 15).fill(Tono.alzado).shadow(color: .black.opacity(0.22), radius: 14, y: 8).onTapGesture { toques += 1 } }

@@ -63,19 +63,52 @@ private struct Codigo: View {
 }
 private struct Tabla: View {
     let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
+    var body: some View {
+        // Si no cabe, se desplaza de lado.
+        ScrollView(.horizontal) { Rejilla(cabecera: cabecera, filas: filas, lados: lados) }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+}
+private struct Rejilla: View {
+    let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
     private func celda(_ t: [Trozo], _ n: Int) -> some View {
         let l: HorizontalAlignment = switch lados.indices.contains(n) ? lados[n] : .izquierda { case .izquierda: .leading; case .centro: .center; case .derecha: .trailing }
-        // Las celdas largas parten línea; la tabla se desplaza de lado si no cabe.
-        return Text(conEstilo(t)).frame(maxWidth: 320, alignment: Alignment(horizontal: l, vertical: .top)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: l, vertical: .top)).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }.gridColumnAlignment(l)
+        return Text(conEstilo(t)).multilineTextAlignment(l == .trailing ? .trailing : l == .center ? .center : .leading).padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: l, vertical: .top)).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
     }
     var body: some View {
-        ScrollView(.horizontal) {
-            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0).background(Tono.s1) } }.fontWeight(.semibold)
-                ForEach(Array(filas.enumerated()), id: \.offset) { _, f in GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } } }
-            }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
-        }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        let columnas = max(1, cabecera.count)
+        EnRejilla(columnas: columnas) {
+            ForEach(0..<columnas, id: \.self) { n in celda(cabecera.indices.contains(n) ? cabecera[n] : [], n).background(Tono.s1).fontWeight(.semibold) }
+            ForEach(0..<filas.count * columnas, id: \.self) { i in let f = filas[i / columnas], n = i % columnas; celda(f.indices.contains(n) ? f[n] : [], n) }
+        }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
+    }
+}
+/// Reparte las celdas en filas y columnas. Cada columna es tan ancha como su celda más larga, hasta un tope; lo que no cabe parte
+/// línea, y la fila crece. `Grid` no sirve: dentro de un desplazamiento horizontal mide el alto como si todo cupiera en una línea.
+private struct EnRejilla: Layout {
+    let columnas: Int
+    private let tope: CGFloat = 340
+    struct Medidas { var anchos: [CGFloat] = [], altos: [CGFloat] = [] }
+    func makeCache(subviews: Subviews) -> Medidas { medir(subviews) }
+    func updateCache(_ c: inout Medidas, subviews: Subviews) { c = medir(subviews) }
+    private func medir(_ v: Subviews) -> Medidas {
+        var m = Medidas(anchos: Array(repeating: 0, count: columnas), altos: Array(repeating: 0, count: (v.count + columnas - 1) / columnas))
+        for (i, x) in v.enumerated() { m.anchos[i % columnas] = max(m.anchos[i % columnas], min(tope, x.sizeThatFits(.unspecified).width.rounded(.up))) }
+        for (i, x) in v.enumerated() { m.altos[i / columnas] = max(m.altos[i / columnas], x.sizeThatFits(ProposedViewSize(width: m.anchos[i % columnas], height: nil)).height.rounded(.up)) }
+        return m
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Medidas) -> CGSize { CGSize(width: cache.anchos.reduce(0, +), height: cache.altos.reduce(0, +)) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Medidas) {
+        var y = b.minY
+        for (f, alto) in cache.altos.enumerated() {
+            var x = b.minX
+            for (c, ancho) in cache.anchos.enumerated() {
+                let i = f * columnas + c
+                if i < subviews.count { subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: ancho, height: alto)) }
+                x += ancho
+            }
+            y += alto
+        }
     }
 }
 

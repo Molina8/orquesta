@@ -22,6 +22,8 @@ struct Principal: View {
             BarraEstado()
         }
         .ignoresSafeArea(.container, edges: .top).frame(minWidth: 820, minHeight: 480).background(Ventana())
+        // En un teclado inglés el «+» va con mayúsculas: sin ellas llega un «=».
+        .background { Button("Ampliar") { Aumento.actual.acercar() }.keyboardShortcut("=").opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 
@@ -32,12 +34,18 @@ private struct EligeBot: View {
 struct Menus: Commands {
     let app: ModeloApp
     @AppStorage("lateral") private var lateral = true
+    private var aumento: Aumento { .actual }
     var body: some Commands {
         CommandGroup(replacing: .newItem) { Button("Nueva sesión") { app.seccion = .sesiones; app.abrir(.nueva(nil)) }.keyboardShortcut("n").disabled(app.tienda == nil) }
         CommandGroup(before: .sidebar) {
             Button(lateral ? "Ocultar la barra lateral" : "Mostrar la barra lateral") { lateral.toggle() }.keyboardShortcut("s", modifiers: [.command, .control])
             Button("Sesiones") { app.seccion = .sesiones }.keyboardShortcut("1")
             Button("Bots") { app.seccion = .bots }.keyboardShortcut("2")
+            Divider()
+            Button("Tamaño normal") { aumento.normal() }.keyboardShortcut("0").disabled(aumento.escala == 1)
+            Button("Ampliar") { aumento.acercar() }.keyboardShortcut("+").disabled(aumento.escala >= Aumento.maximo)
+            Button("Reducir") { aumento.alejar() }.keyboardShortcut("-").disabled(aumento.escala <= Aumento.minimo)
+            Divider()
         }
     }
 }

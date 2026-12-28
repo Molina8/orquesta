@@ -78,7 +78,13 @@ Lo más fácil es añadir el servidor desde la app de escritorio. Dentro del pro
 curl -fsSL https://raw.githubusercontent.com/Molina8/orquesta/main/scripts/instalar.sh | bash
 ```
 
-O a mano:
+**En un Mac** vale la misma orden, sin `sudo`. En la app nativa del Mac es un interruptor: Ajustes › Este Mac › «Trabajar en este Mac». Instala el motor en `~/.orquesta/motor`, lo arranca al iniciar sesión (`~/Library/LaunchAgents/app.orquesta.motor.plist`) y solo escucha en el propio Mac. Hacen falta las herramientas de desarrollo de Apple (`xcode-select --install`); si no están, las pide. Para apagarlo sin borrar nada:
+
+```sh
+bash ~/.orquesta/motor/scripts/instalar.sh apagar
+```
+
+O a mano, en Linux:
 
 ```sh
 git clone https://github.com/Molina8/orquesta.git ~/orquesta

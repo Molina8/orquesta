@@ -185,6 +185,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero**; revocable desde Ajustes | 1 | Hecho |
 | Dispositivos con acceso: ver cuáles hay, cuándo entraron por última vez y quitarles el acceso | — (nuevo, `dispositivos.ts`) | Ajustes › Dispositivos | 1 | Hecho |
 | Tus servidores, cada uno por su cuenta (PR #30): la lista vive en el dispositivo, conexión directa por dirección o, en el escritorio, por SSH (instala Orquesta si el servidor está vacío) | `Servidores.tsx`, `desktop/src-tauri/src/{servidores,ssh}.rs` | Lista propia de la app, con el token de cada servidor en el Llavero. **Directa a cada uno, nunca por `/srv/<id>`**. Por SSH solo en el Mac (el iPhone no tiene `ssh`: allí, Tailscale) | 1 / 2 | **En marcha**: por dirección, hecho; falta por SSH en el Mac |
+| Trabajar en este Mac (nuevo, [sesiones locales](sesiones-locales.md)) | `scripts/instalar.sh`, `server/src/mac.ts` | Ajustes › Este Mac: instala el motor, lo pone en marcha y lo añade al selector (`EsteMac.swift`) | 5 | En curso: fase 1 de 6 |
 | Conexión en vivo con reconexión y `ping` | `store.ts` | `actor ConexionEnVivo` con `URLSessionWebSocketTask`, reconexión con espera creciente, reanudación al volver a primer plano y al cambiar de red (`NWPathMonitor`) | 1 | **En marcha**: reconecta sola y al volver a la app; falta reaccionar al cambio de red al instante |
 | Zona horaria del dispositivo para las rutinas (PR #31) | `store.ts › sendZona`, `zona.ts` | Se manda al conectar y al cambiar de zona | 1 | **En marcha**: se manda al conectar; falta al cambiar de zona |
 | Avisos en pantalla (toasts) y `notice` | `store.ts`, `ui.tsx` | Banners nativos dentro de la app | 1 | **En marcha**: solo los errores y los avisos del motor |
@@ -270,6 +271,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Recetas y tareas programadas | `Recetas.tsx`, `rutinas.ts` | Formularios nativos con selector de hora | 3 | Pendiente |
 | Página «Rutinas»: las de todos los bots, con su próxima vez, pausarlas o lanzarlas, y las ya hechas (PR #31) | `Batutas.tsx`, `batutas-util.ts › rutinasProgramadas` | Sección propia en Bots | 3 | Pendiente |
 | Parte de la mañana | `/api/brief`, `/api/parte` | Pantalla de resumen + **widget** + aviso a la hora elegida | 3 | Pendiente |
+| Ampliar y reducir (en la web, el zoom del navegador) | — | ⌘+, ⌘− y ⌘0 en el Mac, y en el menú Visualización; en el iPhone, el tamaño de texto del sistema | 1 | Hecho |
 | Paleta de órdenes (⌘K) | `Palette.tsx` | En Mac: paleta propia **y** todo en la barra de menús con atajos (`CommandMenu`); en iPad con teclado: atajos; en iPhone: Spotlight y Atajos | 2 | Pendiente |
 
 ### 4.8 Batutas (bots)
@@ -419,7 +421,7 @@ Las semanas son orientativas, trabajando con agentes y con revisión tuya en cad
 - Pulido de diseño y animaciones con tu revisión.
 
 ### Fase 5 (opcional) — El Mac mini como segunda Orquesta (≈ 1-2 semanas)
-> Hay una propuesta que la amplía: [sesiones locales](sesiones-locales.md), con las sesiones del Mac y del servidor en una sola lista y la opción de moverlas de un sitio a otro.
+> La amplía [sesiones locales](sesiones-locales.md), con las sesiones del Mac y del servidor en una sola lista y la opción de moverlas de un sitio a otro.
 
 El mini PC Linux **no se toca**. Esta fase solo hace que el mismo motor TypeScript corra **también** en macOS, por si quieres que el Mac mini lleve sus propios proyectos y agentes. Es un servidor más de la lista de la app.
 

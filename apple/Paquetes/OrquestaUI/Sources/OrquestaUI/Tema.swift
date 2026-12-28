@@ -38,20 +38,52 @@ extension Color {
     init(hex: UInt32, _ alfa: Double = 1) { self.init(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255, opacity: alfa) }
 }
 
-/// Tamaños de letra: en el iPhone siguen el tamaño de texto que hayas elegido en Ajustes; en el Mac son los de la web.
+/// Cuánto se amplía todo en el Mac con ⌘+ y ⌘−, como en un navegador. Se recuerda. En el iPhone manda el tamaño de texto de Ajustes.
+@Observable public final class Aumento: @unchecked Sendable {
+    public static let actual = Aumento()
+    public static let minimo = 0.8, maximo = 1.5
+    private static let clave = "aumento"
+    @ObservationIgnored private let guardado: UserDefaults
+    public private(set) var escala: Double
+    init(_ guardado: UserDefaults = .standard) {
+        self.guardado = guardado
+        #if os(macOS)
+        let g = guardado.double(forKey: Self.clave)
+        escala = g == 0 ? 1 : min(Self.maximo, max(Self.minimo, g))
+        #else
+        escala = 1
+        #endif
+    }
+    public func acercar() { poner(escala + 0.1) }
+    public func alejar() { poner(escala - 0.1) }
+    public func normal() { poner(1) }
+    private func poner(_ e: Double) {
+        escala = min(Self.maximo, max(Self.minimo, (e * 10).rounded() / 10))
+        guardado.set(escala, forKey: Self.clave)
+    }
+}
+
+/// Tamaños de letra: en el iPhone siguen el tamaño de texto que hayas elegido en Ajustes; en el Mac son los de la web, por lo ampliada que esté.
 public enum Letra {
     #if os(macOS)
-    public static let chat = Font.system(size: 15), fila = Font.system(size: 13), nota = Font.system(size: 11.5), menuda = Font.system(size: 11), boton = Font.system(size: 13.5), mono = Font.system(size: 12.5, design: .monospaced)
-    public static let titulo = Font.system(size: 17, weight: .semibold)
+    public static var chat: Font { de(15) }
+    public static var fila: Font { de(13) }
+    public static var nota: Font { de(11.5) }
+    public static var menuda: Font { de(11) }
+    public static var boton: Font { de(13.5) }
+    public static var mono: Font { .system(size: 12.5 * Aumento.actual.escala, design: .monospaced) }
+    public static var titulo: Font { de(17, .semibold) }
     /// Lo que se separan las líneas de un párrafo.
-    public static let interlinea: CGFloat = 5
+    public static var interlinea: CGFloat { 5 * Aumento.actual.escala }
     #else
     public static let chat = Font.callout, fila = Font.callout, nota = Font.footnote, menuda = Font.caption, boton = Font.subheadline, mono = Font.footnote.monospaced()
     public static let titulo = Font.title3.weight(.semibold)
     public static let interlinea: CGFloat = 3
     #endif
+    /// Un tamaño suelto que también se amplía.
+    public static func de(_ puntos: CGFloat, _ peso: Font.Weight = .regular) -> Font { .system(size: puntos * Aumento.actual.escala, weight: peso) }
 }
 /// Medidas de la ventana en la web (--side-w y .titlebar).
-public let anchoLateral: CGFloat = 284
+public var anchoLateral: CGFloat { 284 * Aumento.actual.escala }
 /// Ancho de la columna del chat, como en la web.
-public let anchoColumna: CGFloat = 700
+public var anchoColumna: CGFloat { 700 * Aumento.actual.escala }

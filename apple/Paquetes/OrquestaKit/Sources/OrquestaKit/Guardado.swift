@@ -112,6 +112,7 @@ public struct Servidor: Codable, Identifiable, Hashable, Sendable {
         if let g = try? JSONDecoder().decode(Guardado.self, from: Data(contentsOf: archivo)) { todos = g.servidores; idElegido = g.elegido }
     }
     public var elegido: Servidor? { todos.first { $0.id == idElegido } ?? todos.first }
+    public var esteMac: Servidor? { todos.first { $0.base == baseEsteMac } }
     public func elegir(_ s: Servidor) { idElegido = s.id; guardar() }
     public func token(_ s: Servidor) -> String? { try? llavero.leer(s.id) }
     @discardableResult public func añadir(nombre: String, base: URL, dispositivo: String, token: String) throws -> Servidor {

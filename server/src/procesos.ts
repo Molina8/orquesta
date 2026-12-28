@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { HOME } from './config.ts';
+import { MAC, carpetasMac, memoriaMac, procesosMac } from './mac.ts';
 
 export type Tipo = 'agente' | 'mcp' | 'navegador' | 'video' | 'dev' | 'orquesta' | 'contenedor' | 'sistema' | 'otro';
 /** Un proceso tal cual sale de /proc. ram = memoria propia (RssAnon), swap = lo suyo echado a disco, cpu = % de un núcleo. */
@@ -190,7 +191,16 @@ export function informe(procs: ProcCrudo[], ctx: Ctx) {
 
 const TICK = 100, PAGE = 4096;
 type Toma = { at: number; ticks: Map<number, { t: number; start: number }> };
-function leer(): { procs: Omit<ProcCrudo, 'cpu'>[]; toma: Toma } {
+/** En un Mac la memoria de cada proceso incluye lo que comparte con otros, y no se sabe cuánto tiene en el disco. */
+async function leerMac(): ReturnType<typeof leerLinux> {
+  const l = await procesosMac();
+  return {
+    procs: l.map((p) => ({ pid: p.pid, ppid: p.ppid, comm: p.comm, args: p.args, uid: p.uid, estado: p.estado, ram: p.rss, swap: 0, contenedor: false })),
+    toma: { at: Date.now(), ticks: new Map(l.map((p) => [p.pid, { t: p.cpu * TICK, start: p.desde }])) },
+  };
+}
+const leer = () => (MAC ? leerMac() : leerLinux());
+async function leerLinux(): Promise<{ procs: Omit<ProcCrudo, 'cpu'>[]; toma: Toma }> {
   const procs: Omit<ProcCrudo, 'cpu'>[] = [];
   const ticks = new Map<number, { t: number; start: number }>();
   const propio = process.getuid?.() ?? 0;
@@ -228,26 +238,26 @@ const nombreUsuario = (uid: number) => {
   return usuarios.get(uid) ?? String(uid);
 };
 
-function construir(raices: Raiz[], procs: ProcCrudo[]) {
-  const mem = Object.fromEntries(fs.readFileSync('/proc/meminfo', 'utf8').split('\n').filter(Boolean)
+function construir(raices: Raiz[], procs: ProcCrudo[], carpetas?: Map<number, string>) {
+  const mem = MAC ? memoriaMac() : Object.fromEntries(fs.readFileSync('/proc/meminfo', 'utf8').split('\n').filter(Boolean)
     .map((l) => { const [k, v] = l.split(':'); return [k, parseInt(v) * 1024]; }));
   const cores = os.cpus().length;
-  const cwd = (pid: number) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } };
+  const cwd = (pid: number) => { if (carpetas) return carpetas.get(pid) ?? null; try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } };
   return { at: Date.now(), cores, memoria: repartoMemoria(mem), ...informe(procs, { uid: process.getuid?.() ?? 0, cores, raices, cwd, home: HOME, usuario: nombreUsuario }) };
 }
 
 /** El informe de ahora. La CPU sale de comparar con la lectura anterior; si no la hay (o es vieja), se toman dos seguidas. */
 export async function procesosAhora(raices: Raiz[]) {
   if (ultimo && Date.now() - ultimo.at < 1500) return ultimo.r; // varias pantallas mirando a la vez
-  if (!previa || Date.now() - previa.at > 15e3) { previa = leer().toma; await new Promise((r) => setTimeout(r, 700)); }
-  const { procs, toma } = leer();
+  if (!previa || Date.now() - previa.at > 15e3) { previa = (await leer()).toma; await new Promise((r) => setTimeout(r, 700)); }
+  const { procs, toma } = await leer();
   const dt = (toma.at - previa.at) / 1000;
   const conCpu: ProcCrudo[] = procs.map((p) => {
     const a = toma.ticks.get(p.pid)!, b = previa!.ticks.get(p.pid);
     return { ...p, cpu: b && b.start === a.start && dt > 0 ? Math.round(Math.max(0, a.t - b.t) / TICK / dt * 100) : 0 };
   });
   previa = toma;
-  const r = construir(raices, conCpu);
+  const r = construir(raices, conCpu, MAC ? await carpetasMac(procs.filter((p) => p.comm === 'claude').map((p) => p.pid)) : undefined);
   ultimo = { at: Date.now(), r };
   return r;
 }

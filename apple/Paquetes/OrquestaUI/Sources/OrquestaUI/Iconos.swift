@@ -12,6 +12,7 @@ public struct Icono: View {
     @ScaledMetric private var lado: CGFloat
     public init(_ nombre: String, _ lado: CGFloat = 15) { ordenes = iconos[nombre] ?? iconos[emojis[nombre] ?? "folder"] ?? []; _lado = ScaledMetric(wrappedValue: lado) }
     public var body: some View {
+        let lado = self.lado * Aumento.actual.escala
         FormaSVG(ordenes: ordenes, caja: 24).stroke(style: StrokeStyle(lineWidth: 1.75 * lado / 24, lineCap: .round, lineJoin: .round)).frame(width: lado, height: lado)
             .alignmentGuide(.firstTextBaseline) { $0.height * 0.84 }.accessibilityHidden(true)
     }
@@ -23,6 +24,7 @@ public struct IconoProyecto: View {
     @ScaledMetric private var lado: CGFloat = 18
     public init(_ p: Proyecto) { icono = p.icon; color = p.color }
     public var body: some View {
+        let lado = self.lado * Aumento.actual.escala
         Icono(icono, 11.5).foregroundStyle(Tono.proyecto(color)).frame(width: lado, height: lado)
             .background(Tono.proyecto(color).opacity(0.2), in: .rect(cornerRadius: lado * 0.27))
     }
@@ -60,7 +62,7 @@ public struct IconoSesion: View {
     @ScaledMetric private var lado: CGFloat
     public init(_ s: Sesion, punto: Punto?, lado: CGFloat = 24, fondo: Color = Tono.fondo) { agente = s.agent; cerrada = s.estado == .cerrada; self.punto = cerrada ? nil : punto; _lado = ScaledMetric(wrappedValue: lado); self.fondo = fondo }
     public var body: some View {
-        let c = cerrada ? Tono.t3 : Tono.agente(agente)
+        let c = cerrada ? Tono.t3 : Tono.agente(agente), lado = self.lado * Aumento.actual.escala
         Marca(agente).foregroundStyle(c).frame(width: lado * 0.58, height: lado * 0.58).frame(width: lado, height: lado)
             .background(cerrada ? Tono.s1 : c.opacity(0.13), in: .rect(cornerRadius: lado * 0.29))
             .overlay(alignment: .bottomTrailing) { if let punto { PuntoEstado(punto).padding(2).background(fondo, in: .circle).offset(x: 4, y: 4) } }
