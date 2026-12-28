@@ -74,7 +74,8 @@ final class RecorridoTests: XCTestCase {
         // La última celda de la tabla ocupa varias líneas: la fila crece con ella y no se corta ni pisa lo de debajo.
         let celda = textoCon("con el pulgar"), encima = textoCon("Índice por género y década"), debajo = textoCon("La consulta ya funciona")
         XCTAssertGreaterThan(celda.frame.height, encima.frame.height * 1.5, "La celda larga debería partir línea")
-        XCTAssertLessThanOrEqual(celda.frame.maxY, debajo.frame.minY, "La tabla corta su última fila: \(celda.frame) \(debajo.frame)")
+        // Entre el texto y el párrafo van el margen de la celda (6) y el hueco entre bloques (11).
+        XCTAssertGreaterThan(debajo.frame.minY - celda.frame.maxY, 12, "La tabla corta su última fila: \(celda.frame) \(debajo.frame)")
         volver(); ir("Bots")
         let timbal = algo("bot-Timbal")
         XCTAssert(timbal.waitForExistence(timeout: 10))
