@@ -60,6 +60,7 @@ final class RecorridoTests: XCTestCase {
         let movida = ventana.frame
         agarre.doubleClick(); pausa(1.5); XCTAssertNotEqual(ventana.frame, movida, "Con doble clic debería agrandarse")
         agarre.doubleClick(); pausa(1.5); XCTAssertEqual(ventana.frame, movida, "Con otro doble clic debería volver a su sitio")
+        agarre.doubleClick(); pausa(1) // y el resto, con la pantalla entera
         #endif
 
         // Permiso: se concede y el agente sigue.
