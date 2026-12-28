@@ -5,10 +5,10 @@ name: Apps de Apple
 on:
   push:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
   pull_request:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,9 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+        with: # la rama entera: la app instala desde ella
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -69,6 +72,10 @@ jobs:
       - name: Arrancar el motor de demostración
         run: *demo
       - name: Recorrer la app
+        env: # TEST_RUNNER_… llega a las pruebas sin el prefijo
+          TEST_RUNNER_ORQ_PRUEBA_INSTALAR: 1
+          TEST_RUNNER_ORQ_GIT: ${{ github.workspace }}
+          TEST_RUNNER_ORQ_RAMA: ${{ github.head_ref || github.ref_name }}
         run: |
           set -o pipefail
           xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination '${{ matrix.prueba }}' \

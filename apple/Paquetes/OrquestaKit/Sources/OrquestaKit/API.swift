@@ -129,7 +129,8 @@ public struct ClienteAPI: Sendable {
     public func revocar(_ id: String) async throws { _ = try await datos("/api/dispositivos/" + seguro(id), "DELETE") }
     public func bots() async throws -> [Bot] { (try await pedir("/api/batutas") as ListaBots).batutas }
     public func chat(deBot id: String) async throws -> String { (try await pedir("/api/batutas/\(seguro(id))/chat", "POST", [:]) as ConID).id }
-    public func agentes() async throws -> [Agente] { (try await pedir("/api/agentes") as ListaAgentes).agents }
+    /// `comprobar`: pregunta a cada agente si tiene la sesión iniciada; tarda unos segundos.
+    public func agentes(comprobar: Bool = false) async throws -> [Agente] { (try await pedir("/api/agentes" + (comprobar ? "?check=1" : "")) as ListaAgentes).agents }
     public func modelos() async throws -> [ModeloClaude] { (try await pedir("/api/models") as ListaModelos).models }
     /// Sube un archivo tal cual; sin sesión, para una que aún no existe.
     public func subir(_ d: Data, nombre: String, sesion: String?) async throws -> Adjunto {

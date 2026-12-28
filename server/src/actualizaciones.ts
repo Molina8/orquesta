@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import { CFG, DATA, ROOT } from './config.ts';
+import { MAC } from './mac.ts';
 
 export const REPO = process.env.ORQ_REPO || CFG.repo || 'Molina8/orquesta';
 export const VERSION: string = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'package.json'), 'utf8')).version;
@@ -66,16 +67,18 @@ export function startUpdateChecks(onNew: (u: Update) => void) {
 }
 
 // ---------- actualizar desde la app ----------
+/** El nombre del motor en launchd; el mismo que pone scripts/instalar.sh. */
+export const LAUNCHD = 'app.orquesta.motor';
 const LOCKS = ['server/package-lock.json', 'web/package-lock.json'];
 const q = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
 /** Órdenes para actualizar la instalación de `dir`. Solo si está en main y sin cambios sin guardar (para no pisar nada). */
-export function planActualizacion(dir = ROOT): string {
+export function planActualizacion(dir = ROOT, mac = MAC): string {
   const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
   if (git('rev-parse', '--abbrev-ref', 'HEAD') !== 'main') throw new Error('La instalación no está en la rama main: actualízala a mano');
   // Los package-lock.json los reescribe npm al instalar: no cuentan como cambios tuyos y se reponen antes de traer la versión.
   if (git('status', '--porcelain', '--untracked-files=no', '--', '.', ...LOCKS.map((f) => `:!${f}`))) throw new Error('La instalación tiene cambios sin guardar: actualízala a mano para no perderlos');
   const d = q(dir);
-  return `set -e; git -C ${d} checkout -- ${LOCKS.join(' ')}; git -C ${d} pull --ff-only; cd ${d}/server && npm install; cd ${d}/web && npm install && npm run build; systemctl --user restart orquesta`;
+  return `set -e; git -C ${d} checkout -- ${LOCKS.join(' ')}; git -C ${d} pull --ff-only; cd ${d}/server && npm install; cd ${d}/web && npm install && npm run build; ${mac ? `launchctl kickstart -k gui/$(id -u)/${LAUNCHD}` : 'systemctl --user restart orquesta'}`;
 }
 
 let lanzada = 0;
@@ -84,7 +87,9 @@ export function actualizarAhora(): { log: string } {
   if (Date.now() - lanzada < 10 * 60e3) throw new Error('Ya se está actualizando');
   const plan = planActualizacion();
   const log = path.join(DATA, 'actualizacion.log');
-  const p = spawn('systemd-run', ['--user', '--collect', '--quiet', '--unit', `orquesta-actualizar-${Date.now()}`, 'bash', '-lc', `{ ${plan}; } > ${q(log)} 2>&1`], { stdio: 'ignore', detached: true });
+  const orden = `{ ${plan}; } > ${q(log)} 2>&1`;
+  // En un Mac basta con que vaya en su propio grupo de procesos: launchd no lo cierra al reiniciar el motor.
+  const p = MAC ? spawn('/bin/bash', ['-c', orden], { stdio: 'ignore', detached: true }) : spawn('systemd-run', ['--user', '--collect', '--quiet', '--unit', `orquesta-actualizar-${Date.now()}`, 'bash', '-lc', orden], { stdio: 'ignore', detached: true });
   p.unref();
   lanzada = Date.now();
   return { log };

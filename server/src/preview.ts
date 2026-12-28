@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { PORT, isAuthed } from './config.ts';
+import { MAC, carpetasMac, puertosMac } from './mac.ts';
 import { SELECTOR_JS } from './selector.ts';
 
 export const PREVIEW_PORT = Number(process.env.ORQ_PREVIEW_PORT || PORT + 1);
@@ -23,8 +24,19 @@ const page = (title: string, msg: string) => `<!doctype html><meta charset="utf-
 <title>${title}</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#0c0c0e;color:#e8e8ea;font:15px system-ui">
 <div style="max-width:360px;text-align:center"><b>${title}</b><p style="color:#9a9aa2;line-height:1.5">${msg}</p></div>`;
 
+const INTERNOS = /^claude$|^tailscaled?$/i; // puertos de Claude Code o de Tailscale, no de un proyecto
+const ESTA = ['127.0.0.1', '0.0.0.0', '*', '::', '::1', 'localhost'];
+/** En un Mac, fuera también los programas del sistema y las aplicaciones: solo lo que se ha arrancado desde una carpeta. */
+async function puertosDelMac() {
+  const seen = new Map<number, { port: number; proc: string; pid: number; cwd: string }>();
+  for (const p of await puertosMac()) if (okPort(p.port) && !seen.has(p.port) && !INTERNOS.test(p.proc) && ESTA.includes(p.host)) seen.set(p.port, { port: p.port, proc: p.proc, pid: p.pid, cwd: '' });
+  const cwd = await carpetasMac([...new Set([...seen.values()].map((p) => p.pid))]);
+  return [...seen.values()].map((p) => ({ ...p, cwd: cwd.get(p.pid) || '' })).filter((p) => p.cwd && p.cwd !== '/').sort((a, b) => a.port - b.port);
+}
+
 /** Puertos que escuchan en esta máquina, con el proceso y su carpeta (para saber de qué proyecto son). */
 export async function listPorts() {
+  if (MAC) return puertosDelMac();
   const { stdout } = await sh('ss', ['-ltnpH']).catch(() => ({ stdout: '' }));
   const seen = new Map<number, { port: number; proc: string; pid: number; cwd: string }>();
   for (const line of stdout.split('\n')) {
@@ -32,8 +44,7 @@ export async function listPorts() {
     const local = cols[3]; const port = Number(local.slice(local.lastIndexOf(':') + 1));
     const host = local.slice(0, local.lastIndexOf(':')).replace(/^\[|\]$/g, '');
     if (!okPort(port) || seen.has(port)) continue;
-    if (/^claude$|^tailscaled?$/.test(line.match(/users:\(\("([^"]+)"/)?.[1] || '')) continue; // puertos internos de Claude Code o Tailscale
-    if (!['127.0.0.1', '0.0.0.0', '*', '::', '::1', 'localhost'].includes(host.replace(/%.*/, ''))) continue;
+    if (INTERNOS.test(line.match(/users:\(\("([^"]+)"/)?.[1] || '') || !ESTA.includes(host.replace(/%.*/, ''))) continue;
     const pm = line.match(/users:\(\("([^"]+)",pid=(\d+)/); if (!pm) continue; // procesos de otros usuarios: fuera
     const pid = Number(pm[2]);
     let cwd = ''; try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`); } catch { /* proceso ya cerrado */ }

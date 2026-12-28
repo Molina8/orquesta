@@ -102,6 +102,15 @@ export function estadoCodex(bin: string): Promise<boolean | null> {
   });
 }
 
+/** Claude Code: su orden oficial `claude auth status --json`. null si no se puede saber (una versión sin esa orden). */
+export function estadoClaude(bin: string): Promise<boolean | null> {
+  return new Promise((ok) => {
+    execFile(bin, ['auth', 'status', '--json'], { timeout: 15e3 }, (_err, salida) => {
+      try { const l = JSON.parse(String(salida)).loggedIn; ok(typeof l === 'boolean' ? l : null); } catch { ok(null); }
+    });
+  });
+}
+
 // Estado de inicio de sesión de cada agente, preguntado al propio agente por su vía oficial (nunca leyendo credenciales).
 const LOGIN_TTL = 10 * 60e3;
 const login = new Map<AgentId, { ok: boolean | null; at: number }>();
@@ -109,13 +118,15 @@ const comprobando = new Map<AgentId, Promise<void>>();
 export function marcarSesion(a: AgentId, ok: boolean) { login.set(a, { ok, at: Date.now() }); }
 export function comprobarSesion(a: AgentId, forzar = false): Promise<void> {
   const def = AGENTS[a];
-  if (!def?.login || a === 'opencode' || !findBin(def.bin)) return Promise.resolve();
+  if ((!def?.login && a !== 'claude') || a === 'opencode' || !findBin(def.bin)) return Promise.resolve();
   const c = login.get(a);
-  if (!forzar && c && Date.now() - c.at < LOGIN_TTL) return Promise.resolve();
+  // En Claude Code se entra desde una terminal, sin que Orquesta se entere: mientras falte, se vuelve a mirar.
+  if (!forzar && c && Date.now() - c.at < LOGIN_TTL && (a !== 'claude' || c.ok)) return Promise.resolve();
   if (comprobando.has(a)) return comprobando.get(a)!;
   const p = (async () => {
     let ok: boolean | null = null;
-    if (a === 'codex') ok = await estadoCodex(findBin('codex') || local('codex'));
+    if (a === 'claude') ok = await estadoClaude(findBin(def.bin) || def.bin);
+    else if (a === 'codex') ok = await estadoCodex(findBin('codex') || local('codex'));
     else {
       const dir = path.join(DATA, 'cache', 'sonda');
       fs.mkdirSync(dir, { recursive: true });
@@ -127,7 +138,7 @@ export function comprobarSesion(a: AgentId, forzar = false): Promise<void> {
   comprobando.set(a, p);
   return p;
 }
-const loggedIn = (a: AgentId): boolean | null => (a === 'claude' || a === 'opencode' ? true : login.get(a)?.ok ?? null);
+const loggedIn = (a: AgentId): boolean | null => (a === 'opencode' ? true : login.get(a)?.ok ?? null);
 
 export function agentsView() {
   return {
