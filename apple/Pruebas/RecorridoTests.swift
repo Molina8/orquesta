@@ -74,7 +74,7 @@ final class RecorridoTests: XCTestCase {
         // Lo que sigue en segundo plano: qué es, lo último que ha escrito y, al abrirlo, su salida.
         volver(); abrirSesion("Modo cocina con la pantalla encendida")
         let tarea = algo("tarea-Comprobar que ninguna receta se corta")
-        XCTAssert(tarea.waitForExistence(timeout: 10)); XCTAssert(textoCon("de 640 fichas").waitForExistence(timeout: 10), "Debería verse lo último que ha escrito")
+        XCTAssert(tarea.waitForExistence(timeout: 10)); XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'de 640 fichas'")).firstMatch.waitForExistence(timeout: 10), "Debería verse lo último que ha escrito")
         pausa(1); captura("tareas", tema)
         tarea.tap(); XCTAssert(textoCon("npm run comprobar").waitForExistence(timeout: 10)); XCTAssert(textoCon("Comprobando las fichas").waitForExistence(timeout: 10))
         pausa(1); captura("tarea-abierta", tema)
