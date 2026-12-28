@@ -60,6 +60,7 @@ export function AgentesSection() {
                 : <span className="tag">{a.canLogin ? 'Comprobando…' : 'Instalado'}</span>}
             </div>
             {a.note && <div className="t2 ag-note">{a.note}</div>}
+            {a.id === 'claude' && a.installed && a.loggedIn === false && <div className="ag-note">Para iniciar sesión, abre una terminal en el servidor y escribe <code>claude auth login</code></div>}
             {!a.installed && <div className="ag-note">Para instalarlo en el servidor: <code>{a.install}</code></div>}
           </div>
           {a.installed && a.canLogin && <LoginButton agent={a} primary={a.loggedIn === false} />}

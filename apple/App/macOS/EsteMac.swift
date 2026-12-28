@@ -1,3 +1,4 @@
+import AppKit
 import OrquestaKit
 import OrquestaUI
 import SwiftUI
@@ -33,9 +34,10 @@ struct EsteMacAjustes: View {
         .task { await mac.mirar() }
         // Cuando está en marcha y la app ya ha entrado en él, que es un momento después.
         .task(id: mac.estado == .enMarcha ? app.servidores.esteMac?.dispositivo : nil) {
-            guard mac.estado == .enMarcha, let s = app.servidores.esteMac else { agentes = []; return }
-            agentes = (try? await ClienteAPI(base: s.base, token: app.servidores.token(s)).agentes()) ?? []
+            await mirarAgentes()
         }
+        // Al volver de la Terminal, por si acabas de iniciar sesión.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await mirarAgentes() } }
         .alert("¿Dejar de trabajar en este Mac?", isPresented: $apagando) {
             Button("Cancelar", role: .cancel) {}
             Button("Apagar", role: .destructive) { Task { await apagar() } }
@@ -52,11 +54,17 @@ struct EsteMacAjustes: View {
         case .fallo(let t): t
         }
     }
+    private func mirarAgentes() async {
+        guard mac.estado == .enMarcha, let s = app.servidores.esteMac else { agentes = []; return }
+        let api = ClienteAPI(base: s.base, token: app.servidores.token(s))
+        if agentes.isEmpty { agentes = (try? await api.agentes()) ?? [] }
+        if let a = try? await api.agentes(comprobar: true) { agentes = a }
+    }
     private func cuenta(_ a: Agente) -> String {
         guard a.installed else { return "No está instalado" }
         return switch a.loggedIn {
         case true: "Con la sesión iniciada"
-        case false: a.id == "claude" ? "Sin iniciar sesión: abre la Terminal y escribe claude" : "Sin iniciar sesión"
+        case false: a.id == "claude" ? "Sin iniciar sesión: abre la Terminal y escribe claude auth login" : "Sin iniciar sesión"
         case nil: "Instalado"
         }
     }

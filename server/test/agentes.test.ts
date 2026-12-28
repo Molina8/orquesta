@@ -50,3 +50,15 @@ test('estadoSesion de Codex usa su orden oficial «codex login status»', async 
   assert.equal(await estadoCodex(falso(1)), false);
   assert.equal(await estadoCodex('/no/existe/codex'), null);
 });
+
+test('estadoClaude usa su orden oficial «claude auth status»', async () => {
+  const { estadoClaude } = await import('../src/agentes.ts');
+  const dir = fs.mkdtempSync(path.join(process.env.ORQ_DATA!, 'bin-'));
+  let n = 0;
+  const falso = (salida: string, code: number) => { const f = path.join(dir, `claude-${n++}`); fs.writeFileSync(f, `#!/bin/sh\n[ "$1 $2 $3" = "auth status --json" ] || exit 9\necho '${salida}'\nexit ${code}\n`, { mode: 0o755 }); return f; };
+  assert.equal(await estadoClaude(falso('{"loggedIn": true}', 0)), true);
+  assert.equal(await estadoClaude(falso('{"loggedIn": false}', 1)), false);
+  // Una versión que no tiene esa orden, o que no está: no se sabe, no se dice que sí.
+  assert.equal(await estadoClaude(falso("error: unknown command", 1)), null);
+  assert.equal(await estadoClaude('/no/existe/claude'), null);
+});
