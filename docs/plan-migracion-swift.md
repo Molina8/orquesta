@@ -419,6 +419,8 @@ Las semanas son orientativas, trabajando con agentes y con revisión tuya en cad
 - Pulido de diseño y animaciones con tu revisión.
 
 ### Fase 5 (opcional) — El Mac mini como segunda Orquesta (≈ 1-2 semanas)
+> Hay una propuesta que la amplía: [sesiones locales](sesiones-locales.md), con las sesiones del Mac y del servidor en una sola lista y la opción de moverlas de un sitio a otro.
+
 El mini PC Linux **no se toca**. Esta fase solo hace que el mismo motor TypeScript corra **también** en macOS, por si quieres que el Mac mini lleve sus propios proyectos y agentes. Es un servidor más de la lista de la app.
 
 Lo que hoy es solo de Linux se envuelve para que funcione en los dos sistemas, **sin cambiar nada en Linux** (los tests se pasan en los dos):
