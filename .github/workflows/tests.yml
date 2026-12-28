@@ -8,10 +8,15 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # El motor también trabaja en un Mac («Este Mac»), así que sus tests pasan en los dos sistemas.
+    runs-on: ${{ matrix.sistema }}
     strategy:
+      fail-fast: false
       matrix:
-        parte: [server, web]
+        include:
+          - { parte: server, sistema: ubuntu-latest }
+          - { parte: server, sistema: macos-26 }
+          - { parte: web, sistema: ubuntu-latest }
     defaults:
       run:
         working-directory: ${{ matrix.parte }}
@@ -23,6 +28,9 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.parte }}/package-lock.json
       - run: npm ci
+      # Los Mac de GitHub no traen tmux.
+      - if: runner.os == 'macOS'
+        run: brew install tmux
       - run: npm test
       - if: matrix.parte == 'web'
         run: npm run build
