@@ -6,10 +6,13 @@ cd "$(dirname "$0")/.."
 bien() { echo "✓ $*"; }; mal() { echo "✗ $*"; tail -n 30 ~/.orquesta/motor.log 2>/dev/null; exit 1; }
 api() { curl -fsS --max-time 5 "$@"; }
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin # como lo lanza una app: sin Homebrew ni el Node de GitHub
+# Un Mac vacío: sin el Node ni el tmux que trae el de GitHub.
+for p in node npm npx tmux; do for d in /opt/homebrew/bin /usr/local/bin; do [ ! -e "$d/$p" ] || sudo mv "$d/$p" "$d/$p.quitado"; done; done
 
 bash scripts/instalar.sh | tee uno.log
 [ "$(tail -n 1 uno.log)" = LISTO ] || mal "no acaba en LISTO"
 api http://127.0.0.1:18110/api/version && echo && bien "responde"
+~/.local/bin/node -v && ~/.local/bin/tmux -V && bien "con su Node y su tmux" || mal "programas"
 [ -f ~/.orquesta/motor/server/package.json ] && [ ! -e ~/orquesta ] && bien "instalado en ~/.orquesta/motor" || mal "carpeta"
 [ "$(stat -f %Lp ~/.orquesta)" = 700 ] && bien "datos privados" || mal "permisos de ~/.orquesta"
 
