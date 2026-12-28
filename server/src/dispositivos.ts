@@ -23,6 +23,7 @@ export type Acceso = { ok: true; dispositivo?: string } | { ok: false; espera: n
 const resumen = (secreto: string) => crypto.createHash('sha256').update(secreto).digest();
 const intentos = new Map<string, Intentos>();
 const conexiones = new Map<string, Set<Duplex>>();
+const pases = new Map<string, string>(); // pase de la vista previa → dispositivo; viven lo que el motor
 const NO: Acceso = { ok: false, espera: 0 };
 
 export function crearDispositivo(nombre: unknown): { id: string; token: string } {
@@ -54,6 +55,18 @@ export function acceso(req: IncomingMessage): Acceso {
   return t ? verificarToken(t) : NO;
 }
 
+/**
+ * Un pase para la vista previa: la app entra con su token, pero lo que pide después la página (imágenes, scripts) no lleva
+ * cabeceras suyas y necesita una cookie. Va un valor al azar que solo vale ahí, nunca el token.
+ */
+export function crearPase(id: string) {
+  for (const [p, d] of pases) if (d === id) return p;
+  const p = crypto.randomBytes(24).toString('hex');
+  pases.set(p, id);
+  return p;
+}
+export const dispositivoDePase = (pase?: string) => (pase ? pases.get(pase) : undefined);
+
 /** Recuerda la conexión en vivo de un dispositivo, para cortarla si se revoca. */
 export function seguirConexion(id: string, socket: Duplex) {
   const l = conexiones.get(id) || new Set<Duplex>();
@@ -67,6 +80,7 @@ export const listarDispositivos = (actual?: string) => (db.prepare('SELECT * FRO
 export function revocarDispositivo(id: string) {
   const habia = db.prepare('DELETE FROM dispositivos WHERE id = ?').run(id).changes > 0;
   intentos.delete(id);
+  for (const [p, d] of pases) if (d === id) pases.delete(p);
   for (const s of conexiones.get(id) || []) s.destroy();
   return habia;
 }

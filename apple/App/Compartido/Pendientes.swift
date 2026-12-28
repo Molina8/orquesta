@@ -155,7 +155,7 @@ struct EsperasBot: View {
     var body: some View {
         ForEach(esperas(de: bot, chat: chat, en: tienda.sesiones)) { e in
             VStack(alignment: .leading, spacing: 6) {
-                Button { app.abrir(.sesion(e.sesion.id)) } label: { HStack(spacing: 7) { PuntoEstado(.pregunta); Text(e.sesion.name).fontWeight(.medium); Text(e.pendiente == nil ? "espera en su terminal" : "te necesita").foregroundStyle(Tono.t2); Icono("right", 12).foregroundStyle(Tono.t3) }.font(Letra.nota).contentShape(.rect) }.buttonStyle(.plain)
+                Button { app.abrirHija(e.sesion.id) } label: { HStack(spacing: 7) { PuntoEstado(.pregunta); Text(e.sesion.name).fontWeight(.medium); Text(e.pendiente == nil ? "espera en su terminal" : "te necesita").foregroundStyle(Tono.t2); Icono("right", 12).foregroundStyle(Tono.t3) }.font(Letra.nota).contentShape(.rect) }.buttonStyle(.plain)
                 if let p = e.pendiente { PendienteVista(s: e.sesion, p: p) }
             }
         }

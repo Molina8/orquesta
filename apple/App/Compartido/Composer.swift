@@ -15,6 +15,7 @@ struct Composer: View {
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @State private var enfocar = 0
+    @Environment(\.estrecho) private var estrecho
 
     var body: some View {
         let clave = app.claveBorrador + "/" + s.id
@@ -26,11 +27,11 @@ struct Composer: View {
             } parar: { hacer("stop") } izquierda: {
                 ModeloSesion(s: s)
                 if let c = s.acp?.context ?? s.statusline?.context {
-                    HStack(spacing: 5) { Anillo(c, c >= 70 ? Tono.aviso : Tono.t2); Text("\(Int(c.rounded()))%").monospacedDigit() }.padding(.horizontal, 8).help("Contexto usado").accessibilityElement().accessibilityLabel("Contexto usado: \(Int(c.rounded())) %")
+                    HStack(spacing: 5) { Anillo(c, c >= 70 ? Tono.aviso : Tono.t2); if !estrecho { Text("\(Int(c.rounded()))%").monospacedDigit() } }.padding(.horizontal, 8).help("Contexto usado").accessibilityElement().accessibilityLabel("Contexto usado: \(Int(c.rounded())) %")
                 }
             } derecha: { Modos(s: s) }
         }
-        .frame(maxWidth: anchoColumna).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+        .frame(maxWidth: anchoColumna).padding(.horizontal, estrecho ? 10 : 16).padding(.top, 8).padding(.bottom, estrecho ? 10 : 16)
     }
     /// En el chat de un bot, su nombre; en lo demás, el del agente.
     private var destinatario: String {
@@ -38,6 +39,11 @@ struct Composer: View {
         return s.agent == "claude" ? "Claude Code" : nombreAgente(s.agent)
     }
     private func hacer(_ a: String) { Task { await tienda.accion(s, a) } }
+}
+
+extension EnvironmentValues {
+    /// El chat tiene poco ancho (vista dividida): la fila de botones se queda en lo justo.
+    @Entry var estrecho = false
 }
 
 /// La caja de escribir (`.cbox` de la web): lo adjunto, el texto y la fila de botones. La usan el chat y la sesión nueva.
@@ -170,11 +176,12 @@ private struct ModeloSesion: View {
 private struct EtiquetaModelo: View {
     let agente, nombre: String
     var esfuerzo = "", menu = false
+    @Environment(\.estrecho) private var estrecho
     var body: some View {
         HStack(spacing: 5) {
             Marca(agente).foregroundStyle(Tono.agente(agente)).frame(width: 13, height: 13)
             Text(nombre).fontWeight(.medium).foregroundStyle(Tono.texto)
-            if !esfuerzo.isEmpty { Text(esfuerzo) }
+            if !esfuerzo.isEmpty, !estrecho { Text(esfuerzo) }
             if menu { Icono("down", 12) }
         }.lineLimit(1)
     }
@@ -207,10 +214,11 @@ private struct Modos: View {
 }
 struct MenuModos: View {
     let modos: [Modo], actual: Modo, elegir: (String) -> Void
+    @Environment(\.estrecho) private var estrecho
     var body: some View {
         Menu {
             Picker("Permisos", selection: Binding { actual.id } set: { elegir($0) }) { ForEach(modos) { m in VStack { Text(m.label); if !m.pista.isEmpty { Text(m.pista) } }.tag(m.id) } }.pickerStyle(.inline)
-        } label: { HStack(spacing: 5) { Circle().fill(Tono.llamado(actual.tono)).frame(width: 7, height: 7); Text(actual.label).lineLimit(1); Icono("down", 12) }.suave() }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Permisos: \(actual.label)")
+        } label: { HStack(spacing: 5) { Circle().fill(Tono.llamado(actual.tono)).frame(width: 7, height: 7); if !estrecho { Text(actual.label).lineLimit(1) }; Icono("down", 12) }.suave() }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(actual.label).accessibilityLabel("Permisos: \(actual.label)")
     }
 }

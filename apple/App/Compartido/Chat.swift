@@ -9,6 +9,7 @@ struct ChatVista: View {
     @Environment(Tienda.self) private var tienda
     @State private var abajo = true
     @State private var subiendo = false
+    @State private var medida = Medida()
     @State private var soltando = false
 
     var body: some View {
@@ -25,10 +26,18 @@ struct ChatVista: View {
             .navigationBarTitleDisplayMode(.inline)
             .modifier(MenuSesion(s: s, sitio: .barra))
             #endif
+            #if os(iOS)
+            // En el Mac puede haber varios a la vista: lo lleva la ventana.
             .onChange(of: app.enPrimerPlano, initial: true) { _, delante in tienda.mirar(id, visible: delante) }
             .onAppear { tienda.mirar(id, visible: app.enPrimerPlano) }
             .onDisappear { tienda.dejar(id) }
+            #endif
             .environment(\.openURL, OpenURLAction { u in
+                #if os(macOS)
+                // Una web del servidor o un archivo se ven en el panel, que es el de la sesión principal.
+                if let ruta = archivo(deEnlace: u, cwd: s.cwd) { app.activar(id); verArchivo(ruta, de: s, app, tienda); return .handled }
+                if case .vista(let p) = destinoEnlace(u.absoluteString) { app.activar(id); app.puertos[id] = p; app.panel = .web; return .handled }
+                #endif
                 switch destinoEnlace(u.absoluteString) {
                 case .fuera(let x): return .systemAction(x)
                 case .vista(let p): tienda.aviso = .init(texto: "Es una web del servidor (puerto \(p)). La vista previa aún no está en la app: ábrela desde la web.", malo: false, sesion: nil); return .handled
@@ -73,9 +82,16 @@ struct ChatVista: View {
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
             // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
-            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+            // Al partir la ventana el sistema recoloca el chat un instante después: eso tampoco eres tú subiendo.
+            if v.contenido != antes.contenido || v.alto != antes.alto { medida.cambio = .now }
+            if medida.cambio.duration(to: .now) < .milliseconds(400) { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
+        }
+        // Y otra vez cuando ya se ha asentado: al partir la ventana, lo de arriba puede llegar antes de tiempo.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { t in
+            medida.tamaño = t
+            Task { try? await Task.sleep(for: .milliseconds(200)); if medida.tamaño == t, abajo, !subiendo { lector.scrollTo(Self.fin, anchor: .bottom) } }
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
@@ -91,6 +107,8 @@ struct ChatVista: View {
     private func enMarcha(_ b: Bloque?) -> Bool { if case .grupo(let g) = b { g.enMarcha } else { false } }
 }
 
+/// Cuándo cambió por última vez lo que ocupa el chat. Es una referencia para apuntarlo sin repintar.
+private final class Medida { var cambio = ContinuousClock.now, tamaño = CGSize.zero }
 /// Por dónde va el desplazamiento del chat.
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
@@ -238,7 +256,7 @@ private struct Hija: View {
         let id = (try? JSONDecoder().decode(JSON.self, from: Data((i.output ?? "").utf8)))?["id"].cadena, s = tienda.sesion(id), nombre = s?.name ?? i.input["nombre"].cadena ?? "Sesión hija"
         if i.done, i.error { Label("No se pudo crear «\(nombre)»: \((i.output ?? "").prefix(200))", systemImage: "exclamationmark.triangle").font(Letra.boton).foregroundStyle(Tono.error) }
         else {
-            Button { if let id { app.abrir(.sesion(id)) } } label: {
+            Button { if let id { app.abrirHija(id) } } label: {
                 HStack(spacing: 10) {
                     if let s { IconoSesion(s, punto: tienda.indicador(s).punto) } else { PuntoEstado(.trabaja) }
                     VStack(alignment: .leading, spacing: 2) { Text(nombre).font(Letra.boton.weight(.medium)); Text(s.map { subtituloSesion($0, tienda.indicador($0)) } ?? (i.done ? "Archivada" : "Creando…")).font(Letra.nota).foregroundStyle(Tono.t2) }.lineLimit(1)

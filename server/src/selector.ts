@@ -1,9 +1,12 @@
 // Script que el puente de vista previa añade a las páginas del proyecto. Solo hace algo dentro del visor de
 // Orquesta (en un iframe) y cuando Orquesta lo pide: resalta el elemento bajo el ratón y, al hacer clic,
-// le devuelve a Orquesta su selector y su HTML para referenciarlo en el mensaje.
+// le devuelve a Orquesta su selector y su HTML para referenciarlo en el mensaje. En la app nativa la página no va en un
+// iframe: habla con ella por su puente de WebKit y se enciende con __orqElegir.
 export const SELECTOR_JS = `(() => {
-  if (window.__orqSelector || window.parent === window) return;
+  const nativa = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orquesta;
+  if (window.__orqSelector || (window.parent === window && !nativa)) return;
   window.__orqSelector = true;
+  const decir = (m) => { if (window.parent === window) nativa.postMessage(m); else if (origin) window.parent.postMessage(m, origin); };
   let on = false, origin = null, cur = null, box = null, tag = null;
 
   const unico = (sel) => { try { return document.querySelectorAll(sel).length === 1; } catch { return false; } };
@@ -44,7 +47,7 @@ export const SELECTOR_JS = `(() => {
   function apagar(avisar) {
     on = false; cur = null; document.documentElement.style.cursor = '';
     if (box) { box.style.display = 'none'; tag.style.display = 'none'; }
-    if (avisar && origin) window.parent.postMessage({ orq: 'pick-off' }, origin);
+    if (avisar) decir({ orq: 'pick-off' });
   }
 
   const sobre = (e) => { if (!on) return; const el = e.target; if (el && el.nodeType === 1 && el !== box && el !== tag) { cur = el; pintar(el); } };
@@ -54,7 +57,7 @@ export const SELECTOR_JS = `(() => {
     parar(e);
     const el = e.target && e.target.nodeType === 1 ? e.target : cur;
     if (!el) return;
-    window.parent.postMessage({ orq: 'picked', selector: selector(el), html: html(el), path: location.pathname + location.search }, origin);
+    decir({ orq: 'picked', selector: selector(el), html: html(el), path: location.pathname + location.search });
     apagar(false);
   }
   addEventListener('mousemove', sobre, true);
@@ -63,11 +66,13 @@ export const SELECTOR_JS = `(() => {
   addEventListener('keydown', (e) => { if (on && e.key === 'Escape') { parar(e); apagar(true); } }, true);
   addEventListener('scroll', () => { if (on && cur) pintar(cur); }, true);
 
+  const encender = (si) => { if (si) { on = true; document.documentElement.style.cursor = 'crosshair'; } else apagar(false); };
+  if (window.parent === window) { window.__orqElegir = encender; return; }
   // Solo obedece al visor de Orquesta que la contiene.
   addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.orq !== 'pick') return;
     origin = e.origin;
-    if (e.data.on) { on = true; document.documentElement.style.cursor = 'crosshair'; } else apagar(false);
+    encender(e.data.on);
   });
   window.parent.postMessage({ orq: 'ready' }, '*');
 })();

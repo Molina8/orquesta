@@ -115,7 +115,7 @@ struct Miniatura: View {
         }
     }
 }
-private extension Image {
+extension Image {
     init?(datos: Data) {
         #if canImport(UIKit)
         guard let i = UIImage(data: datos) else { return nil }; self.init(uiImage: i)

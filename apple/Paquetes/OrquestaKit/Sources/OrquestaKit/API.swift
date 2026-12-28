@@ -147,10 +147,33 @@ public struct ClienteAPI: Sendable {
     /// Una acción sobre una sesión: send, stop, decide, rename, pin…
     public func accion(_ sesion: String, _ cual: String, _ cuerpo: JSON = [:]) async throws { _ = try await datos("/api/sessions/\(seguro(sesion))/\(cual)", "POST", cuerpo) }
 
+    // ---------- paneles ----------
+    public func cambios(_ sesion: String) async throws -> CambiosGit { try await pedir("/api/git?session=" + seguro(sesion)) }
+    public func diferencias(_ sesion: String, _ archivo: String) async throws -> String { (try await pedir("/api/diff?session=\(seguro(sesion))&file=\(seguro(archivo))") as Diferencia).diff }
+    public func rama(_ sesion: String) async throws -> SituacionRama { try await pedir("/api/sessions/\(seguro(sesion))/rama") }
+    public func borrarRama(_ sesion: String, forzar: Bool) async throws { _ = try await datos("/api/sessions/\(seguro(sesion))/rama" + (forzar ? "?forzar=1" : ""), "DELETE") }
+    public func carpeta(_ sesion: String, _ dir: String) async throws -> [Entrada] { try await pedir("/api/tree?session=\(seguro(sesion))&dir=\(seguro(dir))") }
+    public func texto(_ sesion: String, _ rel: String) async throws -> TextoArchivo { try await pedir("/api/text?session=\(seguro(sesion))&rel=\(seguro(rel))") }
+    public func puertos() async throws -> Puertos { try await pedir("/api/ports") }
+    /// La primera petición del visor lleva el token; a partir de ahí, el motor le da un pase.
+    public func peticionVista(_ puerto: Int, _ d: Puertos) -> URLRequest? {
+        guard let b = baseVistaPrevia(base, d), let u = URL(string: b.absoluteString + "/__orquesta/puerto/\(puerto)") else { return nil }
+        var r = URLRequest(url: u)
+        if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        return r
+    }
+    /// Una terminal: la del agente de una sesión o una nueva en la carpeta de un proyecto.
+    public enum Consola: Hashable, Sendable { case sesion(String), proyecto(String?) }
+    public func peticionTerminal(_ c: Consola, columnas: Int, filas: Int) -> URLRequest {
+        let que = switch c { case .sesion(let s): "session=" + seguro(s) + "&"; case .proyecto(let p): p.map { "project=" + seguro($0) + "&" } ?? "" }
+        return enVivo("/pty", "\(que)cols=\(columnas)&rows=\(filas)")
+    }
+
+    public func peticionEnVivo() -> URLRequest { enVivo("/ws") }
     /// El token va en la cabecera, nunca en la dirección (acabaría en los registros).
-    public func peticionEnVivo() -> URLRequest {
+    private func enVivo(_ ruta: String, _ consulta: String? = nil) -> URLRequest {
         var c = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-        c.scheme = c.scheme == "https" ? "wss" : "ws"; c.path = "/ws"
+        c.scheme = c.scheme == "https" ? "wss" : "ws"; c.path = ruta; c.percentEncodedQuery = consulta
         var r = URLRequest(url: c.url!)
         if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         return r

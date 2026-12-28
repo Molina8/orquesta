@@ -21,8 +21,9 @@ struct Cabecera: View {
                 Modos()
             }.padding(.leading, completa ? 12 : 84).padding(.trailing, 10).frame(minWidth: anchoLateral, alignment: .leading).fixedSize()
             HStack(spacing: 0) { titulo }.padding(.leading, 18).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                if app.abierta != nil { Button { app.seccion = .sesiones; app.abrir(.nueva(nil)) } label: { Icono("plus", 16).suave(lado: 28) }.buttonStyle(.plain).help("Nueva sesión (⌘N)").accessibilityLabel("Nueva sesión") }
+            HStack(spacing: 4) {
+                if let s = app.sesionAbierta { BotonesPanel(s: s) }
+                else if app.abierta != nil { Button { app.seccion = .sesiones; app.abrir(.nueva(nil)) } label: { Icono("plus", 16).suave(lado: 28) }.buttonStyle(.plain).help("Nueva sesión (⌘N)").accessibilityLabel("Nueva sesión") }
                 Button { abrirAjustes() } label: { Icono("settings", 16).suave(lado: 28) }.buttonStyle(.plain).help("Ajustes (⌘,)").accessibilityLabel("Ajustes")
             }.padding(.horizontal, 12)
         }
@@ -67,6 +68,56 @@ struct Cabecera: View {
             Button { app.seccion = s } label: { Icono(icono, 18).foregroundStyle(app.seccion == s ? Tono.texto : Tono.t3).frame(width: 36, height: 28).background(app.seccion == s ? Tono.s3 : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect) }
                 .buttonStyle(.plain).help(ayuda).accessibilityLabel(s.rawValue).accessibilityIdentifier("modo-\(s.rawValue)").accessibilityAddTraits(app.seccion == s ? .isSelected : [])
         }
+    }
+}
+
+/// Varias sesiones a la vez y los paneles de la derecha (`.tb-right`).
+private struct BotonesPanel: View {
+    let s: Sesion
+    @Environment(ModeloApp.self) private var app
+    @Environment(Tienda.self) private var tienda
+    @State private var cambios = 0
+    var body: some View {
+        let visto = panel(app.panel, para: s), lado = app.acompañan
+        Group {
+            if s.esChatDeBot { encargos(visto == .encargos) }
+            Menu {
+                let otras = tienda.sesiones.filter { x in x.id != s.id && !lado.contains { $0.id == x.id } }.sorted { ($0.estado == .cerrada ? 1 : 0, -($0.lastActivity ?? 0)) < ($1.estado == .cerrada ? 1 : 0, -($1.lastActivity ?? 0)) }
+                Section(otras.isEmpty ? "No hay otras sesiones" : lado.isEmpty ? "Abrir al lado" : "Añadir otra al lado") {
+                    ForEach(otras) { x in Button { app.dividir(con: x.id) } label: { Text(x.name); Text(tienda.proyectos.first { $0.id == x.projectId }?.name ?? rutaCorta(x.cwd)) } }
+                }
+                if !lado.isEmpty { Divider(); Button("Cerrar la vista dividida") { app.dejarSoloLaActiva() } }
+            } label: { Icono("split", 16).foregroundStyle(lado.isEmpty ? Tono.t2 : Tono.texto).suave(marcado: !lado.isEmpty, lado: 28).accessibilityElement(children: .ignore).accessibilityLabel("Ver varias sesiones a la vez") }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Ver varias sesiones a la vez").accessibilityLabel("Ver varias sesiones a la vez").accessibilityIdentifier("dividir")
+            boton(.terminal, visto); boton(.cambios, visto, cambios); boton(.archivos, visto); boton(.web, visto)
+        }
+        // Cuántos archivos ha tocado, al día mientras miras.
+        .task(id: "\(s.id) \(s.estado) \(app.enPrimerPlano)") {
+            while !Task.isCancelled, app.enPrimerPlano {
+                if let c = try? await tienda.api.cambios(s.id), !Task.isCancelled { cambios = c.repo ? c.files.count : 0 }
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+        .onChange(of: s.id) { cambios = 0 }
+    }
+    private func boton(_ p: PanelLado, _ visto: PanelLado?, _ cuenta: Int = 0) -> some View {
+        Button { app.alternar(p) } label: {
+            HStack(spacing: 4) { Icono(p.icono, 16); if cuenta > 0 { Text("\(cuenta)").font(Letra.nota.weight(.medium)).monospacedDigit() } }
+                .padding(.horizontal, cuenta > 0 ? 6 : 0).frame(minWidth: 28).foregroundStyle(visto == p ? Tono.texto : Tono.t2).modifier(FondoBoton(marcado: visto == p))
+        }.buttonStyle(.plain).help(p.titulo).accessibilityLabel(p.titulo).accessibilityIdentifier("panel-\(p.rawValue)").accessibilityAddTraits(visto == p ? .isSelected : [])
+    }
+    private func encargos(_ marcado: Bool) -> some View {
+        let l = encargosEnMarcha(tienda.sesiones, chat: s.id, tienda.ultimos), espera = s.batutaId.map { !esperas(de: $0, chat: s.id, en: tienda.sesiones).isEmpty } ?? false
+        return Button { app.alternar(.encargos) } label: {
+            HStack(spacing: 4) { Icono("bot", 16); if !l.isEmpty { Text("\(l.count)").font(Letra.nota.weight(.medium)).monospacedDigit() } }
+                .padding(.horizontal, l.isEmpty ? 0 : 6).frame(minWidth: 28).foregroundStyle(marcado ? Tono.texto : Tono.t2).modifier(FondoBoton(marcado: marcado))
+                .overlay(alignment: .topTrailing) { if let p = espera ? .pregunta : l.first?.indicador.punto { Circle().fill(Tono.punto(p)).frame(width: 7, height: 7).padding(3).allowsHitTesting(false) } }
+        }.buttonStyle(.plain).help("Encargos y rutinas").accessibilityLabel("Encargos y rutinas").accessibilityIdentifier("panel-encargos").accessibilityAddTraits(marcado ? .isSelected : [])
+    }
+    private struct FondoBoton: ViewModifier {
+        let marcado: Bool
+        @State private var encima = false
+        func body(content: Content) -> some View { content.frame(height: 28).background(marcado ? Tono.s2 : encima ? Tono.s1 : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect).onHover { encima = $0 } }
     }
 }
 

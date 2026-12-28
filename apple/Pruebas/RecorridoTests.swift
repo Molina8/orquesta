@@ -45,6 +45,9 @@ final class RecorridoTests: XCTestCase {
         let ventana = app.windows.firstMatch, antes = ventana.frame, agarre = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
         agarre.press(forDuration: 0.3, thenDragTo: agarre.withOffset(.init(dx: 40, dy: 30))); pausa(0.5)
         XCTAssertNotEqual(ventana.frame.origin, antes.origin, "La ventana debería moverse")
+        // A su sitio: en una pantalla pequeña, los botones de la derecha quedarían fuera.
+        let vuelta = ventana.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0)).withOffset(.init(dx: 0, dy: 26))
+        vuelta.press(forDuration: 0.3, thenDragTo: vuelta.withOffset(.init(dx: antes.minX - ventana.frame.minX, dy: antes.minY - ventana.frame.minY))); pausa(0.5)
         #endif
 
         // Permiso: se concede y el agente sigue.
@@ -63,6 +66,8 @@ final class RecorridoTests: XCTestCase {
 
         #if os(macOS)
         adjuntos(tema)
+        dividida(tema)
+        paneles(tema)
         #endif
 
         for (nombre, boton) in [("Exportar recetas a PDF", "responder"), ("Mapa sin conexión", "aprobar"), ("Clave del servicio de fotos", "")] {
@@ -76,6 +81,15 @@ final class RecorridoTests: XCTestCase {
         XCTAssert(timbal.waitForExistence(timeout: 10))
         pausa(1); captura("bots", tema)
         timbal.tap(); XCTAssert(algo("mensaje").waitForExistence(timeout: 10)); pausa(1.5); captura("chat-bot", tema)
+        #if os(macOS)
+        // Los encargos del bot se abren solos la primera vez, y al pulsar uno se pone al lado del chat.
+        let encargo = algo("encargo-Buscar también con acentos")
+        XCTAssert(encargo.waitForExistence(timeout: 10)); XCTAssert(algo("encargo-Portadas borrosas").exists)
+        encargo.tap(); XCTAssert(algo("hueco-Buscar también con acentos").waitForExistence(timeout: 10)); pausa(1.5); captura("encargos", tema)
+        XCTAssertLessThanOrEqual(app.buttons["Quitar Buscar también con acentos de la vista dividida"].firstMatch.frame.maxX, algo("panel").frame.minX, "El chat de al lado no debe quedar bajo el panel")
+        quitar("Buscar también con acentos")
+        app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(encargo.waitForNonExistence(timeout: 5))
+        #endif
         volver(); ir("Sesiones")
         #if os(macOS)
         app.typeKey("n", modifierFlags: .command)
@@ -96,6 +110,77 @@ final class RecorridoTests: XCTestCase {
     }
 
     #if os(macOS)
+    /// Quita un chat de la vista dividida. Pulsa por coordenadas, como un ratón: dentro de un contenedor desplazable, XCTest da
+    /// por no pulsables botones que sí lo son.
+    @MainActor private func quitar(_ n: String) {
+        let b = app.buttons["Quitar \(n) de la vista dividida"].firstMatch, h = algo("hueco-\(n)")
+        XCTAssert(b.exists && h.frame.contains(b.frame), "La x de \(n) debe estar en su chat")
+        b.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+        XCTAssert(h.waitForNonExistence(timeout: 5), "El clic debería quitar \(n)"); pausa(1)
+    }
+    /// Arrastrar sesiones de la lista a los lados de un chat, moverlas, agrandarlas y quitarlas.
+    @MainActor private func dividida(_ tema: String) {
+        func hueco(_ n: String) -> XCUIElement { algo("hueco-\(n)") }
+        func arrastrar(_ e: XCUIElement, a n: String, _ x: Double, _ y: Double) {
+            e.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).press(forDuration: 0.4, thenDragTo: hueco(n).coordinate(withNormalizedOffset: .init(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.6); pausa(1.2)
+        }
+        let carrito = "Carrito que no pierde los discos", exportar = "Exportar recetas a PDF", buscador = "Buscador por género y década", modo = "Modo cocina con la pantalla encendida", clave = "Clave del servicio de fotos"
+        arrastrar(algo("sesion-\(exportar)"), a: carrito, 0.9, 0.5)
+        XCTAssert(hueco(exportar).waitForExistence(timeout: 5), "Debería abrirse a la derecha"); XCTAssertLessThan(hueco(carrito).frame.minX, hueco(exportar).frame.minX); captura("dividida-2", tema)
+        arrastrar(algo("sesion-\(buscador)"), a: carrito, 0.5, 0.85)
+        XCTAssert(hueco(buscador).waitForExistence(timeout: 5), "Debería abrirse debajo"); XCTAssertLessThan(hueco(carrito).frame.minY, hueco(buscador).frame.minY); captura("dividida-3", tema)
+        arrastrar(algo("sesion-\(modo)"), a: exportar, 0.5, 0.85)
+        XCTAssert(hueco(modo).waitForExistence(timeout: 5)); captura("dividida-4", tema)
+        XCTAssertFalse(app.buttons["Ir al final"].firstMatch.exists, "Al repartir la ventana, los chats deben seguir por el final")
+        let responder = app.buttons["responder"].firstMatch
+        XCTAssert(responder.exists && hueco(exportar).frame.contains(responder.frame) && responder.isHittable, "La pregunta debe verse hasta los botones")
+        // En el centro ocupa su sitio; y una quinta, desde el menú.
+        arrastrar(algo("sesion-\(clave)"), a: modo, 0.5, 0.5)
+        XCTAssert(hueco(clave).waitForExistence(timeout: 5)); XCTAssertFalse(hueco(modo).exists, "En el centro, la sustituye")
+        algo("dividir").tap()
+        let opcion = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", modo, modo)).firstMatch
+        XCTAssert(opcion.waitForExistence(timeout: 5)); opcion.tap()
+        XCTAssert(hueco(modo).waitForExistence(timeout: 5), "Deben caber más de cuatro"); pausa(1); captura("dividida-5", tema)
+        for n in [modo, clave] { quitar(n) }
+        // La cabecera también se arrastra: se cambian el sitio.
+        arrastrar(algo("cabecera-\(exportar)"), a: buscador, 0.5, 0.5)
+        XCTAssertEqual(hueco(exportar).frame.minX, hueco(carrito).frame.minX, accuracy: 2, "Deberían cambiarse el sitio")
+        // El borde se mueve.
+        let antes = hueco(carrito).frame.height, borde = app.descendants(matching: .any).matching(identifier: "borde").allElementsBoundByIndex.min { $0.frame.width > $1.frame.width }!
+        let agarre = borde.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)); agarre.press(forDuration: 0.2, thenDragTo: agarre.withOffset(.init(dx: 0, dy: 50))); pausa(0.5)
+        XCTAssertGreaterThan(hueco(carrito).frame.height, antes + 30, "Tirar del borde debería agrandarla")
+        // Pulsar en uno lo hace el activo; al quitar los demás, se queda solo.
+        hueco(carrito).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); pausa(0.5)
+        XCTAssertEqual(algo("mas").label, carrito)
+        for n in [exportar, buscador] { quitar(n) }
+        XCTAssertFalse(app.buttons["quitar-hueco"].firstMatch.exists); XCTAssertEqual(algo("mas").label, carrito)
+    }
+    /// Los paneles de la derecha en una sesión normal.
+    @MainActor private func paneles(_ tema: String) {
+        func abrirPanel(_ p: String) { app.buttons["panel-\(p)"].firstMatch.tap() }
+        abrirPanel("cambios")
+        let cambio = algo("cambio-src/carrito/Carrito.tsx")
+        XCTAssert(cambio.waitForExistence(timeout: 10)); cambio.tap(); pausa(1.5)
+        XCTAssert((algo("codigo").value as? String)?.contains("enMemoria.set") == true, "Debería verse el diff")
+        captura("panel-cambios", tema)
+        abrirPanel("archivos")
+        let src = algo("archivo-src"); XCTAssert(src.waitForExistence(timeout: 10)); pausa(0.5); captura("panel-archivos", tema)
+        src.tap(); algo("archivo-carrito").tap(); algo("archivo-guardar.ts").tap()
+        XCTAssert(algo("codigo").waitForExistence(timeout: 10)); pausa(1)
+        XCTAssert((algo("codigo").value as? String)?.contains("localStorage") == true); captura("panel-archivo", tema)
+        algo("volver-carpeta").tap(); XCTAssert(algo("archivo-guardar.ts").waitForExistence(timeout: 5))
+        abrirPanel("terminal"); pausa(2)
+        algo("panel").coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).tap(); app.typeText("git status"); pausa(1); captura("panel-terminal", tema)
+        abrirPanel("web")
+        let puerto = algo("puerto-5173"); XCTAssert(puerto.waitForExistence(timeout: 10)); pausa(0.5); captura("panel-puertos", tema); puerto.tap()
+        let comprar = app.webViews.buttons["Comprar"].firstMatch
+        XCTAssert(comprar.waitForExistence(timeout: 15), "Debería verse la web del proyecto"); captura("panel-web", tema)
+        // Señalar un elemento lo añade al mensaje.
+        app.buttons["Seleccionar un elemento para referenciarlo en tu mensaje"].firstMatch.tap(); pausa(0.5); comprar.tap(); pausa(1)
+        XCTAssert((algo("mensaje").value as? String)?.contains("#comprar") == true, "El elemento debería estar en el mensaje"); captura("panel-elemento", tema)
+        algo("mensaje").tap(); app.typeKey("a", modifierFlags: .command); app.typeKey(.delete, modifierFlags: [])
+        app.buttons["cerrar-panel"].firstMatch.tap(); XCTAssert(algo("panel").waitForNonExistence(timeout: 5))
+    }
     /// Pegar una foto y un archivo, enviarlos, y cambiar de modelo.
     @MainActor private func adjuntos(_ tema: String) {
         let foto = NSImage(size: .init(width: 240, height: 160), flipped: false) { r in NSGradient(starting: .systemOrange, ending: .systemPurple)!.draw(in: r, angle: 40); return true }
@@ -133,7 +218,13 @@ final class RecorridoTests: XCTestCase {
     @MainActor private func abrirSesion(_ n: String) {
         let s = algo("sesion-\(n)")
         XCTAssert(s.waitForExistence(timeout: 10), n)
-        for _ in 0..<6 where !s.isHittable {
+        #if os(macOS)
+        // Lo que queda bajo la barra de estado cuenta como pulsable, pero el clic iría a la barra.
+        func alcanza() -> Bool { s.isHittable && s.frame.maxY <= algo("uso").frame.minY }
+        #else
+        func alcanza() -> Bool { s.isHittable }
+        #endif
+        for _ in 0..<6 where !alcanza() {
             #if os(macOS)
             app.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -160)
             #else

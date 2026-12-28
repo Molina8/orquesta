@@ -55,3 +55,57 @@ test('si la app responde comprimida igualmente, se pasa sin tocar', async () => 
     assert.equal(await r.text(), '<html><head></head></html>'); // fetch la descomprime: llegó intacta
   } finally { app.close(); puente.close(); }
 });
+
+test('una app nativa entra con su token y sigue con un pase propio, que nunca llega a la página y muere al revocarla', async () => {
+  const D = await import('../src/dispositivos.ts');
+  const { id, token } = D.crearDispositivo('Mac');
+  let visto: http.IncomingHttpHeaders = {};
+  const app = http.createServer((req, res) => { visto = req.headers; res.end('hola'); });
+  const appPort = await escuchar(app);
+  const puente = crearPreview();
+  const base = `http://127.0.0.1:${await escuchar(puente)}`;
+  try {
+    assert.equal((await fetch(`${base}/__orquesta/puerto/${appPort}`, { redirect: 'manual' })).status, 401);
+    assert.equal((await fetch(`${base}/__orquesta/puerto/${appPort}`, { redirect: 'manual', headers: { Authorization: 'Bearer orq_000000000000_x' } })).status, 401);
+    const r = await fetch(`${base}/__orquesta/puerto/${appPort}`, { redirect: 'manual', headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(r.status, 302);
+    const galletas = r.headers.getSetCookie();
+    assert.ok(galletas.every((c) => /HttpOnly/.test(c)), String(galletas));
+    assert.ok(!galletas.join().includes(token), 'el token no viaja en la cookie');
+    const cookie = galletas.map((c) => c.split(';')[0]).join('; ');
+    // Lo demás de la página (imágenes, scripts) llega sin la cabecera: basta el pase.
+    assert.equal(await (await fetch(base, { headers: { Cookie: cookie + '; suya=1' } })).text(), 'hola');
+    assert.equal(visto.cookie, 'suya=1');
+    // Al redirigir, el visor puede repetir la cabecera: tampoco debe llegar.
+    await fetch(base, { headers: { Cookie: cookie, Authorization: `Bearer ${token}` } });
+    assert.equal(visto.authorization, undefined);
+    await fetch(base, { headers: { Cookie: cookie, Authorization: 'Bearer de-la-app' } });
+    assert.equal(visto.authorization, 'Bearer de-la-app', 'la de la propia página sí');
+    D.revocarDispositivo(id);
+    assert.equal((await fetch(base, { headers: { Cookie: cookie } })).status, 401);
+  } finally { app.close(); puente.close(); }
+});
+
+test('el selector de elementos también habla con la app nativa, y sin ella no hace nada fuera del visor', async () => {
+  const { SELECTOR_JS } = await import('../src/selector.ts');
+  const vm = await import('node:vm');
+  const montar = (webkit?: object) => {
+    const oyentes: Record<string, ((e: any) => void)[]> = {};
+    const el = { nodeType: 1, id: 'comprar', tagName: 'BUTTON', classList: [], outerHTML: '<button id="comprar">Comprar</button>' };
+    const w: any = { webkit, CSS: { escape: (s: string) => s }, location: { pathname: '/tienda', search: '' }, document: { querySelectorAll: () => [el], documentElement: { style: {} } }, addEventListener: (t: string, f: any) => { (oyentes[t] ||= []).push(f); } };
+    w.window = w; w.parent = w;
+    vm.runInNewContext(SELECTOR_JS, w);
+    return { w, el, disparar: (t: string, e: object) => oyentes[t]?.forEach((f) => f({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...e })) };
+  };
+  assert.equal(montar().w.__orqElegir, undefined);
+  const dicho: any[] = [];
+  const { w, el, disparar } = montar({ messageHandlers: { orquesta: { postMessage: (m: any) => dicho.push(m) } } });
+  disparar('click', { target: el });
+  assert.equal(dicho.filter((m) => m.orq === 'picked').length, 0, 'apagado no elige');
+  w.__orqElegir(true);
+  disparar('click', { target: el });
+  assert.deepEqual({ ...dicho.at(-1) }, { orq: 'picked', selector: '#comprar', html: '<button id="comprar">Comprar</button>', path: '/tienda' });
+  w.__orqElegir(true);
+  disparar('keydown', { key: 'Escape' });
+  assert.equal(dicho.at(-1).orq, 'pick-off');
+});
