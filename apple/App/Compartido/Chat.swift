@@ -97,9 +97,9 @@ struct ChatVista: View {
 /// Por dónde va el desplazamiento del chat.
 private struct Vista: Equatable {
     let y, alto, contenido: CGFloat
-    init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom }
-    /// Cuánto falta para llegar al final.
-    var falta: CGFloat { contenido - y - alto }
+    /// Cuánto falta para llegar al final, sin contar lo que tapan las barras (en el iPhone, el chat pasa por debajo de la de arriba).
+    let falta: CGFloat
+    init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom; falta = g.contentSize.height - g.visibleRect.maxY }
 }
 
 private struct Vacio: View {
