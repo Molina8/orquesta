@@ -71,7 +71,9 @@ targets:
     templates: [App]
     templateAttributes: { plataforma: macOS }
     platform: macOS
-    sources: [App/macOS]
+    sources:
+      - App/macOS
+      - { path: ../scripts/instalar.sh, buildPhase: resources } # lo lanza Ajustes › Este Mac
     info:
       path: App/macOS/Info.plist
       properties:

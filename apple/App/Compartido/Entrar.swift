@@ -64,7 +64,7 @@ private struct OtrosServidores: View {
         }.buttonStyle(.plain).font(Letra.boton).foregroundStyle(Tono.t2).padding(.top, 14)
     }
 }
-@MainActor private func nombreDispositivo() -> String {
+@MainActor func nombreDispositivo() -> String {
     #if os(macOS)
     Host.current().localizedName ?? "Mac"
     #else
