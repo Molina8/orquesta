@@ -26,4 +26,15 @@ import Testing
         let t = conEstilo([Trozo("a "), Trozo("b", [.negrita, .codigo]), Trozo(" c", enlace: "https://example.com")])
         #expect(String(t.characters) == "a b c")
     }
+    /// Lo que mide una tabla de una columna y una fila, sin nadie que le limite el ancho (como dentro de su desplazamiento).
+    private func medida(_ texto: String) throws -> CGSize {
+        let r = ImageRenderer(content: Rejilla(cabecera: [[Trozo("Pago")]], filas: [[[Trozo(texto)]]], lados: [.izquierda])), i = try #require(r.cgImage)
+        return CGSize(width: i.width, height: i.height)
+    }
+    @Test func lasFilasCrecenConElTexto() throws {
+        let una = try medida("Corto"), dos = try medida("200-300 $ por proyecto sencillo, más mantenimiento"), muchas = try medida(String(repeating: "una frase larga ", count: 20))
+        #expect(dos.width <= 341 && muchas.width <= 341, "\(dos) \(muchas)")
+        #expect(dos.height > una.height + 10, "Con dos líneas, la fila tiene que ser más alta: \(una) \(dos)")
+        #expect(muchas.height > dos.height + 40, "\(dos) \(muchas)")
+    }
 }

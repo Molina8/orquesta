@@ -63,19 +63,24 @@ private struct Codigo: View {
 }
 private struct Tabla: View {
     let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
+    var body: some View {
+        // Si no cabe, se desplaza de lado.
+        ScrollView(.horizontal) { Rejilla(cabecera: cabecera, filas: filas, lados: lados) }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+}
+struct Rejilla: View {
+    let cabecera: [[Trozo]], filas: [[[Trozo]]], lados: [Lado]
     private func celda(_ t: [Trozo], _ n: Int) -> some View {
         let l: HorizontalAlignment = switch lados.indices.contains(n) ? lados[n] : .izquierda { case .izquierda: .leading; case .centro: .center; case .derecha: .trailing }
-        // Las celdas largas parten línea; la tabla se desplaza de lado si no cabe.
+        // Las celdas largas parten línea.
         return Text(conEstilo(t)).frame(maxWidth: 320, alignment: Alignment(horizontal: l, vertical: .top)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: l, vertical: .top)).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }.gridColumnAlignment(l)
     }
     var body: some View {
-        ScrollView(.horizontal) {
-            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0).background(Tono.s1) } }.fontWeight(.semibold)
-                ForEach(Array(filas.enumerated()), id: \.offset) { _, f in GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } } }
-            }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
-        }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { ForEach(Array(cabecera.enumerated()), id: \.offset) { celda($1, $0).background(Tono.s1) } }.fontWeight(.semibold)
+            ForEach(Array(filas.enumerated()), id: \.offset) { _, f in GridRow { ForEach(Array(f.enumerated()), id: \.offset) { celda($1, $0) } } }
+        }.font(Letra.boton).overlay { Rectangle().strokeBorder(Tono.borde2, lineWidth: 0.5) }
     }
 }
 
