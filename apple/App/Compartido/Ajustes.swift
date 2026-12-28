@@ -73,7 +73,7 @@ struct MenuServidor: View {
                 Circle().fill(caida ? Tono.error : Tono.bien).frame(width: 7, height: 7)
                 Text(app.servidores.elegido?.nombre ?? "").fontWeight(.medium).lineLimit(1).frame(maxWidth: 120).fixedSize()
                 Icono("updown", 12).foregroundStyle(Tono.t2)
-            }.font(.system(size: 12.5)).foregroundStyle(Tono.texto).padding(.horizontal, 8).frame(height: 28).background(Tono.s1, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.borde) }.contentShape(.rect)
+            }.font(Letra.de(12.5)).foregroundStyle(Tono.texto).padding(.horizontal, 8).frame(height: 28).background(Tono.s1, in: .rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tono.borde) }.contentShape(.rect)
                 .accessibilityLabel("Servidor: \(app.servidores.elegido?.nombre ?? "")\(caida ? ", sin conexión" : "")")
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Cambiar de servidor").accessibilityIdentifier("servidor")
     }
