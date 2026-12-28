@@ -18,9 +18,11 @@ struct EsteMacAjustes: View {
                 }
             }.tint(Tono.t2).disabled(mac.ocupado).accessibilityIdentifier("este-mac")
             if case .enMarcha = mac.estado {
+                // Instalado desde la Terminal, o quitado de la lista.
+                if app.servidores.esteMac == nil { fila("Tus servidores", "Este Mac aún no está en la lista") { Button("Añadir") { Task { await entrar() } } } }
                 fila("Carpeta de proyectos", "~/proyectos") { Button("Abrir en el Finder") { NSWorkspace.shared.open(mac.proyectos) } }
                 ForEach(agentes.filter { $0.id == "claude" || $0.installed }) { a in
-                    fila(a.label, !a.installed ? "No está instalado" : a.loggedIn == false ? (a.id == "claude" ? "Sin iniciar sesión: abre la Terminal y escribe claude" : "Sin iniciar sesión") : "Con la sesión iniciada") { EmptyView() }
+                    fila(a.label, cuenta(a)) { EmptyView() }
                 }
                 fila("ego lite", mac.hayEgoLite ? "Instalado: los agentes de este Mac pueden usarlo" : "El navegador para agentes. Al instalarlo, no importes tus datos de Chrome") {
                     if !mac.hayEgoLite { Link("Descargar", destination: URL(string: "https://lite.ego.app")!) }
@@ -29,7 +31,11 @@ struct EsteMacAjustes: View {
         } header: { Text("Este Mac") } footer: { Text("Instala el motor de Orquesta en tu carpeta personal, sin contraseña de administrador. Solo se puede usar desde este ordenador.").foregroundStyle(Tono.t2) }
         .buttonStyle(.borderless)
         .task { await mac.mirar() }
-        .task(id: mac.estado) { if mac.estado == .enMarcha, let s = app.servidores.esteMac { agentes = (try? await ClienteAPI(base: s.base, token: app.servidores.token(s)).agentes()) ?? [] } }
+        // Cuando está en marcha y la app ya ha entrado en él, que es un momento después.
+        .task(id: mac.estado == .enMarcha ? app.servidores.esteMac?.dispositivo : nil) {
+            guard mac.estado == .enMarcha, let s = app.servidores.esteMac else { agentes = []; return }
+            agentes = (try? await ClienteAPI(base: s.base, token: app.servidores.token(s)).agentes()) ?? []
+        }
         .alert("¿Dejar de trabajar en este Mac?", isPresented: $apagando) {
             Button("Cancelar", role: .cancel) {}
             Button("Apagar", role: .destructive) { Task { await apagar() } }
@@ -46,12 +52,23 @@ struct EsteMacAjustes: View {
         case .fallo(let t): t
         }
     }
+    private func cuenta(_ a: Agente) -> String {
+        guard a.installed else { return "No está instalado" }
+        return switch a.loggedIn {
+        case true: "Con la sesión iniciada"
+        case false: a.id == "claude" ? "Sin iniciar sesión: abre la Terminal y escribe claude" : "Sin iniciar sesión"
+        case nil: "Instalado"
+        }
+    }
     private func fila(_ titulo: String, _ nota: String, @ViewBuilder _ boton: () -> some View) -> some View {
         HStack { VStack(alignment: .leading, spacing: 2) { Text(titulo); Text(nota).font(Letra.nota).foregroundStyle(Tono.t2) }; Spacer(); boton() }
     }
     private func encender() async {
         error = ""
-        guard await mac.encender() else { return }
+        if await mac.encender() { await entrar() }
+    }
+    private func entrar() async {
+        error = ""
         guard let clave = mac.clave else { error = "Está en marcha, pero no encuentro su contraseña en ~/.orquesta/config.json"; return }
         do { try await app.entrar(direccion: baseEsteMac.absoluteString, clave: clave, nombre: nombreDispositivo(), usar: false) } catch { self.error = error.localizedDescription }
     }
