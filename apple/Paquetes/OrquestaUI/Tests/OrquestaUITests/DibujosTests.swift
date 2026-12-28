@@ -26,4 +26,18 @@ import Testing
         let t = conEstilo([Trozo("a "), Trozo("b", [.negrita, .codigo]), Trozo(" c", enlace: "https://example.com")])
         #expect(String(t.characters) == "a b c")
     }
+    #if os(macOS)
+    /// El alto de una tabla dentro del chat, con su desplazamiento, su texto seleccionable y el ancho de la ventana.
+    private func alto(_ celda: String, ancho: CGFloat = 600) -> CGFloat {
+        let v = NSHostingView(rootView: MarkdownVista("| Orden | Pago | Encaje |\n|---|---|---|\n| 1 | \(celda) | Bien |\n| 2 | Corto | Bien |").frame(width: ancho).fixedSize(horizontal: false, vertical: true))
+        v.frame = CGRect(x: 0, y: 0, width: ancho, height: 2000); v.layoutSubtreeIfNeeded()
+        return v.fittingSize.height
+    }
+    @Test func lasFilasCrecenConElTexto() {
+        let una = alto("Corto"), dos = alto("200-300 $ por proyecto sencillo, más mantenimiento"), muchas = alto(String(repeating: "una frase larga ", count: 20))
+        #expect(dos > una + 10, "Con dos líneas, la tabla tiene que ser más alta: \(una) \(dos)")
+        #expect(muchas > dos + 40, "\(dos) \(muchas)")
+        #expect(alto("Corto", ancho: 150) == una, "Si no cabe, se desplaza de lado: no se estrecha")
+    }
+    #endif
 }
