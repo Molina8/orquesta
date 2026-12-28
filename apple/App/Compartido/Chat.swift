@@ -73,7 +73,10 @@ struct ChatVista: View {
         .defaultScrollAnchor(abajo || subiendo ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Vista.self) { Vista($0) } action: { antes, v in
             // Que crezca el chat o cambie el sitio que tiene no despega del final: se vuelve a él del todo.
-            if v.contenido != antes.contenido || v.alto != antes.alto { if abajo, !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+            if v.contenido != antes.contenido || v.alto != antes.alto {
+                if abajo { if !subiendo, v.falta > 1 { Task { lector.scrollTo(Self.fin, anchor: .bottom) } } }
+                else if v.falta <= 60 { abajo = true } // al abrirse, las medidas van llegando: puede acabar abajo sin que nadie lo mueva
+            }
             else if v.falta <= 60 { abajo = true }
             else if v.y < antes.y { abajo = false }
         }
