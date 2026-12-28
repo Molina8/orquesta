@@ -1,7 +1,9 @@
 // Lo que en Linux sale de /proc, en un Mac: procesos, memoria, carpetas y puertos, con los programas que trae el sistema.
 // Los números se leen con LC_ALL=C para que las fechas y los decimales no dependan del idioma.
 import { execFile, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Nivel } from './freno.ts';
 
@@ -74,3 +76,10 @@ export function leerLsofPuertos(t: string) {
   return out;
 }
 export const puertosMac = async () => leerLsofPuertos(await lsof('-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'));
+
+/** El programa con el que node-pty abre terminales en un Mac. En el paquete de npm viene sin permiso de ejecución. */
+export const AYUDANTE_PTY = path.resolve(import.meta.dirname, '..', 'node_modules', 'node-pty', 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+/** Al arrancar, no al instalar: así también vale después de cada actualización. */
+export function prepararTerminal() {
+  if (MAC) try { fs.chmodSync(AYUDANTE_PTY, 0o755); } catch { /* compilado aquí: ya lo tiene */ }
+}

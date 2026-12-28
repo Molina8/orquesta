@@ -102,3 +102,12 @@ test('en un Mac de verdad: memoria, procesos, carpeta y puertos', enMac, async (
     assert.ok(inf.sesiones.some((s) => s.nombre === 'Prueba') && inf.memoria.enUso > 0);
   } finally { hijo.kill(); srv.close(); }
 });
+
+test('en un Mac de verdad: se abre una terminal aunque npm deje su ayudante sin permiso de ejecución', enMac, async () => {
+  const { prepararTerminal, AYUDANTE_PTY } = await import('../src/mac.ts');
+  fs.chmodSync(AYUDANTE_PTY, 0o644);
+  prepararTerminal();
+  const pty = await import('node-pty');
+  const salida = await new Promise<string>((ok) => { let t = ''; const p = pty.spawn('/bin/echo', ['hola'], {}); p.onData((d) => { t += d; }); p.onExit(() => ok(t)); });
+  assert.match(salida, /hola/);
+});

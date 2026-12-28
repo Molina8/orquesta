@@ -18,6 +18,8 @@ apagar_mac() {
   launchctl bootout "gui/$(id -u)/$LAUNCHD" 2>/dev/null || true
   local i; for i in $(seq 40); do launchctl print "gui/$(id -u)/$LAUNCHD" >/dev/null 2>&1 || return 0; sleep 0.25; done
 }
+# Las sesiones viven en tmux y siguen aunque se pare el motor: al apagarlo, se cierran. La conversación queda guardada.
+cerrar_tmux_mac() { TMUX_TMPDIR=$HOME/.orquesta/tmux PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" tmux -L orquesta kill-server 2>/dev/null || true; }
 # git es de las herramientas de Apple; tmux, de sus autores, con la suma comprobada. Lo que ya haya instalado se respeta.
 programas_mac() {
   if [ "$(command -v git)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then
@@ -78,7 +80,7 @@ main() {
   case "$(uname -s)" in
     # Fuera de ~/orquesta, que puede ser uno de los proyectos que se traen del servidor.
     Darwin) mac=1 so=darwin dir=$HOME/.orquesta/motor; [ "$(id -u)" != 0 ] || fallo "Instálalo con tu usuario, sin sudo"
-      if [ "${1:-}" = apagar ]; then apagar_mac; rm -f "$PLIST"; echo LISTO; return; fi ;;
+      if [ "${1:-}" = apagar ]; then apagar_mac; cerrar_tmux_mac; rm -f "$PLIST"; echo LISTO; return; fi ;;
     Linux) hay systemctl || fallo "Ese servidor no usa systemd, y Orquesta lo necesita" ;;
     *) fallo "Ese servidor no es Linux ni un Mac" ;;
   esac

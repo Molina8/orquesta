@@ -26,5 +26,7 @@ bash scripts/instalar.sh > dos.log; [ "$(tail -n 1 dos.log)" = LISTO ] && bien "
 # La terminal, desde el motor que ha arrancado launchd: con su tmux y con las tildes bien.
 ~/.local/bin/node scripts/probar-sesion-mac.mjs || mal "una sesión"
 
+pgrep -qf 'tmux.*-L orquesta' || mal "no hay tmux que cerrar"
 bash scripts/instalar.sh apagar
+! pgrep -qf 'tmux.*-L orquesta' && bien "cierra sus sesiones" || mal "quedan sesiones"
 ! api -o /dev/null http://127.0.0.1:18110/api/version 2>/dev/null && [ ! -e ~/Library/LaunchAgents/app.orquesta.motor.plist ] && [ -f ~/.orquesta/orquesta.db ] && bien "se apaga sin borrar nada" || mal "apagar"

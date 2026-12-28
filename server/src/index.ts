@@ -27,6 +27,7 @@ import { ponerZona } from './zona.ts';
 import { push, subscribe as pushSubscribe, unsubscribe as pushUnsubscribe, vapidPublic } from './push.ts';
 import { panic, releaseBrake, serverReport, startMonitor, limits, raicesSesiones } from './monitor.ts';
 import { procesosAhora } from './procesos.ts';
+import { prepararTerminal } from './mac.ts';
 import { descongelar, estadoGestor, iniciarGestor, setConfig as configGestor } from './gestor.ts';
 import { CFG, saveCfg } from './config.ts';
 import { EFFORTS, listModels } from './models.ts';
@@ -568,6 +569,7 @@ ptyWss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   ws.on('close', () => { try { term.kill(); } catch { /* ya cerrada */ } });
 });
 
+prepararTerminal();
 S.start();
 R.startScheduler();
 startPreview();
