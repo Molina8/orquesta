@@ -4,7 +4,7 @@ import Observation
 import Security
 #endif
 
-/// Dónde se guardan los tokens. En las apps, el llavero del sistema; en los tests, la memoria.
+/// Dónde se guardan los tokens. En el iPhone, el llavero del sistema; en el Mac, un archivo; en los tests, la memoria.
 public protocol Llavero: Sendable {
     func leer(_ cuenta: String) throws -> String?
     func guardar(_ token: String, _ cuenta: String) throws
@@ -17,6 +17,38 @@ public final class LlaveroEnMemoria: Llavero, @unchecked Sendable {
     public func leer(_ c: String) throws -> String? { cerrojo.withLock { d[c] } }
     public func guardar(_ t: String, _ c: String) throws { cerrojo.withLock { d[c] = t } }
     public func borrar(_ c: String) throws { _ = cerrojo.withLock { d.removeValue(forKey: c) } }
+}
+/// Un archivo que solo puede leer tu usuario, como las claves de ~/.ssh. Es lo que usa el Mac: allí la app se compila en cada
+/// ordenador, sin cuenta de Apple, y para el llavero cada versión es otra app: al actualizarla se perdía el acceso.
+public final class LlaveroArchivo: Llavero, @unchecked Sendable {
+    private let cerrojo = NSLock()
+    private let archivo: URL
+    /// De dónde se traen los que aún no están aquí.
+    private let anterior: (any Llavero)?
+    public init(archivo: URL, anterior: (any Llavero)? = nil) { self.archivo = archivo; self.anterior = anterior }
+    public func leer(_ c: String) throws -> String? {
+        if let t = cerrojo.withLock({ todos()[c] }) { return t }
+        guard let t = try anterior?.leer(c) else { return nil }
+        try guardar(t, c)
+        return t
+    }
+    public func guardar(_ t: String, _ c: String) throws { try cambiar { $0[c] = t } }
+    public func borrar(_ c: String) throws { try cambiar { $0[c] = nil }; try? anterior?.borrar(c) }
+    private func todos() -> [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: archivo))) ?? [:] }
+    private func cambiar(_ que: (inout [String: String]) -> Void) throws {
+        try cerrojo.withLock {
+            var d = todos(); que(&d)
+            let f = FileManager.default, carpeta = archivo.deletingLastPathComponent()
+            try f.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            // Nace ya privado y se cambia de una vez por el de antes: nunca queda abierto ni a medias.
+            var nuevo = carpeta.appendingPathComponent(".\(archivo.lastPathComponent)-\(UUID().uuidString)")
+            guard f.createFile(atPath: nuevo.path, contents: try JSONEncoder().encode(d), attributes: [.posixPermissions: 0o600]) else { throw CocoaError(.fileWriteUnknown) }
+            #if canImport(Security)
+            var v = URLResourceValues(); v.isExcludedFromBackup = true; try? nuevo.setResourceValues(v) // no viaja en las copias de seguridad
+            #endif
+            guard rename(nuevo.path, archivo.path) == 0 else { try? f.removeItem(at: nuevo); throw CocoaError(.fileWriteUnknown) }
+        }
+    }
 }
 #if canImport(Security)
 public struct LlaveroSistema: Llavero {
@@ -100,7 +132,7 @@ public struct Servidor: Codable, Identifiable, Hashable, Sendable {
     /// El id de este dispositivo en ese servidor (para quitarle el acceso al salir).
     public var dispositivo: String
 }
-/// Los servidores de este dispositivo. La app habla directamente con cada uno; los tokens van al llavero, nunca a este archivo.
+/// Los servidores de este dispositivo. La app habla directamente con cada uno; los tokens se guardan aparte, nunca en este archivo.
 @MainActor @Observable public final class ListaServidores {
     private struct Guardado: Codable { var servidores: [Servidor]; var elegido: String? }
     public private(set) var todos: [Servidor] = []

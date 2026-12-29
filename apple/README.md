@@ -15,7 +15,7 @@ open Orquesta.xcodeproj
 
 En Xcode, arriba, elige el esquema **Orquesta-macOS** y «My Mac», y pulsa ▶ (⌘R). No hace falta cuenta de desarrollador: se firma en local.
 
-Al abrirse, escribe la dirección de tu Orquesta (la misma del navegador) y su contraseña. La contraseña no se guarda: la app recibe un acceso propio, que va al llavero y se puede quitar en Ajustes › Dispositivos con acceso.
+Al abrirse, escribe la dirección de tu Orquesta (la misma del navegador) y su contraseña. La contraseña no se guarda: la app recibe un acceso propio, que se queda en el dispositivo (en el iPhone, en el llavero; en el Mac, en un archivo que solo lee tu usuario, para que no se pierda al actualizar) y se puede quitar en Ajustes › Dispositivos con acceso.
 
 ### Dejarla instalada y al día
 

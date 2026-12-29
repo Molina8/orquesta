@@ -53,7 +53,13 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
         // «-datos nombre» usa otra carpeta y otro llavero: así las pruebas no tocan lo tuyo.
         let aparte = UserDefaults.standard.string(forKey: "datos")
         let carpeta = aparte.map { Carpetas.datos.appendingPathComponent($0) } ?? Carpetas.datos
-        servidores = ListaServidores(archivo: carpeta.appendingPathComponent("servidores.json"), llavero: LlaveroSistema(servicio: aparte.map { "Orquesta \($0)" } ?? "Orquesta"))
+        let sistema = LlaveroSistema(servicio: aparte.map { "Orquesta \($0)" } ?? "Orquesta")
+        #if os(macOS)
+        let llavero = LlaveroArchivo(archivo: carpeta.appendingPathComponent("accesos.json"), anterior: sistema)
+        #else
+        let llavero = sistema
+        #endif
+        servidores = ListaServidores(archivo: carpeta.appendingPathComponent("servidores.json"), llavero: llavero)
         borradores = Borradores(archivo: carpeta.appendingPathComponent("borradores.json"))
         conectar()
     }

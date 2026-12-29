@@ -182,7 +182,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 
 | Hoy (web) | Archivo actual | En nativo | Fase | Estado |
 |---|---|---|---|---|
-| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero**; revocable desde Ajustes | 1 | Hecho |
+| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero** (en el Mac, en un archivo privado mientras la app no vaya firmada con una cuenta de Apple); revocable desde Ajustes | 1 | Hecho |
 | Dispositivos con acceso: ver cuáles hay, cuándo entraron por última vez y quitarles el acceso | — (nuevo, `dispositivos.ts`) | Ajustes › Dispositivos | 1 | Hecho |
 | Tus servidores, cada uno por su cuenta (PR #30): la lista vive en el dispositivo, conexión directa por dirección o, en el escritorio, por SSH (instala Orquesta si el servidor está vacío) | `Servidores.tsx`, `desktop/src-tauri/src/{servidores,ssh}.rs` | Lista propia de la app, con el token de cada servidor en el Llavero. **Directa a cada uno, nunca por `/srv/<id>`**. Por SSH solo en el Mac (el iPhone no tiene `ssh`: allí, Tailscale) | 1 / 2 | **En marcha**: por dirección, hecho; falta por SSH en el Mac |
 | Trabajar en este Mac (nuevo, [sesiones locales](sesiones-locales.md)) | `scripts/instalar.sh`, `server/src/mac.ts` | Ajustes › Este Mac: instala el motor, lo pone en marcha y lo añade al selector (`EsteMac.swift`) | 5 | En curso: fase 1 de 6 |
