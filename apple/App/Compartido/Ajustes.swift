@@ -28,7 +28,7 @@ struct AjustesVista: View {
             #if os(macOS)
             EsteMacAjustes()
             #endif
-            if let t = app.tienda { Section("Uso") { UsoCuentas(cuentas: usoPorCuenta(t.sesiones, t.cuotas, t.gasto)) }.filaAjustes(); Dispositivos().environment(t); Section("Versión") { LabeledContent("App", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""); LabeledContent("Servidor", value: t.actualizacion?.current ?? "…") }.filaAjustes() }
+            if let t = app.tienda { Section("Uso") { UsoCuentas(cuentas: usoPorCuenta(t.sesiones, t.cuotas, t.gasto)) }.filaAjustes(); Dispositivos().environment(t); VersionAjustes().environment(t).filaAjustes() }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden).background(Tono.fondo)
         .alert("¿Salir de «\(saliendo?.nombre ?? "")»?", isPresented: Binding { saliendo != nil } set: { if !$0 { saliendo = nil } }, presenting: saliendo) { s in
@@ -82,7 +82,7 @@ struct MenuServidor: View {
     }
 }
 
-private extension View {
+extension View {
     /// Las filas del iPhone, con el fondo de Orquesta; en el Mac, las del sistema.
     func filaAjustes() -> some View {
         #if os(iOS)

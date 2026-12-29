@@ -74,10 +74,12 @@ targets:
     sources:
       - App/macOS
       - { path: ../scripts/instalar.sh, buildPhase: resources } # lo lanza Ajustes › Este Mac
+      - { path: ../scripts/actualizar-mac.sh, buildPhase: resources } # y este, Ajustes › Versión
     info:
       path: App/macOS/Info.plist
       properties:
         LSApplicationCategoryType: public.app-category.developer-tools
+        OrquestaCodigo: $(SRCROOT)/.. # de dónde ha salido, para poder actualizarse
   Pruebas-iOS:
     templates: [Pruebas]
     platform: iOS

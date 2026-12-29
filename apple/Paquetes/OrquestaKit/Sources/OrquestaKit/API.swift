@@ -127,6 +127,10 @@ public struct ClienteAPI: Sendable {
     public func version() async throws -> Version { try await pedir("/api/version") }
     public func dispositivos() async throws -> [Dispositivo] { (try await pedir("/api/dispositivos") as ListaDispositivos).dispositivos }
     public func revocar(_ id: String) async throws { _ = try await datos("/api/dispositivos/" + seguro(id), "DELETE") }
+    /// Si hay una versión nueva del servidor. Con `buscar`, se lo vuelve a preguntar a GitHub.
+    public func actualizacion(buscar: Bool = false) async throws -> Actualizacion { try await pedir("/api/actualizaciones" + (buscar ? "?force=1" : "")) }
+    /// El servidor se baja la versión nueva y se reinicia; las sesiones siguen.
+    public func actualizar() async throws { _ = try await datos("/api/actualizaciones/instalar", "POST", [:]) }
     public func bots() async throws -> [Bot] { (try await pedir("/api/batutas") as ListaBots).batutas }
     public func chat(deBot id: String) async throws -> String { (try await pedir("/api/batutas/\(seguro(id))/chat", "POST", [:]) as ConID).id }
     /// `comprobar`: pregunta a cada agente si tiene la sesión iniciada; tarda unos segundos.

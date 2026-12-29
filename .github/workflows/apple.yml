@@ -5,10 +5,10 @@ name: Apps de Apple
 on:
   push:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', 'scripts/actualizar-mac.sh', '.github/workflows/apple.yml']
   pull_request:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', 'scripts/actualizar-mac.sh', '.github/workflows/apple.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,36 @@ jobs:
           ORQ_PRUEBA_CLAVE: demo
       - name: OrquestaUI
         run: swift test --package-path apple/Paquetes/OrquestaUI
+
+  # Lo mismo que hace el botón «Actualizar» de Ajustes › Versión: del código a la app instalada y abierta.
+  actualizar:
+    name: Actualizar la app del Mac
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+      - run: bash scripts/actualizar-mac.sh "$RAMA"
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+      - name: Está instalada, abierta y sabe de dónde ha salido
+        run: |
+          app="/Applications/Orquesta nativa.app"; sleep 3
+          pgrep -fl "$app/Contents/MacOS/"
+          test "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" = "$(node -p "require('./server/package.json').version")"
+          test "$(cd "$(defaults read "$app/Contents/Info" OrquestaCodigo)" && pwd)" = "$PWD"
+          test -f "$app/Contents/Resources/actualizar-mac.sh"
+          test ! -e "$app.nueva"
+      # Con la app abierta: la cierra, la cambia y la vuelve a abrir. Con el guion de dentro de la app, como el botón.
+      - name: Y otra vez, desde la propia app
+        run: |
+          app="/Applications/Orquesta nativa.app"; antes=$(pgrep -f "$app/Contents/MacOS/")
+          ORQ_CODIGO="$PWD" ORQ_APP="$app" bash "$app/Contents/Resources/actualizar-mac.sh" "$RAMA"; sleep 3
+          ahora=$(pgrep -f "$app/Contents/MacOS/"); echo "$antes → $ahora"; test "$antes" != "$ahora"
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
 
   app:
     name: App ${{ matrix.destino }}

@@ -161,7 +161,7 @@ public struct Cuotas: Decodable, Hashable, Sendable {
     public let claude, antigravity: Uso?
     public init(claude: Uso? = nil, antigravity: Uso? = nil) { self.claude = claude; self.antigravity = antigravity }
 }
-public struct Actualizacion: Decodable, Hashable, Sendable { public let current: String; public let latest: String?; public let newer: Bool? }
+public struct Actualizacion: Decodable, Hashable, Sendable { public let current: String; public let latest: String?; public let newer: Bool?; public let error: String? }
 
 public struct EstadoMotor: Decodable, Sendable {
     public let machine: String

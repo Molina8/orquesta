@@ -26,6 +26,9 @@ import Observation
     public private(set) var cuotas: Cuotas?
     public private(set) var gasto: [String: Gasto] = [:]
     public private(set) var actualizacion: Actualizacion?
+    public enum PuestaAlDia: Equatable, Sendable { case quieta, buscando, enMarcha, fallo(String) }
+    /// Cómo va buscar o instalar la versión nueva del servidor.
+    public private(set) var puestaAlDia = PuestaAlDia.quieta
     public private(set) var modelos: [ModeloClaude] = []
     public var aviso: Aviso?
 
@@ -127,6 +130,21 @@ import Observation
         do { try await que(api); return true } catch { if error as? ErrorAPI == .sinAcceso { fase = .sinAcceso }; fallar(error); return false }
     }
     @discardableResult public func accion(_ s: Sesion, _ cual: String, _ cuerpo: JSON = [:]) async -> Bool { await hacer { try await $0.accion(s.id, cual, cuerpo) } }
+
+    public func buscarActualizacion() async {
+        guard puestaAlDia != .enMarcha, puestaAlDia != .buscando else { return }
+        puestaAlDia = .buscando
+        do { let a = try await api.actualizacion(buscar: true); actualizacion = a; puestaAlDia = a.error.map { PuestaAlDia.fallo($0) } ?? .quieta } catch { puestaAlDia = .fallo(error.localizedDescription) }
+    }
+    /// Actualiza el servidor y espera a que vuelva con la versión nueva, que llega sola al reconectar.
+    public func actualizarServidor() async {
+        guard puestaAlDia != .enMarcha, let antes = actualizacion?.current else { return }
+        puestaAlDia = .enMarcha
+        do { try await api.actualizar() } catch { puestaAlDia = .fallo(error.localizedDescription); return }
+        let fin = Date.now.addingTimeInterval(5 * 60)
+        while actualizacion?.current == antes, Date.now < fin { try? await Task.sleep(for: .milliseconds(200)) }
+        puestaAlDia = actualizacion?.current == antes ? .fallo("Está tardando. Mira ~/.orquesta/actualizacion.log en el servidor.") : .quieta
+    }
 
     /// Envía un mensaje. Si no llega a enviarse devuelve false, para que quien lo escribió no lo pierda.
     public func enviar(_ texto: String, _ adjuntos: [Adjunto] = [], a s: Sesion, como: ComoEnviar) async -> Bool {

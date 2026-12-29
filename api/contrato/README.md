@@ -13,7 +13,7 @@ Un ejemplo JSON por cada respuesta y mensaje que usan las apps nativas. La **for
 | `modelos.json`, `agentes.json` | `GET /api/models`, `GET /api/agentes` |
 | `batutas.json`, `batutas-chat.json` | `GET /api/batutas`, `POST /api/batutas/:id/chat` |
 | `error.json`, `ok.json` | Cualquier error, y las acciones que no devuelven nada |
-| `ws/*.json` | Mensajes que manda `/ws`. `ws/state.json` es también `GET /api/state` (sin `t`) |
+| `ws/*.json` | Mensajes que manda `/ws`. `ws/state.json` es también `GET /api/state` (sin `t`), y el `update` de `ws/update.json`, `GET /api/actualizaciones` |
 
 Se comprueban en los dos lados, así que si alguien cambia la forma falla un test:
 

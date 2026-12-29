@@ -32,7 +32,7 @@ function empezar() {
   Object.assign(e.sessions.find((s) => s.id === n(6)), { bgTasks: 2, tareas: [
     { id: 'b7x2', tipo: 'shell', estado: 'running', descripcion: 'Comprobar que ninguna receta se corta', comando: 'npm run comprobar -- --todas' },
     { id: 'b9k4', tipo: 'shell', estado: 'running', descripcion: 'Esperar a las pruebas en el móvil', comando: 'gh run watch --exit-status' }] });
-  S = { estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0 };
+  S = { estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0, version: { ...leer('ws/update.json').update, latest: '2.0.0', newer: true } };
 }
 empezar();
 
@@ -99,6 +99,9 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/models') return responder(200, leer('modelos.json'));
     if (ruta === '/api/upload' && m === 'POST') { const p = `/demo/${++S.cuenta}-${url.searchParams.get('name')}`; subidos.set(p, crudo); return responder(200, { path: p, url: enlace(p) }); }
     if (ruta === '/api/file') { const d = subidos.get(url.searchParams.get('p')); if (!d) return responder(404, { error: 'No encontrado' }); res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(d); }
+    if (ruta === '/api/actualizaciones') return responder(200, S.version);
+    // «Se reinicia»: corta las conexiones y vuelve con la versión nueva.
+    if (ruta === '/api/actualizaciones/instalar' && m === 'POST') { const e = S; setTimeout(() => { Object.assign(e.version, { current: e.version.latest, newer: false }); for (const c of conexiones) c.terminate(); }, 3000); return responder(200, { log: '/demo/actualizacion.log' }); }
     if (ruta === '/api/agentes') return responder(200, leer('agentes.json'));
     let x = ruta.match(/^\/api\/batutas\/([^/]+)\/chat$/);
     if (x) { const s = S.estado.sessions.find((y) => y.batutaId === x[1] && S.bots.batutas.some((bot) => bot.chatId === y.id)) ?? S.estado.sessions.find((y) => y.batutaId === x[1]); return s ? responder(200, { id: s.id }) : responder(404, { error: 'En la demostración solo tienen chat Timbal y Corchea' }); }
@@ -128,7 +131,8 @@ servidor.on('upgrade', (req, socket, cabeza) => {
     conexiones.add(c); c.dispositivo = quien(req)?.id; c.on('close', () => conexiones.delete(c));
     const mandar = (o) => c.send(JSON.stringify(o));
     mandar(S.estado);
-    for (const f of ['system', 'cuotas', 'update']) mandar(leer(`ws/${f}.json`));
+    for (const f of ['system', 'cuotas']) mandar(leer(`ws/${f}.json`));
+    mandar({ t: 'update', update: S.version });
     c.on('message', (d) => {
       const o = JSON.parse(String(d));
       if (o.t === 'ping') mandar({ t: 'pong' });

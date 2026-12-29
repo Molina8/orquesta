@@ -189,7 +189,7 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 | Conexión en vivo con reconexión y `ping` | `store.ts` | `actor ConexionEnVivo` con `URLSessionWebSocketTask`, reconexión con espera creciente, reanudación al volver a primer plano y al cambiar de red (`NWPathMonitor`) | 1 | **En marcha**: reconecta sola y al volver a la app; falta reaccionar al cambio de red al instante |
 | Zona horaria del dispositivo para las rutinas (PR #31) | `store.ts › sendZona`, `zona.ts` | Se manda al conectar y al cambiar de zona | 1 | **En marcha**: se manda al conectar; falta al cambiar de zona |
 | Avisos en pantalla (toasts) y `notice` | `store.ts`, `ui.tsx` | Banners nativos dentro de la app | 1 | **En marcha**: solo los errores y los avisos del motor |
-| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Acerca de, con botón «Actualizar ahora» del motor | 3 | Pendiente |
+| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Versión, con un botón para el motor y, en el Mac, otro para la app (abre la Terminal) | 3 | Hecho |
 
 ### 4.2 Proyectos y sesiones
 

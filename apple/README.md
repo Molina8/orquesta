@@ -17,6 +17,14 @@ En Xcode, arriba, elige el esquema **Orquesta-macOS** y «My Mac», y pulsa ▶ 
 
 Al abrirse, escribe la dirección de tu Orquesta (la misma del navegador) y su contraseña. La contraseña no se guarda: la app recibe un acceso propio, que va al llavero y se puede quitar en Ajustes › Dispositivos con acceso.
 
+### Dejarla instalada y al día
+
+```bash
+bash scripts/actualizar-mac.sh          # o con el nombre de una rama detrás
+```
+
+Trae lo último de `main`, lo compila, lo instala como `/Applications/Orquesta nativa.app` y lo abre. Desde ahí, cuando hay una versión nueva sale el botón **Actualizar** en Ajustes › Versión, que abre la Terminal y hace lo mismo. El servidor se actualiza con el suyo, en la misma pantalla.
+
 ## En el iPhone
 
 **Simulador**: esquema **Orquesta-iOS**, un iPhone de la lista y ▶.
