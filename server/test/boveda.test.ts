@@ -44,6 +44,17 @@ test('bóveda: tapar() cambia los valores guardados por ••••', async () 
   assert.equal(B.tapar('token=tok-abcdef123456 fin'), 'token=•••• (TAPAME) fin');
 });
 
+test('bóveda: no tapa lo que ya está a la vista en un proyecto, y arregla los nombres que se guardaron tapados', async () => {
+  const B = await import('../src/boveda.ts'), P = await import('../src/projects.ts');
+  const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'orq-vista-')), 'web-mercado'); fs.mkdirSync(d);
+  B.guardar({ nombre: 'FTP_USUARIO', valor: 'mercado', proyecto: null }); B.guardar({ nombre: 'FTP_CLAVE', valor: 'clave-larga-9', proyecto: null });
+  assert.equal(B.tapar('web-mercado'), 'web-•••• (FTP_USUARIO)');
+  const p = await P.createProject({ path: d });
+  assert.equal(B.tapar('web-mercado clave-larga-9'), 'web-mercado •••• (FTP_CLAVE)');
+  P.updateProject(p.id, { name: 'web-•••• (FTP_USUARIO)' }); P.repararNombres();
+  assert.equal(P.listProjects().find((x) => x.id === p.id)!.name, 'web-mercado');
+});
+
 test('.env: escribe, reemplaza, entrecomilla y lo mete en .gitignore', async () => {
   const B = await import('../src/boveda.ts');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-env-'));

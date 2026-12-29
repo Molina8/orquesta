@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { DATA } from './config.ts';
+import { q } from './db.ts';
 
 const FILE = path.join(DATA, 'boveda.json');
 const KEY_FILE = path.join(DATA, 'boveda.key');
@@ -83,14 +84,17 @@ export function entorno(proyecto: string | null): Record<string, string> {
   if (proyecto) for (const e of l) if (e.proyecto === proyecto) out[e.nombre] = descifrar(e);
   return out;
 }
+/** Lo que ya se lee en el nombre o la ruta de un proyecto (un usuario que se llama igual, por ejemplo) no es secreto, y taparlo ahí rompe el nombre. */
+const aLaVista = (v: string) => q.projects().some((p) => p.name.includes(v) || p.path.includes(v));
 /** Cambia por •••• cualquier valor guardado que aparezca en un texto que se va a enseñar. */
 export function tapar(texto: string): string {
   if (!texto) return texto;
   paraTapar ??= cargar().flatMap((e) => { try { return [{ nombre: e.nombre, v: descifrar(e) }]; } catch { return []; } }).filter((x) => x.v.length >= 6);
   let out = texto;
   for (const { nombre, v } of paraTapar) {
+    let visto: boolean | undefined;
     // También en su forma escapada, por si el texto es JSON.
-    for (const forma of new Set([v, JSON.stringify(v).slice(1, -1)])) if (out.includes(forma)) out = out.split(forma).join(`•••• (${nombre})`);
+    for (const forma of new Set([v, JSON.stringify(v).slice(1, -1)])) if (out.includes(forma) && !(visto ??= aLaVista(v))) out = out.split(forma).join(`•••• (${nombre})`);
   }
   return out;
 }

@@ -744,20 +744,27 @@ export async function convertirEnProyecto(s: Session, nombre: string) {
 
 /** Cambia una carpeta de sitio con las sesiones que trabajan en ella, ya cerradas. `luego` deja listo el proyecto antes de reabrirlas; `quietas`, otras que tampoco pueden despertar mientras. */
 export async function llevarCarpeta(origen: string, destino: string, filas: SessionRow[], luego: () => Promise<ProjectRow>, quietas: SessionRow[] = []) {
-  const antes = filas.map((r) => ({ r, cwd: path.relative(real(origen), real(r.cwd)), de: conversDe(real(r.cwd)) }));
+  const antes = dondeEstan(origen, filas);
   for (const r of [...filas, ...quietas]) mudando.add(r.id);
   try {
     await moverCarpeta(origen, destino);
     const p = await luego();
-    for (const { r, cwd: rel, de } of antes) {
-      const cwd = path.join(destino, rel), a = conversDe(real(cwd));
-      if (fs.existsSync(de) && !fs.existsSync(a)) await moverCarpeta(de, a);
-      const transcript = r.transcript_path?.startsWith(de + path.sep) ? a + r.transcript_path.slice(de.length) : r.transcript_path;
-      rehacer(r, { cwd, project_id: p.id, transcript_path: transcript });
-    }
+    await colocar(antes, destino, p.id);
     return p;
   } finally { for (const r of [...filas, ...quietas]) mudando.delete(r.id); }
 }
+const dondeEstan = (origen: string, filas: SessionRow[]) => filas.map((r) => ({ r, cwd: path.relative(real(origen), real(r.cwd)), de: conversDe(real(r.cwd)) }));
+/** Las conversaciones van por carpeta: al cambiar la suya, se mueven con ella. */
+async function colocar(antes: ReturnType<typeof dondeEstan>, destino: string, proyecto: string) {
+  for (const { r, cwd: rel, de } of antes) {
+    const cwd = path.join(destino, rel), a = conversDe(real(cwd));
+    if (fs.existsSync(de) && !fs.existsSync(a)) await moverCarpeta(de, a);
+    const transcript = r.transcript_path?.startsWith(de + path.sep) ? a + r.transcript_path.slice(de.length) : r.transcript_path;
+    rehacer(r, { cwd, project_id: proyecto, transcript_path: transcript });
+  }
+}
+/** Lo mismo cuando la carpeta ya está en su sitio nuevo: solo se llevan las sesiones. */
+export const reubicar = (origen: string, destino: string, proyecto: string, filas: SessionRow[]) => colocar(dondeEstan(origen, filas), destino, proyecto);
 /** Cambia una sesión y la rehace en memoria: la conversación y el agente se vuelven a abrir desde la carpeta nueva. */
 export function rehacer(r: SessionRow, f: Partial<SessionRow>) {
   q.updateSession(r.id, f);
