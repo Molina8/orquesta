@@ -60,13 +60,13 @@ final class SitiosTests: XCTestCase {
     @MainActor private func opcion(_ t: String) -> XCUIElement { app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", t, t)).firstMatch }
     @MainActor private func entrar(_ u: String) {
         let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20))
-        // La hoja entra con una animación: hasta que no termina, no se puede tocar.
-        for _ in 0..<20 where !d.isHittable { pausa(0.3) }
-        if !d.isHittable { captura("no-se-toca", "fallo", pantalla: true) }
-        d.tap(); d.typeText(u)
-        let c = algo("clave"); c.tap(); c.typeText("demo"); app.buttons["entrar"].firstMatch.tap()
-        XCTAssert(d.waitForNonExistence(timeout: 15), "Debería entrar en \(u)")
+        // Dentro de la hoja, XCUITest no da los campos por tocables aunque lo sean: se pulsa en su sitio, con el ratón.
+        pausa(1); pulsar(d); d.typeText(u)
+        let c = algo("clave"); pulsar(c); c.typeText("demo"); pausa(0.3); pulsar(app.buttons["entrar"].firstMatch)
+        if !d.waitForNonExistence(timeout: 15) { captura("no-entra", "fallo", pantalla: true) }
+        XCTAssert(!d.exists, "Debería entrar en \(u)")
     }
+    @MainActor private func pulsar(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     @MainActor private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
     @MainActor private func captura(_ n: String, _ tema: String, pantalla: Bool = false) {
