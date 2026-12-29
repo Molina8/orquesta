@@ -12,7 +12,7 @@ const puertoLibre = () => new Promise<number>((ok, ko) => {
 
 export type Motor = { url: string; ws: string; clave: string; datos: string; parar: () => Promise<void> };
 
-export async function arrancarMotor(): Promise<Motor> {
+export async function arrancarMotor(env: Record<string, string> = {}): Promise<Motor> {
   const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'orquesta-motor-'));
   const datos = path.join(casa, 'datos');
   const [port, vista, puerta] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
@@ -21,7 +21,7 @@ export async function arrancarMotor(): Promise<Motor> {
   const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', 'tsx', path.join(raiz, 'src', 'index.ts')], {
     cwd: raiz, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...resto, HOME: casa, TMUX_TMPDIR: casa, ORQ_DATA: datos, ORQ_PROYECTOS: path.join(casa, 'proyectos'), ORQ_CLAUDE_PROYECTOS: path.join(casa, 'claude'),
-      ORQ_CLAUDE: '/bin/false', ORQ_PORT: String(port), ORQ_PREVIEW_PORT: String(vista), ORQ_PUERTA_PORT: String(puerta), ORQ_NOMBRE: 'motor-de-prueba' },
+      ORQ_CLAUDE: '/bin/false', ORQ_PORT: String(port), ORQ_PREVIEW_PORT: String(vista), ORQ_PUERTA_PORT: String(puerta), ORQ_NOMBRE: 'motor-de-prueba', ...env },
   });
   let salida = '';
   await new Promise<void>((ok, ko) => {

@@ -15,7 +15,7 @@ import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta, marcarChat } from './batutas.ts';
 import { logStatus, q, type ProjectRow, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
-import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
+import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, menuDeArranque, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
 import { projectFor, CHATS_ID, carpetaNueva, createProject, iniciarGit } from './projects.ts';
 import { EFFORTS } from './models.ts';
 import { execFile } from 'node:child_process';
@@ -31,7 +31,7 @@ const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
 
 export type Status = 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'queued';
-type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void; /** Diálogo leído de la terminal (el gancho se cortó). */ pantalla?: boolean };
+type Pending = { view: any; payload: any; res?: ServerResponse; acp?: (d: { behavior?: string; always?: boolean }) => void; fn?: (d: any) => void; /** Diálogo leído de la terminal (el gancho se cortó). */ pantalla?: boolean; /** Lo que pregunta antes de empezar. */ arranque?: string };
 export type Statusline = { model?: string; context?: number; tokens?: number; ventana?: number; rate5h?: number; rate7d?: number; reset5h?: number; reset7d?: number; version?: string; cost?: number; apiMs?: number; at?: number };
 
 export const bus = new EventEmitter();
@@ -73,6 +73,10 @@ export class Session {
   probe = 0;
   /** Cuándo se arrancó o reanudó por última vez: el reposo no cuenta desde antes (una sesión vieja recién reanudada no está «en reposo desde hace días»). */
   arrancadaEn = 0;
+  /** Hasta cuándo se contestan solos los diálogos del arranque. */
+  aceptaHasta = 0;
+  /** Cuándo toca avisar de que no termina de arrancar. */
+  avisaDesde = 0;
   /** Rama propia (git worktree), si la sesión se abrió con ella. */
   get contextInfo(): Contexto | null { try { return this.row.contexto ? JSON.parse(this.row.contexto) : null; } catch { return null; } }
   get rama(): Rama | null { try { return this.row.rama ? JSON.parse(this.row.rama) : null; } catch { return null; } }
@@ -380,7 +384,7 @@ const hasSystemdRun = fs.existsSync('/usr/bin/systemd-run') && !!process.env.XDG
 async function launch(s: Session, resume: boolean) {
   sinMover(s);
   s.asleep = false;
-  s.arrancadaEn = Date.now();
+  s.arrancadaEn = Date.now(); s.avisaDesde = Date.now() + TARDA; s.dialogoVisto = 0;
   const dir = path.join(SESS_DIR, s.id);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.join(ADJ_DIR, s.id.slice(0, 8)), { recursive: true });
@@ -401,6 +405,7 @@ async function launch(s: Session, resume: boolean) {
   if (s.row.mode) args.push('--permission-mode', s.row.mode);
   // Las skills propias de la batuta: Claude Code carga las de .claude/skills de cada carpeta que recibe con --add-dir.
   if (s.row.batuta_id) { const d = carpetaBatuta(s.row.batuta_id); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); args.push('--add-dir', d); }
+  estrenarClaude();
   await tmux('kill-session', '-t', s.row.tmux_name).catch(() => {});
   // Cada sesión en su propio grupo de control: si se dispara de memoria, el sistema la frena a ella y no al resto.
   const cmd = hasSystemdRun
@@ -413,6 +418,21 @@ async function launch(s: Session, resume: boolean) {
   s.save({ status: 'starting', last_activity: Date.now() });
   changed();
   acceptStartupDialogs(s).catch(() => {});
+}
+
+/**
+ * La primera vez que se abre, Claude Code pregunta por los colores en su terminal y se queda esperando, aunque ya hayas iniciado sesión
+ * con `claude auth login`. Aquí nadie ve esa terminal: se le dice que eso ya está hecho. Lo demás de su archivo no se toca.
+ */
+export function estrenarClaude(f = path.join(process.env.CLAUDE_CONFIG_DIR || HOME, '.claude.json')) {
+  try {
+    let j: any = {}, modo = 0o600;
+    if (fs.existsSync(f)) { f = fs.realpathSync(f); modo = fs.statSync(f).mode & 0o777; j = JSON.parse(fs.readFileSync(f, 'utf8')); }
+    if (!j || typeof j !== 'object' || j.hasCompletedOnboarding) return;
+    const nuevo = `${f}.orquesta-${process.pid}`;
+    fs.writeFileSync(nuevo, JSON.stringify({ ...j, hasCompletedOnboarding: true }, null, 2), { mode: modo });
+    fs.renameSync(nuevo, f);
+  } catch (e: any) { console.error('estrenar Claude Code', e.message); } // si no se puede, su pregunta sale en el chat
 }
 
 const writePrivate = (f: string, data: string) => { fs.writeFileSync(f, data, { mode: 0o600 }); fs.chmodSync(f, 0o600); };
@@ -510,6 +530,7 @@ export async function resumeSession(s: Session) {
 // Diálogos del primer arranque ("¿confías en esta carpeta?", "--add-dir"): solo en carpetas abiertas desde Orquesta.
 async function acceptStartupDialogs(s: Session) {
   const yes = DIALOGO_ARRANQUE_SI;
+  s.aceptaHasta = Date.now() + 21e3;
   // Vigila 20 s sin mirar el estado: SessionStart puede llegar antes que el diálogo y la reconciliación puede ver la sesión un instante cerrada.
   for (let i = 0; i < 40; i++) {
     await sleep(500);
@@ -882,6 +903,45 @@ function addPending(s: Session, kind: string, payload: any, res: ServerResponse)
  * HTTP que lo trae (Orquesta se reinicia al actualizarse). Se rehace la tarjeta leyendo la pantalla y la respuesta
  * se da pulsando la opción en la terminal. Se exige verlo dos vueltas seguidas para no adelantarse al gancho.
  */
+/** Lo que tarda como mucho en arrancar sin que haya que decir nada. */
+const TARDA = Number(process.env.ORQ_TARDA) || 45e3;
+const OTRAS = { intro: 'Pulsar Intro en su terminal', otra: 'Volver a arrancar', espera: 'Seguir esperando' };
+/** Si antes de empezar pregunta algo que no se contesta solo, o no termina de arrancar, sale en el chat: nadie está viendo su terminal. */
+function recuperarArranque(s: Session, screen: string) {
+  const mia = [...s.pending.entries()].find(([, p]) => p.arranque);
+  if (s.status !== 'starting' && !mia) return false;
+  const m = dialogoDeArranque(screen) && Date.now() < s.aceptaHasta ? null : menuDeArranque(screen);
+  const tarda = !m && Date.now() > s.avisaDesde, clave = m ? m.texto + m.opciones.join() : tarda ? 'tarda' : '';
+  if (mia) {
+    if (mia[1].arranque === clave) return true;
+    // Se contestó en la propia terminal, o ha seguido solo.
+    s.pending.delete(mia[0]); s.dialogoVisto = 0; setStatus(s, 'starting'); changed();
+  }
+  if (!clave) { s.dialogoVisto = 0; return true; }
+  if (++s.dialogoVisto < 2) return true;
+  s.dialogoVisto = 0;
+  const ultimas = screen.split('\n').map((l) => l.trim()).filter((l) => l && !/─{8,}|╌{8,}|[█▓▒░]|\.{8,}/.test(l)).slice(-8).join('\n');
+  const question = m ? m.texto || 'Claude Code pregunta antes de empezar' : `Claude Code no termina de arrancar. En su terminal pone:\n${ultimas || '(nada)'}`;
+  const input = { questions: [{ question, header: 'Al arrancar', multiSelect: false, options: (m ? m.opciones : Object.values(OTRAS)).map((label) => ({ label, description: '' })) }] };
+  const reqId = crypto.randomUUID().slice(0, 8), view = { reqId, kind: 'question', tool: 'AskUserQuestion', input, suggestions: [], at: Date.now() };
+  s.pending.set(reqId, { view, payload: {}, arranque: clave, fn: (r) => { setStatus(s, 'starting'); contestarArranque(s, Object.values(r.answers || {})[0] as string).catch((e) => console.error('arranque', s.id.slice(0, 8), e.message)); } });
+  setStatus(s, 'needs_you'); changed();
+  bus.emit('attention', s, view);
+  return true;
+}
+async function contestarArranque(s: Session, elegida = '') {
+  s.avisaDesde = Date.now() + TARDA;
+  if (elegida === OTRAS.otra) return launch(s, true);
+  if (elegida === OTRAS.intro) await keys(s.row.tmux_name, 'Enter');
+  else {
+    const m = menuDeArranque(await capture(s.row.tmux_name)), i = m ? m.opciones.indexOf(elegida) : -1;
+    if (!m || i < 0) return; // si sigue ahí, vuelve a salir
+    for (const k of teclasPara(m.cursor, i)) { await keys(s.row.tmux_name, k); await sleep(80); }
+  }
+  // Después puede venir la de confiar en la carpeta, que se contesta sola.
+  acceptStartupDialogs(s).catch(() => {});
+}
+
 function recuperarDialogo(s: Session, screen: string) {
   const d = dialogoDePermiso(screen);
   const mia = [...s.pending.entries()].find(([, p]) => p.pantalla);
@@ -917,7 +977,10 @@ export function handleHook(s: Session, event: string, payload: any, res: ServerR
     s.transcript.file = payload.transcript_path; s.save({ transcript_path: payload.transcript_path });
   }
   switch (event) {
-    case 'SessionStart': if (s.status === 'starting') setStatus(s, 'idle'); return json(res, 200, {});
+    case 'SessionStart':
+      for (const [k, p] of s.pending) if (p.arranque) { s.pending.delete(k); if (!s.pending.size) setStatus(s, 'starting'); changed(); }
+      if (s.status === 'starting') setStatus(s, 'idle');
+      return json(res, 200, {});
     case 'UserPromptSubmit': case 'PostToolUse': if (s.status !== 'needs_you') setStatus(s, 'working'); return json(res, 200, {});
     case 'Stop':
       s.tareas = tareasFondo(payload.background_tasks); s.bgTasks = s.tareas.length;
@@ -1100,7 +1163,7 @@ export function start() {
       if (!screen) continue;
       const mode = modeFromScreen(screen);
       if (mode && mode !== s.row.mode) { s.save({ mode }); changed(); }
-      if (s.status === 'starting') continue;
+      if (recuperarArranque(s, screen)) continue;
       recuperarDialogo(s, screen);
       if (s.modoLuego && !s.pending.size && !dialogoDePermiso(screen)) await setMode(s, s.modoLuego).catch((e) => console.error('modo', s.id.slice(0, 8), e.message));
       const busy = isBusy(screen);

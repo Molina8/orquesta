@@ -100,6 +100,25 @@ export const DIALOGO_ARRANQUE_SI = /Yes, I trust this folder|Yes, add it|Yes, co
 export const dialogoDeArranque = (screen: string) =>
   DIALOGO_ARRANQUE_SI.test(screen.split('\n').filter((l) => l.trim()).slice(-6).join('\n'));
 
+export type Menu = { texto: string; opciones: string[]; cursor: number };
+/** Un menú cualquiera de los que Claude Code puede poner antes de empezar: colores, servidores MCP del proyecto… */
+export function menuDeArranque(screen: string): Menu | null {
+  const lines = screen.split('\n').map((l) => l.trimEnd()), llenas = lines.filter((l) => l.trim());
+  if (!/\benter to (confirm|continue|select)\b/i.test(llenas.slice(-3).join('\n'))) return null;
+  const c = lines.findLastIndex((l) => /^\s*❯\s+\S/.test(l));
+  if (c < 0) return null;
+  // El texto de las opciones empieza en la misma columna; lo que va más adentro es la explicación de la de arriba.
+  const col = lines[c].search(/[^\s❯✔]/), sangria = (l: string) => l.search(/[^\s❯✔]/), limpia = (l: string) => l.replace(/^[\s❯✔]+/, '').replace(/^\d+\.\s+/, '').replace(/\s*✔$/, '');
+  let a = c, b = c;
+  while (a > 0 && lines[a - 1].trim() && sangria(lines[a - 1]) >= col) a--;
+  while (b < lines.length - 1 && lines[b + 1].trim() && sangria(lines[b + 1]) >= col && !/─{8,}|╌{8,}/.test(lines[b + 1])) b++;
+  const filas = lines.slice(a, b + 1).map((l, i) => ({ l, i: a + i })).filter((x) => sangria(x.l) === col);
+  if (filas.length < 2) return null;
+  const arriba = lines.slice(0, a), sep = arriba.findLastIndex((l) => /─{8,}|╌{8,}/.test(l));
+  const texto = arriba.slice(sep + 1).map((l) => l.trim()).filter((l) => l && !/[█▓▒░]|\.{8,}/.test(l)).slice(-8).join('\n');
+  return { texto, opciones: filas.map((x) => limpia(x.l)), cursor: filas.findIndex((x) => x.i === c) };
+}
+
 /** Teclas para mover el cursor del menú de `desde` a `hasta` y elegir esa opción. */
 export const teclasPara = (desde: number, hasta: number) => [...Array(Math.abs(hasta - desde)).fill(hasta > desde ? 'Down' : 'Up'), 'Enter'];
 
