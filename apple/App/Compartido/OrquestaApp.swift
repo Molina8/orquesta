@@ -95,7 +95,7 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
     }
     func elegir(_ s: Servidor) { guard s != servidores.elegido else { return }; servidores.elegir(s); pilas = [:]; conectar() }
 
-    /// Con `usar: false`, el servidor se añade y se sigue en el de ahora, si lo hay.
+    /// Con `usar: false`, el servidor se añade y se sigue en el de ahora, si lo hay. Con este Mac es siempre así: va al lado del que tengas.
     func entrar(direccion: String, clave: String, nombre: String, usar: Bool = true) async throws {
         let base = try normalizarDireccion(direccion)
         let anterior = servidores.todos.first { $0.base == base }?.dispositivo
@@ -104,7 +104,7 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
         if let anterior, anterior != d.id { Task { try? await ClienteAPI(base: base, token: d.token).revocar(anterior) } }
         let antes = servidores.elegido, otro = antes?.base != base
         try servidores.añadir(nombre: nombreServidor(base, base.host() ?? base.absoluteString), base: base, dispositivo: d.id, token: d.token)
-        if !usar, otro, let antes { servidores.elegir(antes); if base == baseEsteMac, antes.base != base { conectarMac() } else if antes.base == baseEsteMac { conectar() }; return }
+        if !usar || base == baseEsteMac, otro, let antes { añadiendo = false; servidores.elegir(antes); if base == baseEsteMac, antes.base != base { conectarMac() } else if antes.base == baseEsteMac { conectar() }; return }
         if otro { pilas = [:] }
         conectar(); añadiendo = false
     }

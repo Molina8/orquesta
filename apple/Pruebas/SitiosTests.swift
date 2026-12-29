@@ -24,7 +24,7 @@ final class SitiosTests: XCTestCase {
         // Se añade este Mac: el servidor sigue siendo el elegido, sus chats siguen ahí y sus proyectos se traen solos.
         app.descendants(matching: .any).matching(identifier: "servidor").firstMatch.tap(); app.menuItems["Añadir servidor…"].firstMatch.tap()
         entrar("http://127.0.0.1:18991")
-        XCTAssert(algo("estado-mac").waitForExistence(timeout: 15), "Este Mac debería estar abajo"); XCTAssert(cocina.exists)
+        XCTAssert(algo("estado-mac").waitForExistence(timeout: 15), "Este Mac debería estar abajo"); XCTAssert(cocina.exists, "Los chats del servidor deberían seguir en la lista")
         pausa(3); app.typeKey(",", modifierFlags: .command); pausa(1)
         app.typeKey("w", modifierFlags: .command); pausa(0.5); captura("lista", tema)
 
@@ -62,7 +62,7 @@ final class SitiosTests: XCTestCase {
         let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20))
         // Dentro de la hoja, XCUITest no da los campos por tocables aunque lo sean: se pulsa en su sitio, con el ratón.
         pausa(1); pulsar(d); d.typeText(u)
-        let c = algo("clave"); pulsar(c); c.typeText("demo"); pausa(0.3); pulsar(app.buttons["entrar"].firstMatch)
+        let c = algo("clave"); for _ in 0..<4 { pulsar(c); pausa(0.5); if c.value(forKey: "hasKeyboardFocus") as? Bool == true { break }; captura("sin-foco", "aviso", pantalla: true) }; c.typeText("demo"); pausa(0.3); pulsar(app.buttons["entrar"].firstMatch)
         if !d.waitForNonExistence(timeout: 15) { captura("no-entra", "fallo", pantalla: true) }
         XCTAssert(!d.exists, "Debería entrar en \(u)")
     }
