@@ -13,9 +13,9 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { ADJ_DIR, CHATS_DIR, CLAUDE, DATA, HOME, PROJECTS_DIR, inside } from './config.ts';
+import { ADJ_DIR, CHATS_DIR, CLAUDE, DATA, CFG, HOME, PROJECTS_DIR, discoPuesto, elegirCarpeta, inside } from './config.ts';
 import { q, type ProjectRow, type SessionRow } from './db.ts';
-import { CHATS_ID, proyectoChats } from './projects.ts';
+import { CHATS_ID, MARCA, proyectoChats } from './projects.ts';
 import { RAMAS_DIR, copiarEnv, ramaNueva } from './ramas.ts';
 import * as S from './sessions.ts';
 
@@ -88,7 +88,7 @@ export async function resumen() {
     const refs = r ? [...new Set((await intenta(r.raiz, ['for-each-ref', '--count=300', '--sort=-committerdate', '--format=%(objectname)', 'refs/heads', 'refs/remotes'])).split('\n').filter(Boolean))] : [];
     return { id: p.id, nombre: p.name, ruta: desdeCasa(p.path), commit: r?.commit ?? null, rama: r?.rama || null, refs };
   }))]);
-  return { formato: FORMATO, so: process.platform, claude, proyectos };
+  return { formato: FORMATO, so: process.platform, claude, carpeta: { ruta: desdeCasa(PROJECTS_DIR) || PROJECTS_DIR, elegida: !!CFG.proyectos }, proyectos };
 }
 
 // ---------- hacer el paquete ----------
@@ -303,12 +303,15 @@ async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Pr
   const paquete = path.join(dir, 'repo.bundle'), sub = p.sub && !p.sub.startsWith('..') ? p.sub : '';
   const ya = proyectoDeAqui(p.id, p.ruta && path.join(p.ruta, sub));
   if (ya) {
+    discoPuesto(ya.path);
     const r = await repo(ya.path);
     if (!r) throw fallo(409, `La carpeta de «${ya.name}» de aquí ya no está o no usa git`);
     return { proyecto: ya, como: await ponerAlDia(r, viaje, p, paquete) };
   }
-  const quiere = p.ruta ? path.join(HOME, p.ruta.replace(/^~\//, '')) : path.join(PROJECTS_DIR, p.nombreCarpeta);
-  if (!inside(quiere, HOME) && !inside(quiere, PROJECTS_DIR)) throw fallo(400, 'La ruta del proyecto no es válida');
+  // Todos juntos en la carpeta de proyectos de aquí, estén donde estén en el otro lado.
+  discoPuesto(PROJECTS_DIR);
+  const quiere = path.join(PROJECTS_DIR, p.nombreCarpeta);
+  if (path.dirname(quiere) !== path.resolve(PROJECTS_DIR)) throw fallo(400, 'La carpeta del proyecto no es válida');
   let raiz = quiere, como: Hecho['como'] = 'nuevo', n = 2;
   while (fs.existsSync(raiz) && fs.readdirSync(raiz).length) {
     // ¿Es el mismo repositorio, que ya estaba aquí por su cuenta? Se usa tal cual.
@@ -319,7 +322,7 @@ async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Pr
   if (como === 'nuevo') {
     fs.mkdirSync(raiz, { recursive: true });
     try {
-      await git(raiz, ['init', '-q', '-b', p.rama]);
+      await git(raiz, ['init', '-q', '-b', p.rama]); await git(raiz, ['config', MARCA, 'true']);
       await abrirBundle(raiz, viaje, paquete);
       if (!await tiene(raiz, p.commit)) throw new Error('Al paquete le faltan commits');
       const pre = `refs/orquesta/llegada/${viaje}/ramas/`;
@@ -334,11 +337,102 @@ async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Pr
   }
   for (const f of fs.readdirSync(path.join(dir, 'env'))) if (!fs.existsSync(path.join(raiz, f))) fs.copyFileSync(path.join(dir, 'env', f), path.join(raiz, f));
   const carpeta = sub && fs.existsSync(path.join(raiz, sub)) ? path.join(raiz, sub) : raiz, otro = q.projectByPath(carpeta);
-  if (otro) return { proyecto: otro, como };
+  // Ya era un proyecto aquí: pasa a llamarse por dentro como en el otro lado, para que se vea que es el mismo.
+  if (otro) { q.deleteProject(otro.id); q.insertProject({ ...otro, id: p.id }); cambiarProyecto(otro.id, p.id); return { proyecto: q.project(p.id)!, como }; }
   const row: ProjectRow = { id: p.id, name: p.name, path: carpeta, icon: p.icon, color: p.color, sort: p.sort, collapsed: 0, created_at: Date.now() };
   q.insertProject(row);
   return { proyecto: row, como };
 }
+function cambiarProyecto(de: string, a: string) {
+  q.cambiarProyecto(de, a);
+  for (const s of S.sessions.values()) if (s.row.project_id === de) s.row.project_id = a;
+  S.changed();
+}
+
+// ---------- recoger los proyectos copiados ----------
+/** ¿Esta carpeta la hizo Orquesta? Lo dice su marca o, en las que copió la 1.33.0, cómo empieza su historial: ni un `git clone` ni un proyecto tuyo empiezan así. */
+async function esNuestra(raiz: string) {
+  if (await intenta(raiz, ['config', '--local', '--get', MARCA])) return true;
+  try {
+    const [uno, dos] = fs.readFileSync(path.join(raiz, '.git', 'logs', 'HEAD'), 'utf8').split('\n'), sha = uno.split(' ')[1];
+    return /^0+ /.test(uno) && !uno.includes('\t') && dos.startsWith(`${sha} ${sha} `) && dos.endsWith(`\treset: moving to ${sha}`);
+  } catch { return false; }
+}
+type Recogida = { algo: boolean; quedan: { nombre: string; porque: string }[] };
+let recogiendo: Promise<Recogida> | null = null;
+/**
+ * Lleva a la carpeta de proyectos elegida los que hizo o copió Orquesta y están en otro sitio, con sus sesiones. Los demás no se tocan.
+ * Si alguna está trabajando, el suyo se deja para la próxima vez. Mientras no hayas elegido carpeta, no se mueve nada.
+ */
+export const recoger = async (): Promise<Recogida> => (!CFG.proyectos || !fs.existsSync(PROJECTS_DIR)) ? { algo: false, quedan: [] } : (recogiendo ??= recogerTodos().finally(() => { recogiendo = null; }));
+/** Elegir dónde van los proyectos. Se comprueba que se puede escribir ahí antes de mover nada. */
+export async function elegir(ruta: string) {
+  await recogiendo;
+  const d = path.resolve(ruta.replace(/^~(?=\/|$)/, HOME)), r = real(d);
+  if (!path.isAbsolute(ruta.replace(/^~(?=\/|$)/, HOME))) throw fallo(400, 'Falta la carpeta');
+  if (r === real(HOME)) throw fallo(400, 'Elige una carpeta dentro de tu carpeta personal, no la carpeta personal entera');
+  if (r === real(DATA) || inside(r, real(DATA))) throw fallo(400, 'Esa carpeta la usa Orquesta por dentro: elige otra');
+  discoPuesto(path.dirname(d));
+  // Solo el último nivel: con «recursive», Node se queda dando vueltas si el sitio no admite carpetas.
+  try { if (!fs.existsSync(d)) fs.mkdirSync(d); fs.rmdirSync(fs.mkdtempSync(path.join(d, '.orquesta-'))); }
+  catch (e: any) {
+    throw fallo(409, e.code === 'EPERM' && process.platform === 'darwin' ? 'macOS no deja a Orquesta escribir ahí. Actívalo en Ajustes del Sistema › Privacidad y seguridad › Archivos y carpetas, y vuelve a intentarlo'
+      : e.code === 'EROFS' ? 'Ese disco es de solo lectura' : `No se puede escribir en esa carpeta (${e.code || e.message})`);
+  }
+  if (await intenta(d, ['rev-parse', '--show-toplevel'])) throw fallo(400, 'Esa carpeta es un proyecto: elige la que los contiene a todos');
+  elegirCarpeta(d);
+  const { quedan } = await recoger();
+  return { ruta: desdeCasa(d) || d, elegida: true, quedan };
+}
+async function recogerTodos(): Promise<Recogida> {
+  let algo = false; const quedan: Recogida['quedan'] = [];
+  for (const p of q.projects()) {
+    if (p.id === CHATS_ID || inside(real(p.path), real(PROJECTS_DIR)) || !q.project(p.id)) continue;
+    // También los recién creados, que aún no tienen ningún commit.
+    const raiz = await intenta(p.path, ['rev-parse', '--show-toplevel']);
+    if (!raiz || !await esNuestra(raiz)) continue;
+    try { if (await recogerUno(p, raiz, (await repo(raiz))?.commit)) algo = true; else quedan.push({ nombre: p.name, porque: 'tiene un chat trabajando' }); }
+    catch (e: any) { console.error('recoger', p.name, e.message); quedan.push({ nombre: p.name, porque: e.code === 'ENOSPC' ? 'no cabe en el disco' : e.message }); }
+  }
+  // La carpeta que creaba el motor en un Mac antes de usar ~/Projects.
+  const vieja = path.join(HOME, 'proyectos');
+  if (process.platform === 'darwin' && PROJECTS_DIR !== vieja) try {
+    if (fs.readdirSync(vieja).every((x) => x === '.DS_Store')) fs.rmSync(vieja, { recursive: true });
+  } catch { /* no está */ }
+  return { algo, quedan };
+}
+async function recogerUno(p: ProjectRow, raiz: string, commit?: string) {
+  const aqui = (d: string) => real(d) === raiz || inside(real(d), raiz);
+  const ramaDe = (x: SessionRow) => { try { return x.rama ? JSON.parse(x.rama) : null; } catch { return null; } };
+  const todas = q.todas(), filas = todas.filter((x) => aqui(x.cwd)), conRama = todas.filter((x) => !aqui(x.cwd) && ramaDe(x)?.root && aqui(ramaDe(x).root));
+  const abiertas = [...filas, ...conRama].map((x) => S.sessions.get(x.id)).filter((x) => !!x);
+  if (abiertas.some((x) => ['working', 'starting', 'needs_you'].includes(x.status) || (x.alive && x.bgTasks) || S.moviendose(x.row))) return false;
+  const quiere = path.join(PROJECTS_DIR, path.basename(raiz)), ocupada = (d: string) => fs.existsSync(d) && fs.readdirSync(d).length > 0;
+
+  // Allí ya está ese repositorio y esta copia no tiene nada que no esté en él: se usa el tuyo y la copia se aparta un mes.
+  const suyo = ocupada(quiere) ? await repo(quiere) : null;
+  if (commit && suyo && suyo.raiz === real(quiere) && !filas.length && !conRama.length && await tiene(quiere, commit) && !await intenta(raiz, ['status', '--porcelain'])) {
+    const sub = path.relative(raiz, real(p.path)), carpeta = path.join(quiere, sub), otro = q.projectByPath(carpeta);
+    apartar(raiz);
+    if (otro) { q.deleteProject(otro.id); cambiarProyecto(otro.id, p.id); }
+    q.updateProject(p.id, { path: carpeta });
+    return true;
+  }
+  let destino = quiere; for (let n = 2; ocupada(destino); n++) destino = `${quiere}-${n}`;
+  if (fs.existsSync(destino)) fs.rmdirSync(destino); // vacía
+  const ramas = (await git(raiz, ['worktree', 'list', '--porcelain'])).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).filter((d) => d !== raiz && fs.existsSync(d));
+  const dentro = q.projects().filter((x) => aqui(x.path)).map((x) => ({ x, sub: path.relative(raiz, real(x.path)) }));
+  for (const x of abiertas) if (x.alive) await S.kill(x);
+  await S.llevarCarpeta(raiz, destino, filas, async () => {
+    for (const { x, sub } of dentro) q.updateProject(x.id, { path: path.join(destino, sub) });
+    if (ramas.length) await git(destino, ['worktree', 'repair', ...ramas]);
+    return q.project(p.id)!;
+  }, conRama);
+  for (const x of conRama) S.rehacer(x, { rama: JSON.stringify({ ...ramaDe(x), root: destino }) });
+  S.changed();
+  return true;
+}
+
 /** Avanza la rama del proyecto si aquí no hay nada propio. Si lo hay, no se toca: lo del otro lado queda en refs/remotes/orquesta. */
 async function ponerAlDia(r: { raiz: string; commit: string; rama: string }, viaje: string, p: FichaProyecto, paquete: string): Promise<Hecho['como']> {
   if (r.commit === p.commit) return 'igual';

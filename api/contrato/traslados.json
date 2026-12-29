@@ -5,6 +5,10 @@
     "sesion": true,
     "cuenta": "0123456789abcdef"
   },
+  "carpeta": {
+    "ruta": "~/proyectos",
+    "elegida": false
+  },
   "proyectos": [
     {
       "id": "tienda",

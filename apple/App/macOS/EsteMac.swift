@@ -21,8 +21,13 @@ struct EsteMacAjustes: View {
             if case .enMarcha = mac.estado {
                 // Instalado desde la Terminal, o quitado de la lista.
                 if app.servidores.esteMac == nil { fila("Tus servidores", "Este Mac aún no está en la lista") { Button("Añadir") { Task { await entrar() } } } }
-                if let s = app.servidor { fila("Proyectos de \(s.nombre)", proyectos) { Button("Poner al día") { Task { await app.traerProyectos() } }.disabled(trayendo) } }
-                fila("Carpeta de proyectos", "~/proyectos") { Button("Abrir en el Finder") { NSWorkspace.shared.open(mac.proyectos) } }
+                if let s = app.servidor { fila("Proyectos de \(s.nombre)", proyectos) { Button("Poner al día") { Task { await app.traerProyectos() } }.disabled(trayendo || app.mudanzas.proyectos == .sinElegir) } }
+                if let c = app.mudanzas.carpeta {
+                    fila("Carpeta de proyectos", c.elegida ? c.ruta : "Sin elegir") {
+                        if c.elegida { Button("Abrir") { NSWorkspace.shared.open(URL(fileURLWithPath: (c.ruta as NSString).expandingTildeInPath, isDirectory: true)) } }
+                        Button(c.elegida ? "Cambiar…" : "Elegir…") { app.buscarCarpeta() }.disabled(trayendo).accessibilityIdentifier("cambiar-carpeta")
+                    }.accessibilityElement(children: .contain).accessibilityIdentifier("carpeta-proyectos")
+                }
                 ForEach(agentes.filter { $0.id == "claude" || $0.installed }) { a in
                     fila(a.label, cuenta(a)) { EmptyView() }
                 }
@@ -35,6 +40,7 @@ struct EsteMacAjustes: View {
         .task { await mac.mirar() }
         // Cuando está en marcha y la app ya ha entrado en él, que es un momento después.
         .task(id: mac.estado == .enMarcha ? app.servidores.esteMac?.dispositivo : nil) {
+            if mac.estado == .enMarcha, app.mudanzas.carpeta == nil, let m = app.mac { await app.mudanzas.mirarCarpeta(en: m.extremo) }
             await mirarAgentes()
         }
         // Al volver de la Terminal, por si acabas de iniciar sesión.
@@ -44,11 +50,13 @@ struct EsteMacAjustes: View {
             Button("Apagar", role: .destructive) { Task { await apagar() } }
         } message: { Text("Se cierran las sesiones que tenga abiertas. Sus conversaciones y tus archivos no se borran.") }
     }
-    private var trayendo: Bool { if case .trayendo = app.mudanzas.proyectos { true } else { false } }
+    private var trayendo: Bool { switch app.mudanzas.proyectos { case .trayendo, .cambiando: true; default: false } }
     private var proyectos: String {
         let sin = app.mudanzas.sinTraer
         let t = switch app.mudanzas.proyectos {
         case .sinMirar: "Se copian a este Mac y se ponen al día solos"
+        case .sinElegir: "Se copiarán cuando elijas la carpeta"
+        case .cambiando: "Llevándolos a la carpeta nueva…"
         case .trayendo(let p, let n, let de): "Trayendo \(p) (\(n) de \(de))…"
         case .alDia(let n): n == 1 ? "1 proyecto copiado y al día" : "\(n) proyectos copiados y al día"
         case .fallo(let e): e

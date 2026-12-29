@@ -4,15 +4,16 @@ import { branchInfo, createBranch, ramaSiSePuede, removeBranch } from './ramas.t
 import { tareasFondo, type TareaFondo } from './tareas.ts';
 import type { Contexto } from './contexto.ts';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { ADJ_DIR, BASE, CFG, CHATS_DIR, inside, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
+import { ADJ_DIR, BASE, CFG, CHATS_DIR, discoPuesto, inside, CLAUDE, CLAUDE_PROYECTOS, HOME, SESS_DIR, STATUSLINE } from './config.ts';
 import { componerInstrucciones } from './instrucciones.ts';
 import { batuta as batutaDe, carpetaBatuta, entornoDeBatuta, esChatDeBatuta, instruccionesDeBatuta, marcarChat } from './batutas.ts';
-import { logStatus, q, type SessionRow } from './db.ts';
+import { logStatus, q, type ProjectRow, type SessionRow } from './db.ts';
 import { Transcript, findTranscript, type Item } from './transcript.ts';
 import { capture, coserBorrador, colaEnCurso, DIALOGO_ARRANQUE_SI, dialogoDeArranque, dialogoDePermiso, isBusy, keys, menuAbierto, teclasPara, liveSessions, modeFromScreen, paste, sleep, textoEnCurso, tmux, yaEscrito } from './tmux.ts';
 import { projectFor, CHATS_ID, carpetaNueva, createProject, iniciarGit } from './projects.ts';
@@ -108,7 +109,12 @@ export const sessions = new Map<string, Session>();
 const trasladoDe = (r: SessionRow): Traslado | null => { try { return r.traslado ? JSON.parse(r.traslado) : null; } catch { return null; } };
 /** ¿La están llevando a otra máquina? Si se quedó a medias hace rato, no: hasta que aquí no se confirma, sigue siendo de aquí. */
 export const moviendose = (r: SessionRow) => { const t = trasladoDe(r); return t?.estado === 'saliendo' && Date.now() - t.at < 30 * 60e3; };
-const sinMover = (s: Session) => { if (moviendose(s.row)) throw Object.assign(new Error('Se está moviendo a otro sitio: espera un momento'), { status: 409 }); };
+/** Las que están cambiando de carpeta en este momento. */
+const mudando = new Set<string>();
+const sinMover = (s: Session) => {
+  if (mudando.has(s.id)) throw Object.assign(new Error('Su proyecto está cambiando de carpeta: espera un momento'), { status: 409 });
+  discoPuesto(s.row.cwd); if (s.rama) discoPuesto(s.rama.root);
+  if (moviendose(s.row)) throw Object.assign(new Error('Se está moviendo a otro sitio: espera un momento'), { status: 409 }); };
 const byToken = new Map<string, Session>();
 export const tokenSession = (t: string) => byToken.get(t);
 
@@ -705,12 +711,16 @@ function carpetaDeChat(cwd: string): string | null {
 export const conversDe = (cwd: string) => path.join(CLAUDE_PROYECTOS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
 
-function moverCarpeta(de: string, a: string) {
+async function moverCarpeta(de: string, a: string) {
   fs.mkdirSync(path.dirname(a), { recursive: true });
   try { fs.renameSync(de, a); } catch (e: any) {
-    if (e.code !== 'EXDEV') throw e; // ~/.orquesta y ~/proyectos en discos distintos
-    fs.cpSync(de, a, { recursive: true, verbatimSymlinks: true });
-    fs.rmSync(de, { recursive: true, force: true });
+    if (e.code !== 'EXDEV') throw e;
+    // A otro disco: se copia aparte y solo cuando está entera se le pone su nombre y se quita la de antes.
+    const llegando = `${a}.llegando`;
+    fs.rmSync(llegando, { recursive: true, force: true });
+    try { await fsp.cp(de, llegando, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true }); fs.renameSync(llegando, a); }
+    catch (x) { fs.rmSync(llegando, { recursive: true, force: true }); throw x; }
+    await fsp.rm(de, { recursive: true, force: true });
   }
 }
 
@@ -727,23 +737,32 @@ export async function convertirEnProyecto(s: Session, nombre: string) {
   if (abiertas.some((x) => x.status === 'working' || x.status === 'starting' || x.status === 'needs_you')) throw new Error('Espera a que termine lo que está haciendo y vuelve a intentarlo');
   if (filas.some((r) => r.rama)) throw new Error('Alguna de sus sesiones tiene una rama propia: ciérrala antes de convertirlo');
   for (const x of abiertas) if (x.alive) await kill(x);
-  const nuevaDe = (cwd: string) => path.join(destino, path.relative(origen, cwd));
-  const antes = filas.map((r) => ({ r, de: conversDe(real(r.cwd)) }));
-  moverCarpeta(origen, destino);
-  await iniciarGit(destino);
-  const p = await createProject({ path: destino, name: nombre });
-  for (const { r, de } of antes) {
-    const cwd = nuevaDe(r.cwd), a = conversDe(real(cwd));
-    if (fs.existsSync(de) && !fs.existsSync(a)) moverCarpeta(de, a);
-    const transcript = r.transcript_path?.startsWith(de + path.sep) ? a + r.transcript_path.slice(de.length) : r.transcript_path;
-    const f = { cwd, project_id: p.id, transcript_path: transcript };
-    q.updateSession(r.id, f);
-    // Se rehace la sesión en memoria: la conversación y el agente se vuelven a abrir desde la carpeta nueva.
-    const viva = sessions.get(r.id);
-    if (viva) { const n = new Session({ ...viva.row, ...f }); n.queue = viva.queue; register(n); }
-  }
+  const p = await llevarCarpeta(origen, destino, filas, async () => { await iniciarGit(destino); return createProject({ path: destino, name: nombre }); });
   changed();
   return p;
+}
+
+/** Cambia una carpeta de sitio con las sesiones que trabajan en ella, ya cerradas. `luego` deja listo el proyecto antes de reabrirlas; `quietas`, otras que tampoco pueden despertar mientras. */
+export async function llevarCarpeta(origen: string, destino: string, filas: SessionRow[], luego: () => Promise<ProjectRow>, quietas: SessionRow[] = []) {
+  const antes = filas.map((r) => ({ r, cwd: path.relative(real(origen), real(r.cwd)), de: conversDe(real(r.cwd)) }));
+  for (const r of [...filas, ...quietas]) mudando.add(r.id);
+  try {
+    await moverCarpeta(origen, destino);
+    const p = await luego();
+    for (const { r, cwd: rel, de } of antes) {
+      const cwd = path.join(destino, rel), a = conversDe(real(cwd));
+      if (fs.existsSync(de) && !fs.existsSync(a)) await moverCarpeta(de, a);
+      const transcript = r.transcript_path?.startsWith(de + path.sep) ? a + r.transcript_path.slice(de.length) : r.transcript_path;
+      rehacer(r, { cwd, project_id: p.id, transcript_path: transcript });
+    }
+    return p;
+  } finally { for (const r of [...filas, ...quietas]) mudando.delete(r.id); }
+}
+/** Cambia una sesión y la rehace en memoria: la conversación y el agente se vuelven a abrir desde la carpeta nueva. */
+export function rehacer(r: SessionRow, f: Partial<SessionRow>) {
+  q.updateSession(r.id, f);
+  const viva = sessions.get(r.id);
+  if (viva) { const n = new Session({ ...viva.row, ...f }); n.queue = viva.queue; register(n); }
 }
 
 /** El historial de Claude Code de una sesión (.jsonl y su carpeta de subagentes), solo si está donde Claude Code los guarda. */

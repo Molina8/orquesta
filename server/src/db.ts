@@ -71,6 +71,11 @@ export const q = {
     db.prepare('INSERT INTO projects (id, name, path, icon, color, sort, collapsed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(p.id, p.name, p.path, p.icon, p.color, p.sort, p.collapsed, p.created_at),
   updateProject: (id: string, f: Partial<ProjectRow>) => update('projects', id, f),
+  /** Todo lo de un proyecto pasa a otro. */
+  cambiarProyecto: (de: string, a: string) => {
+    for (const t of ['sessions', 'recipes', 'schedules']) db.prepare(`UPDATE ${t} SET project_id = ? WHERE project_id = ?`).run(a, de);
+    db.prepare('UPDATE batutas SET proyectos = replace(proyectos, ?, ?)').run(de, a); // una lista en JSON; los identificadores no se repiten
+  },
   deleteProject: (id: string) => db.prepare('DELETE FROM projects WHERE id = ?').run(id),
   sessions: () => db.prepare('SELECT * FROM sessions WHERE archived = 0 ORDER BY sort, created_at').all() as SessionRow[],
   sessionsMeta: () => db.prepare('SELECT id, name, project_id, parent_id, role, archived FROM sessions').all(),

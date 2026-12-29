@@ -59,6 +59,7 @@ test('rutas sueltas: versión, dispositivos, modelos, agentes y errores', async 
   igualForma('modelos', await api('/api/models'));
   igualForma('agentes', await api('/api/agentes'));
   igualForma('traslados', await api('/api/traslados'));
+  igualForma('traslados-carpeta', { ...await api('/api/traslados/carpeta', { ruta: path.join(path.dirname(m.datos), 'proyectos') }), quedan: ejemplo('traslados-carpeta').quedan });
   igualForma('error', await api('/api/sessions/no-existe/stop', {}));
 });
 

@@ -11,10 +11,22 @@ public struct ResumenTraslados: Decodable, Sendable {
     public struct Claude: Decodable, Sendable { public let sesion: Bool? }
     public struct Proyecto: Decodable, Sendable { public let id, nombre: String; public let ruta, commit: String?; public let refs: [String] }
     public let formato: Int
+    public let so: String?
     public let claude: Claude
+    /// Dónde van los proyectos en ese sitio. Un motor de antes no lo dice.
+    public let carpeta: Carpeta?
     public let proyectos: [Proyecto]
+    /// En un Mac los proyectos no se copian hasta que se elige dónde.
+    var sinCarpeta: Bool { so == "darwin" && carpeta?.elegida != true }
     /// El mismo proyecto aquí.
     func suyo(_ p: Proyecto) -> Proyecto? { proyectos.first { $0.id == p.id } ?? proyectos.first { $0.ruta != nil && $0.ruta == p.ruta } }
+}
+/// La carpeta de proyectos de un sitio. En `quedan`, los que al cambiarla no se han podido llevar todavía.
+public struct Carpeta: Decodable, Equatable, Sendable {
+    public struct Queda: Decodable, Equatable, Sendable { public let nombre, porque: String }
+    public let ruta: String
+    public let elegida: Bool
+    public let quedan: [Queda]?
 }
 public struct Paquete: Decodable, Sendable { public let id: String; public let bytes: Int; public let sha256: String }
 public struct Recibido: Decodable, Sendable { public let proyecto: Proyecto?; public let como, sesion: String? }
@@ -35,10 +47,12 @@ public struct Extremo: Sendable {
         public var texto: String { switch self { case .esperando: "al acabar lo que está haciendo"; case .preparando: "preparándola"; case .copiando(let p): "\(Int((p * 100).rounded())) %"; case .abriendo: "abriéndola" } }
     }
     public struct EnMarcha: Equatable, Sendable { public let a: String; public var paso: Paso }
-    public enum Proyectos: Equatable, Sendable { case sinMirar, trayendo(String, Int, Int), alDia(Int), fallo(String) }
+    public enum Proyectos: Equatable, Sendable { case sinMirar, sinElegir, cambiando, trayendo(String, Int, Int), alDia(Int), fallo(String) }
     /// Las sesiones que se están moviendo ahora, y por dónde van.
     public private(set) var sesiones: [String: EnMarcha] = [:]
     public private(set) var proyectos = Proyectos.sinMirar
+    /// Dónde van los proyectos en este Mac.
+    public private(set) var carpeta: Carpeta?
     /// Los que no se pueden traer, porque no usan git.
     public private(set) var sinTraer: [String] = []
 
@@ -74,6 +88,11 @@ public struct Extremo: Sendable {
     private func traerTodos(de: Extremo, a: Extremo) async {
         do {
             let (alli, aqui) = try await mirar(de, a)
+            carpeta = aqui.carpeta
+            if aqui.sinCarpeta {
+                guard aqui.carpeta != nil else { throw FalloTraslado("Falta actualizar Orquesta en \(a.nombre): lo hace sola detrás del servidor, y entonces te preguntará dónde van") }
+                proyectos = .sinElegir; return
+            }
             let faltan = alli.proyectos.filter { p in p.commit.map { c in aqui.suyo(p).map { $0.commit != c && !$0.refs.contains(c) } ?? true } ?? false }
             sinTraer = alli.proyectos.filter { $0.commit == nil && aqui.suyo($0) == nil }.map(\.nombre)
             var fallos: [String] = []
@@ -85,12 +104,22 @@ public struct Extremo: Sendable {
             proyectos = fallos.isEmpty ? .alDia(alli.proyectos.count - sinTraer.count) : .fallo(fallos.joined(separator: "\n"))
         } catch { proyectos = .fallo(error.localizedDescription) }
     }
+    /// Para enseñarla en Ajustes aunque no haya otro sitio del que traer nada.
+    public func mirarCarpeta(en a: Extremo) async { if let c = try? await a.api.traslados().carpeta { carpeta = c } }
+    /// Elige dónde van los proyectos y lleva ahí los que ya hubiera copiado Orquesta, con sus sesiones. Lo que venga después también va ahí.
+    public func elegirCarpeta(_ ruta: String, en a: Extremo) async throws {
+        if let t = trayendo { await t.value }
+        let antes = proyectos
+        proyectos = .cambiando
+        do { carpeta = try await a.api.elegirCarpeta(ruta); proyectos = .sinMirar } catch { proyectos = antes; throw error }
+    }
     /// Deja en el destino un proyecto, al día. Devuelve cómo se llama allí.
     @discardableResult public func asegurar(_ id: String, de: Extremo, a: Extremo) async throws -> String {
         let (alli, aqui) = try await mirar(de, a)
         guard let p = alli.proyectos.first(where: { $0.id == id }) else { throw FalloTraslado("Ese proyecto ya no está en \(de.nombre)") }
         guard let c = p.commit else { throw FalloTraslado("«\(p.nombre)» no usa git o aún no tiene ningún commit: así no se puede llevar a \(a.nombre)") }
         if let y = aqui.suyo(p), y.commit == c || y.refs.contains(c) { return y.id }
+        if aqui.sinCarpeta { throw FalloTraslado("Elige antes dónde van los proyectos, en Ajustes › Este Mac") }
         trayendoUno = p.nombre; defer { trayendoUno = nil }
         return try await llevar(p, de: de, a: a, tiene: aqui.suyo(p)?.refs ?? [])
     }
@@ -213,6 +242,8 @@ public struct Extremo: Sendable {
 
 extension ClienteAPI {
     public func traslados() async throws -> ResumenTraslados { try await pedir("/api/traslados") }
+    /// A otro disco se copia entero: puede tardar.
+    public func elegirCarpeta(_ ruta: String) async throws -> Carpeta { try await pedir("/api/traslados/carpeta", "POST", ["ruta": .texto(ruta)], espera: 1800) }
     public func empaquetar(proyecto: String, tiene: [String]) async throws -> Paquete { try await pedir("/api/traslados", "POST", ["proyecto": .texto(proyecto), "tiene": .lista(tiene.map { .texto($0) })], espera: 300) }
     /// La para, la bloquea y hace su paquete.
     public func empaquetar(sesion: String, tiene: [String], parar: Bool) async throws -> Paquete { try await pedir("/api/traslados", "POST", ["sesion": .texto(sesion), "tiene": .lista(tiene.map { .texto($0) }), "parar": .bool(parar)], espera: 300) }

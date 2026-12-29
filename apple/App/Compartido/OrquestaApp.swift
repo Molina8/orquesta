@@ -1,6 +1,9 @@
 import OrquestaKit
 import OrquestaUI
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 @main struct OrquestaApp: App {
     @State private var app = ModeloApp()
@@ -151,6 +154,30 @@ enum Seccion: String, CaseIterable { case sesiones = "Sesiones", bots = "Bots", 
     var lista: ListaUnida { ListaUnida(servidor: (tienda?.proyectos ?? [], tienda?.sesiones ?? []), mac: local.map { ($0.proyectos, $0.sesiones) }) }
     func indicador(_ s: Sesion) -> Indicador { sitio(de: s.id)?.tienda.indicador(s) ?? .reposo }
 
+    #if os(macOS)
+    /// «Ahora no» a la pregunta de dónde van los proyectos: no se repite hasta volver a abrir la app. En Ajustes se puede siempre.
+    var carpetaLuego = false
+    /// Abre el panel del sistema para elegir la carpeta. Vale una de un disco externo.
+    func buscarCarpeta() {
+        let p = NSOpenPanel(), f = FileManager.default
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = "Elegir"; p.message = "Elige la carpeta donde van tus proyectos. Puede estar en un disco externo."
+        let ahora = (mudanzas.carpeta?.ruta as NSString?)?.expandingTildeInPath
+        p.directoryURL = ahora.flatMap { f.fileExists(atPath: $0) ? URL(fileURLWithPath: $0, isDirectory: true) : nil } ?? f.homeDirectoryForCurrentUser
+        if p.runModal() == .OK, let u = p.url { usarCarpeta(u.path) }
+    }
+    /// Lleva los proyectos a esa carpeta y sigue trayendo los que falten.
+    func usarCarpeta(_ ruta: String) {
+        guard let m = mac else { return }
+        Task {
+            do {
+                try await mudanzas.elegirCarpeta(ruta, en: m.extremo)
+                if let q = mudanzas.carpeta?.quedan, !q.isEmpty { m.tienda.fallar(FalloTraslado("Aún no se han movido: " + q.map { "\($0.nombre) (\($0.porque))" }.joined(separator: ", ") + ". Se intentará al volver a abrir la app")) }
+                await traerProyectos()
+            } catch { m.tienda.fallar(error) }
+        }
+    }
+    #endif
     /// Trae al Mac los proyectos del servidor que falten y pone al día los demás.
     func traerProyectos() async {
         guard let m = mac, let s = servidor, m.tienda.lista, s.tienda.lista else { return }
@@ -210,6 +237,11 @@ struct Raiz: View {
             await l.actualizarServidor()
         }
         #if os(macOS)
+        .alert("¿Dónde quieres tus proyectos en este Mac?", isPresented: Binding { app.mudanzas.proyectos == .sinElegir && !app.carpetaLuego } set: { _ in }) {
+            Button("Elegir carpeta…") { app.carpetaLuego = true; app.buscarCarpeta() }
+            if let c = app.mudanzas.carpeta { Button("Usar \(c.ruta)") { app.carpetaLuego = true; app.usarCarpeta(c.ruta) } }
+            Button("Ahora no", role: .cancel) { app.carpetaLuego = true }
+        } message: { Text("Ahí se copian los de \(app.servidor?.nombre ?? "tu servidor"), cada uno en su carpeta. Los que ya estén copiados en este Mac se mueven también, con sus chats. Puede ser un disco externo.") }
         .onChange(of: app.local?.fase == .sinAcceso) { _, fuera in if fuera { Task { await app.volverAEntrarEnEsteMac() } } }
         #endif
         .onChange(of: app.tienda?.maquina) { _, m in if let m, !m.isEmpty, let s = app.servidores.elegido { app.servidores.renombrar(s, nombreServidor(s.base, m)) } }

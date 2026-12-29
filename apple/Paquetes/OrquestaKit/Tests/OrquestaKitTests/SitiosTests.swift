@@ -55,6 +55,8 @@ private func proy(_ id: String, _ ruta: String, _ nombre: String = "P") -> Proye
 private final class Lado: @unchecked Sendable {
     let cerrojo = NSLock()
     var proyectos: [(id: String, ruta: String, commit: String?)], sesion: Bool? = true, hechos: [String] = [], llega = Data(), fallan: [String: Int] = [:], cortes: [String: Int] = [:]
+    /// Con ella hace de un Mac: dónde van los proyectos y si se ha elegido.
+    var carpeta: (ruta: String, elegida: Bool)?
     let paquete = Data((0..<2500).map { UInt8($0 % 251) }), nombre: String
     init(_ n: String, _ p: [(String, String, String?)]) { nombre = n; proyectos = p.map { (id: $0.0, ruta: $0.1, commit: $0.2) } }
     func haHecho() -> [String] { cerrojo.withLock { hechos } }
@@ -68,7 +70,7 @@ private final class Lado: @unchecked Sendable {
         if let e = fallan[clave] { return (e, Data(#"{"error":"no puede ser"}"#.utf8), [:]) }
         func j(_ x: JSON) throws -> (Int, Data, [String: String]) { (200, try JSONEncoder().encode(x), [:]) }
         switch clave {
-        case "resumen": return try j(["formato": 1, "claude": ["sesion": sesion.map { JSON.bool($0) } ?? JSON.nulo], "proyectos": .lista(proyectos.map { p in let c = p.commit.map { JSON.texto($0) }; return .objeto(["id": .texto(p.id), "nombre": .texto(p.id), "ruta": .texto(p.ruta), "commit": c ?? .nulo, "refs": .lista(c.map { [$0] } ?? [])]) })])
+        case "resumen": return try j(["formato": 1, "so": .texto(carpeta == nil ? "linux" : "darwin"), "carpeta": carpeta.map { ["ruta": .texto($0.ruta), "elegida": .bool($0.elegida)] } ?? .nulo, "claude": ["sesion": sesion.map { JSON.bool($0) } ?? JSON.nulo], "proyectos": .lista(proyectos.map { p in let c = p.commit.map { JSON.texto($0) }; return .objeto(["id": .texto(p.id), "nombre": .texto(p.id), "ruta": .texto(p.ruta), "commit": c ?? .nulo, "refs": .lista(c.map { [$0] } ?? [])]) })])
         case "archivo":
             let p = r.value(forHTTPHeaderField: "Range")!.dropFirst(6).split(separator: "-").map { Int($0)! }
             return (206, paquete.subdata(in: p[0]..<(p[1] + 1)), [:])
@@ -77,6 +79,7 @@ private final class Lado: @unchecked Sendable {
         case "recibir":
             hechos.append("recibir"); if let id = porLlegar { proyectos.removeAll { $0.id == id }; proyectos.append((id: id, ruta: "~/" + id, commit: "nuevo")); return try j(["proyecto": ["id": .texto(id), "name": .texto(id)], "como": "nuevo"]) }
             return try j(["sesion": "s"])
+        case "carpeta": hechos.append(clave); carpeta = (c["ruta"].cadena!, true); return try j(["ruta": c["ruta"], "elegida": true, "quedan": .lista([["nombre": "b", "porque": "tiene un chat trabajando"]])])
         case "confirmar", "activar", "tirar": hechos.append(clave); return try j(["ok": true])
         default: hechos.append(clave); return try j(["id": "p", "bytes": .numero(Double(paquete.count)), "sha256": "x"])
         }
@@ -93,6 +96,16 @@ private final class Lado: @unchecked Sendable {
         let m = nueva(); await m.traer(de: taller.extremo(), a: mac.extremo())
         #expect(m.proyectos == .alDia(2)); #expect(m.sinTraer == ["c"])
         #expect(taller.haHecho().filter { $0 != "tirar" } == ["proyecto b"]); #expect(mac.haHecho() == ["recibir"]); #expect(mac.llega == taller.paquete)
+    }
+    @Test func enUnMacNoSeCopiaNadaHastaElegirLaCarpeta() async throws {
+        let taller = Lado("taller", [("a", "~/a", "1")]), mac = Lado("mac", []); mac.carpeta = ("~/Projects", false); mac.porLlegar = "a"
+        let m = nueva(); await m.traer(de: taller.extremo(), a: mac.extremo())
+        #expect(m.proyectos == .sinElegir); #expect(m.carpeta?.ruta == "~/Projects"); #expect(taller.haHecho().isEmpty && mac.haHecho().isEmpty)
+        await #expect(throws: FalloTraslado("Elige antes dónde van los proyectos, en Ajustes › Este Mac")) { try await m.asegurar("a", de: taller.extremo(), a: mac.extremo()) }
+        try await m.elegirCarpeta("/Volumes/M2/Proyectos", en: mac.extremo())
+        #expect(m.carpeta?.ruta == "/Volumes/M2/Proyectos"); #expect(m.carpeta?.quedan?.first?.nombre == "b")
+        await m.traer(de: taller.extremo(), a: mac.extremo())
+        #expect(m.proyectos == .alDia(1)); #expect(mac.haHecho() == ["carpeta", "recibir"])
     }
     @Test func siUnServidorEsDeAntesLoDice() async {
         let taller = Lado("taller", []); taller.fallan["resumen"] = 404
@@ -130,7 +143,7 @@ private final class Lado: @unchecked Sendable {
         #expect(taller.haHecho().last == "confirmar"); #expect(mac.haHecho().last == "activar"); #expect(m.pendientes.isEmpty)
     }
     @Test func seLeenLosEjemplosDelContrato() throws {
-        let r = try JSONDecoder().decode(ResumenTraslados.self, from: ejemplo("traslados")); #expect(r.proyectos.count == 2 && r.proyectos[1].commit == nil && r.claude.sesion == true)
+        let r = try JSONDecoder().decode(ResumenTraslados.self, from: ejemplo("traslados")); #expect(r.carpeta?.elegida == false); #expect(try JSONDecoder().decode(Carpeta.self, from: ejemplo("traslados-carpeta")).quedan?.count == 1); #expect(r.proyectos.count == 2 && r.proyectos[1].commit == nil && r.claude.sesion == true)
         #expect(try JSONDecoder().decode(Paquete.self, from: ejemplo("traslados-paquete")).bytes == 48210)
         #expect(try JSONDecoder().decode(Recibido.self, from: ejemplo("traslados-recibir")).proyecto?.id == "tienda")
         #expect(try JSONDecoder().decode(Sesion.self, from: ejemplo("sesion")).mudanzas.isEmpty)
