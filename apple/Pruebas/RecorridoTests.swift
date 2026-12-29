@@ -190,7 +190,9 @@ final class RecorridoTests: XCTestCase {
     }
     @MainActor private func volver() {
         #if os(iOS)
-        app.navigationBars.buttons.element(boundBy: 0).tap(); pausa(0.8)
+        // Un toque a mitad de la animación de entrar se pierde: si sigue en la misma pantalla, se repite.
+        let antes = app.navigationBars.firstMatch.identifier
+        for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap(); pausa(0.8); if app.navigationBars.firstMatch.identifier != antes { break } }
         #endif
     }
     @MainActor private func ir(_ s: String) {
