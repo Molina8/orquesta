@@ -78,7 +78,7 @@ Lo más fácil es añadir el servidor desde la app de escritorio. Dentro del pro
 curl -fsSL https://raw.githubusercontent.com/Molina8/orquesta/main/scripts/instalar.sh | bash
 ```
 
-**En un Mac** vale la misma orden, sin `sudo`. En la app nativa del Mac es un interruptor: Ajustes › Este Mac › «Trabajar en este Mac». Instala el motor en `~/.orquesta/motor`, lo arranca al iniciar sesión (`~/Library/LaunchAgents/app.orquesta.motor.plist`) y solo escucha en el propio Mac. Hacen falta las herramientas de desarrollo de Apple (`xcode-select --install`); si no están, las pide. Al encenderlo se copian al Mac los proyectos de tu servidor, y los chats de los dos sitios salen en la misma lista, cada uno con su icono: desde la cabecera de un chat se cambia de sitio, con su conversación y sus archivos. Para apagarlo sin borrar nada:
+**En un Mac** vale la misma orden, sin `sudo`. En la app nativa del Mac es un interruptor: Ajustes › Este Mac › «Trabajar en este Mac». Instala el motor en `~/.orquesta/motor`, lo arranca al iniciar sesión (`~/Library/LaunchAgents/app.orquesta.motor.plist`) y solo escucha en el propio Mac. Hacen falta las herramientas de desarrollo de Apple (`xcode-select --install`); si no están, las pide. Al encenderlo te pregunta dónde quieres los proyectos (vale un disco externo) y copia ahí los de tu servidor; los chats de los dos sitios salen en la misma lista, cada uno con su icono: desde la cabecera de un chat se cambia de sitio, con su conversación y sus archivos. Para apagarlo sin borrar nada:
 
 ```sh
 bash ~/.orquesta/motor/scripts/instalar.sh apagar

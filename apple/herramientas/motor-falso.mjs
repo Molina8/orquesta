@@ -36,7 +36,7 @@ function empezar() {
     { id: 'b7x2', tipo: 'shell', estado: 'running', descripcion: 'Comprobar que ninguna receta se corta', comando: 'npm run comprobar -- --todas' },
     { id: 'b9k4', tipo: 'shell', estado: 'running', descripcion: 'Esperar a las pruebas en el móvil', comando: 'gh run watch --exit-status' }] });
   if (MAC) Object.assign(e, { machine: 'mac-de-ana', sessions: [], projects: e.projects.filter((p) => p.id === 'chats') });
-  S = { traslados: new Map(), estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0, version: { ...leer('ws/update.json').update, latest: '2.0.0', newer: true } };
+  S = { traslados: new Map(), carpeta: MAC ? { ruta: '~/Projects', elegida: false } : { ruta: '~/proyectos', elegida: false }, estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0, version: { ...leer('ws/update.json').update, latest: '2.0.0', newer: true } };
 }
 empezar();
 
@@ -108,7 +108,12 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/actualizaciones/instalar' && m === 'POST') { const e = S; setTimeout(() => { Object.assign(e.version, { current: e.version.latest, newer: false }); for (const c of conexiones) c.terminate(); }, 3000); return responder(200, { log: '/demo/actualizacion.log' }); }
     // Llevar cosas de un sitio a otro, con los mismos pasos que el motor de verdad (server/src/traslado.ts).
     const COMMIT = 'a'.repeat(40);
-    if (ruta === '/api/traslados' && m === 'GET') return responder(200, { formato: 1, so: MAC ? 'darwin' : 'linux', claude: { sesion: true, cuenta: 'demo' }, proyectos: S.estado.projects.filter((p) => p.id !== 'chats').map((p) => ({ id: p.id, nombre: p.name, ruta: p.path.replace(/^\/(home|Users)\/ana/, '~'), commit: COMMIT, rama: 'main', refs: [COMMIT] })) });
+    if (ruta === '/api/traslados' && m === 'GET') return responder(200, { formato: 1, so: MAC ? 'darwin' : 'linux', claude: { sesion: true, cuenta: 'demo' }, carpeta: S.carpeta, proyectos: S.estado.projects.filter((p) => p.id !== 'chats').map((p) => ({ id: p.id, nombre: p.name, ruta: p.path.replace(/^\/(home|Users)\/ana/, '~'), commit: COMMIT, rama: 'main', refs: [COMMIT] })) });
+    if (ruta === '/api/traslados/carpeta') {
+      S.carpeta = { ruta: b.ruta, elegida: true };
+      for (const p of S.estado.projects) if (p.id !== 'chats') p.path = b.ruta.replace(/^~/, '/Users/ana') + '/' + p.path.split('/').pop();
+      difundir({ t: 'projects', list: S.estado.projects }); return responder(200, { ...S.carpeta, quedan: [] });
+    }
     if (ruta === '/api/traslados' && m === 'POST') {
       const s = S.estado.sessions.find((y) => y.id === b.sesion), p = S.estado.projects.find((y) => y.id === b.proyecto), id = crypto.randomUUID();
       if (s) { s.moviendo = true; sesiones(); }
@@ -129,7 +134,7 @@ const servidor = http.createServer(async (req, res) => {
       if (tr[2] === 'recibir') {
         Object.assign(t, JSON.parse(t.datos), { datos: null, nombres: b });
         if (!t.proyecto) return responder(200, { sesion: t.sesion.id });
-        const p = { ...t.proyecto, path: casa(t.proyecto.path) };
+        const p = { ...t.proyecto, path: S.carpeta.ruta.replace(/^~/, MAC ? '/Users/ana' : '/home/ana') + '/' + t.proyecto.path.split('/').pop() };
         if (!S.estado.projects.some((y) => y.id === p.id)) { S.estado.projects.unshift(p); difundir({ t: 'projects', list: S.estado.projects }); }
         return responder(200, { proyecto: p, como: 'nuevo' });
       }

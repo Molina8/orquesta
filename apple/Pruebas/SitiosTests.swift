@@ -25,7 +25,11 @@ final class SitiosTests: XCTestCase {
         algo("servidor").tap(); let añadir = app.menuItems["Añadir servidor…"].firstMatch; XCTAssert(añadir.waitForExistence(timeout: 5)); pausa(0.5); añadir.tap()
         entrar("http://127.0.0.1:18991")
         XCTAssert(algo("estado-mac").waitForExistence(timeout: 15), "Este Mac debería estar abajo"); XCTAssert(cocina.exists, "Los chats del servidor deberían seguir en la lista")
+        // Antes de copiar nada, pregunta dónde van los proyectos.
+        let usar = app.buttons["Usar ~/Projects"].firstMatch; XCTAssert(usar.waitForExistence(timeout: 15), "Debería preguntar por la carpeta"); pausa(0.5); captura("carpeta", tema); usar.tap()
         pausa(3); app.typeKey(",", modifierFlags: .command); pausa(1)
+        let cambiar = algo("cambiar-carpeta"); for _ in 0..<8 where !cambiar.isHittable { app.windows.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -120) }
+        captura("ajustes", tema)
         app.typeKey("w", modifierFlags: .command); pausa(0.5); captura("lista", tema)
 
         // De taller al Mac. Tiene tareas en segundo plano: avisa de que se paran.

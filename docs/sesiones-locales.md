@@ -24,7 +24,7 @@
 ```
    taller (Linux)                 App del Mac                Este Mac (127.0.0.1)
    motor + agentes   <──────>   lista única, mudanzas  <──────>   motor + agentes
-   ~/proyectos/…       Tailscale                                  ~/proyectos/… + ego lite
+   ~/proyectos/…       Tailscale                                  ~/Projects/… + ego lite 
 ```
 
 ### Por qué no una carpeta sincronizada
@@ -97,7 +97,7 @@ Si no hay nada trabajando, no pregunta: comprueba que las copias están al día 
 
 ## 4. Los proyectos en el Mac
 
-- **Misma ruta desde la carpeta personal**: `/home/ana/proyectos/tienda` pasa a `/Users/ana/proyectos/tienda`.
+- **Todos en la carpeta que elijas**, uno al lado del otro, estén donde estén en el servidor. La app la pregunta antes de copiar nada; propone `~/Projects` y vale una de un disco externo. En Ajustes › Este Mac se cambia, y los proyectos se mueven ahí con sus chats. Los que ya fueran tuyos no se tocan.
 - **Mismo identificador en los dos motores**: así la app sabe que son el mismo proyecto. Si el Mac ya tenía esa carpeta, la reconoce por su remoto de git y pregunta antes de unirlas.
 - **Se traen todos al encender «Trabajar en este Mac»**, y los nuevos según aparecen: así están ahí antes de necesitarlos.
 - **Se ponen al día al abrir la app, al empezar una sesión y al mover una.** La rama principal del Mac solo avanza si no tiene cambios propios; si los tiene, no se toca y se avisa.

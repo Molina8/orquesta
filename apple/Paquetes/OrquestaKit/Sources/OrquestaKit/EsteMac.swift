@@ -30,7 +30,6 @@ public enum PasoInstalacion: Equatable, Sendable {
 
     public var encendido: Bool { switch estado { case .enMarcha, .cambiando: true; default: false } }
     public var ocupado: Bool { switch estado { case .comprobando, .cambiando: true; default: false } }
-    public var proyectos: URL { casa.appendingPathComponent("proyectos", isDirectory: true) }
     /// ego lite deja su orden aquí al terminar su bienvenida.
     public var hayEgoLite: Bool { FileManager.default.isExecutableFile(atPath: casa.appendingPathComponent(".local/bin/ego-browser").path) }
     /// La contraseña que se ha puesto el motor de este Mac. Es tuya y está en tu carpeta: no hace falta pedírtela.
