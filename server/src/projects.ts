@@ -13,6 +13,8 @@ export const COLORS = ['coral', 'amber', 'green', 'teal', 'blue', 'violet', 'pin
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
 export function listProjects() { return q.projects(); }
+/** Hasta la 1.34 el nombre podía llegar tapado a la app y guardarse así al editar el proyecto: vuelve a llamarse como su carpeta. */
+export function repararNombres() { for (const p of q.projects()) if (/•••• \(\w+\)/.test(p.name)) q.updateProject(p.id, { name: path.basename(p.path) }); }
 
 /** El grupo de los chats sueltos: por dentro es un proyecto más, así que todo lo demás funciona igual con ellos. */
 export const CHATS_ID = 'chats';

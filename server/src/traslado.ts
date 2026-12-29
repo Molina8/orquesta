@@ -305,9 +305,12 @@ async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Pr
   if (ya) {
     discoPuesto(ya.path);
     const r = await repo(ya.path);
-    if (!r) throw fallo(409, `La carpeta de «${ya.name}» de aquí ya no está o no usa git`);
-    return { proyecto: ya, como: await ponerAlDia(r, viaje, p, paquete) };
+    if (r) return { proyecto: ya, como: await ponerAlDia(r, viaje, p, paquete) };
+    if (fs.existsSync(path.join(ya.path, '.git'))) throw fallo(409, `No se puede leer el git de ${desdeCasa(ya.path) || ya.path}`);
   }
+  // Lo teníamos, pero su carpeta ya no está (o la has movido tú): se vuelve a poner en la de proyectos, y sus sesiones con ella.
+  const perdido = ya?.id === p.id ? ya : null, abiertas = perdido ? [...S.sessions.values()].filter((x) => x.row.project_id === p.id && x.alive) : [];
+  if (abiertas.some((x) => ['working', 'starting', 'needs_you'].includes(x.status))) throw fallo(409, `Falta la carpeta de «${p.name}» y tiene un chat trabajando: páralo y vuelve a intentarlo`);
   // Todos juntos en la carpeta de proyectos de aquí, estén donde estén en el otro lado.
   discoPuesto(PROJECTS_DIR);
   const quiere = path.join(PROJECTS_DIR, p.nombreCarpeta);
@@ -337,6 +340,22 @@ async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Pr
   }
   for (const f of fs.readdirSync(path.join(dir, 'env'))) if (!fs.existsSync(path.join(raiz, f))) fs.copyFileSync(path.join(dir, 'env', f), path.join(raiz, f));
   const carpeta = sub && fs.existsSync(path.join(raiz, sub)) ? path.join(raiz, sub) : raiz, otro = q.projectByPath(carpeta);
+  if (perdido) {
+    if (otro && otro.id !== p.id) { q.deleteProject(otro.id); cambiarProyecto(otro.id, p.id); }
+    for (const x of abiertas) await S.kill(x);
+    q.updateProject(p.id, { path: carpeta });
+    const todas = q.todas(), dentro = (d: string) => d === perdido.path || inside(d, perdido.path);
+    await S.reubicar(perdido.path, carpeta, p.id, todas.filter((x) => x.project_id === p.id && dentro(x.cwd)));
+    // Las ramas propias están en otra carpeta: si el repositorio es el mismo, solo hay que decirles dónde está ahora.
+    const ramas = await ramasDe(raiz);
+    if (ramas.length) await intenta(raiz, ['worktree', 'repair', ...ramas]);
+    for (const x of todas) {
+      const r = x.rama && x.project_id === p.id ? JSON.parse(x.rama) : null;
+      if (r && !fs.existsSync(r.root)) S.rehacer(x, { rama: JSON.stringify({ ...r, root: raiz }) });
+    }
+    S.changed();
+    return { proyecto: q.project(p.id)!, como };
+  }
   // Ya era un proyecto aquí: pasa a llamarse por dentro como en el otro lado, para que se vea que es el mismo.
   if (otro) { q.deleteProject(otro.id); q.insertProject({ ...otro, id: p.id }); cambiarProyecto(otro.id, p.id); return { proyecto: q.project(p.id)!, como }; }
   const row: ProjectRow = { id: p.id, name: p.name, path: carpeta, icon: p.icon, color: p.color, sort: p.sort, collapsed: 0, created_at: Date.now() };
@@ -401,6 +420,8 @@ async function recogerTodos(): Promise<Recogida> {
   } catch { /* no está */ }
   return { algo, quedan };
 }
+/** Las carpetas de las ramas propias que salen de ese repositorio. */
+const ramasDe = async (raiz: string) => (await git(raiz, ['worktree', 'list', '--porcelain'])).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).filter((d) => real(d) !== real(raiz) && fs.existsSync(d));
 async function recogerUno(p: ProjectRow, raiz: string, commit?: string) {
   const aqui = (d: string) => real(d) === raiz || inside(real(d), raiz);
   const ramaDe = (x: SessionRow) => { try { return x.rama ? JSON.parse(x.rama) : null; } catch { return null; } };
@@ -420,7 +441,7 @@ async function recogerUno(p: ProjectRow, raiz: string, commit?: string) {
   }
   let destino = quiere; for (let n = 2; ocupada(destino); n++) destino = `${quiere}-${n}`;
   if (fs.existsSync(destino)) fs.rmdirSync(destino); // vacía
-  const ramas = (await git(raiz, ['worktree', 'list', '--porcelain'])).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).filter((d) => d !== raiz && fs.existsSync(d));
+  const ramas = await ramasDe(raiz);
   const dentro = q.projects().filter((x) => aqui(x.path)).map((x) => ({ x, sub: path.relative(raiz, real(x.path)) }));
   for (const x of abiertas) if (x.alive) await S.kill(x);
   await S.llevarCarpeta(raiz, destino, filas, async () => {

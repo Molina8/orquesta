@@ -183,6 +183,40 @@ test('al recogerlos no se toca lo que no copió Orquesta, ni se pisa lo que ya h
   assert.equal(fs.readFileSync(path.join(mia, 'a.txt'), 'utf8'), 'a medias');
 });
 
+test('si la carpeta de un proyecto copiado ya no está, se vuelve a copiar en la de proyectos, con sus chats', async () => {
+  const orig = await suelto(servidor, 'vivero'), { proyecto } = await llevarProyecto(servidor, mac, orig.id), nueva = path.join(mac.casa, 'proyectos', 'vivero');
+  // Copiado por la 1.33.0 en otro sitio, y borrado a mano.
+  const vieja = path.join(mac.casa, 'vivero'); fs.renameSync(proyecto.path, vieja);
+  const db = new DatabaseSync(path.join(mac.m.datos, 'orquesta.db')); db.prepare('UPDATE projects SET path = ? WHERE id = ?').run(vieja, orig.id); db.close();
+  const s = await api(mac, '/api/sessions', { projectId: orig.id, name: 'Esquejes', branch: false }); assert.equal(s.cwd, vieja);
+  charla(mac, s, ['hola vivero']); fs.rmSync(vieja, { recursive: true });
+  const r = await llevarProyecto(servidor, mac, orig.id);
+  assert.equal(r.proyecto.id, orig.id); assert.equal(r.proyecto.path, nueva); assert.equal(fs.readFileSync(path.join(nueva, 'a.txt'), 'utf8'), 'vivero');
+  assert.equal((await proyectoDe(mac, orig.id)).path, nueva);
+  assert.equal((await sesiones(mac)).find((x) => x.id === s.id).cwd, nueva); assert.ok(fs.existsSync(convers(mac, nueva, s.id)));
+  assert.equal((await llevarProyecto(servidor, mac, orig.id)).como, 'igual');
+});
+
+test('si has movido tú la carpeta a la de proyectos, se usa esa, con lo que tenga y sus ramas', async () => {
+  const orig = await suelto(servidor, 'acuario'), p = await copiadoAntes(mac, orig), nueva = path.join(mac.casa, 'proyectos', 'acuario');
+  const db = new DatabaseSync(path.join(mac.m.datos, 'orquesta.db')); db.prepare('UPDATE projects SET id = ? WHERE id = ?').run(orig.id, p.id); db.close();
+  const rama = await api(mac, '/api/sessions', { projectId: orig.id, name: 'Peces', branch: true });
+  fs.writeFileSync(path.join(p.path, 'mio.txt'), 'sin commit'); fs.renameSync(p.path, nueva);
+  const r = await llevarProyecto(servidor, mac, orig.id);
+  assert.equal(r.proyecto.path, nueva); assert.equal(fs.readFileSync(path.join(nueva, 'mio.txt'), 'utf8'), 'sin commit');
+  assert.equal(git(rama.cwd, 'status', '--porcelain'), '');
+  assert.ok(!fs.existsSync(nueva + '-2'));
+  const otra = new DatabaseSync(path.join(mac.m.datos, 'orquesta.db'), { readOnly: true }), fila: any = otra.prepare('SELECT rama FROM sessions WHERE id = ?').get(rama.id); otra.close();
+  assert.equal(JSON.parse(fila.rama).root, nueva);
+});
+
+test('si queda la carpeta pero ya no usa git, se copia aparte y lo que queda no se toca', async () => {
+  const orig = await suelto(servidor, 'desvan'), { proyecto } = await llevarProyecto(servidor, mac, orig.id);
+  fs.rmSync(path.join(proyecto.path, '.git'), { recursive: true }); fs.writeFileSync(path.join(proyecto.path, 'mio.txt'), 'mío');
+  const r = await llevarProyecto(servidor, mac, orig.id);
+  assert.equal(r.proyecto.path, proyecto.path + '-2'); assert.equal(fs.readFileSync(path.join(proyecto.path, 'mio.txt'), 'utf8'), 'mío');
+});
+
 test('se puede elegir una carpeta de otro disco, y se llevan ahí todos los de Orquesta con sus chats', { skip: !fs.existsSync('/dev/shm') && 'sin otro disco' }, async () => {
   const disco = fs.mkdtempSync('/dev/shm/orquesta-disco-'), nueva = path.join(disco, 'Proyectos');
   try {

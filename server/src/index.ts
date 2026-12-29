@@ -10,7 +10,7 @@ import {
   ADJ_DIR, AUTH_TOKEN, BASE, CACHE_DIR, HOME, MACHINE, PORT, WEB_DIST, checkPassword, inside,
 } from './config.ts';
 import * as S from './sessions.ts';
-import { CHATS_ID, createProject, listDirs, listProjects, removeProject, updateProject, COLORS } from './projects.ts';
+import { CHATS_ID, createProject, listDirs, listProjects, removeProject, repararNombres, updateProject, COLORS } from './projects.ts';
 import { gitDiff, gitStatus, listDir, readText } from './files.ts';
 import { cabeceraDescarga } from './descarga.ts';
 import { systemStats } from './system.ts';
@@ -465,6 +465,7 @@ const clients = new Set<Client>();
 const send = (c: Client, msg: unknown) => { if (c.readyState === 1) c.send(B.tapar(JSON.stringify(msg))); };
 const all = (msg: unknown) => { for (const c of clients) send(c, msg); };
 let lastSystem = systemStats();
+repararNombres();
 function state() {
   return { machine: MACHINE, colors: COLORS, projects: listProjects(), sessions: [...S.sessions.values()].map((s) => s.view()), system: lastSystem, brake: S.brake, update: lastUpdate(), cuotas: cuotasSnapshot(), gasto: gastoSnapshot() };
 }

@@ -85,9 +85,9 @@ export const q = {
   allIds: () => new Map((db.prepare('SELECT id, archived FROM sessions').all() as { id: string; archived: number }[]).map((r) => [r.id, r.archived])),
   insertSession: (s: SessionRow) =>
     db.prepare(`INSERT INTO sessions (id, project_id, parent_id, name, cwd, token, tmux_name, created_at, transcript_path, status,
-      model, mode, statusline, last_activity, seen_at, stopped_at, effort, archived, sort, name_auto, role, agent, provider, origin, origin_client, batuta_id, batuta_rutina) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      model, mode, statusline, last_activity, seen_at, stopped_at, effort, archived, sort, name_auto, role, agent, provider, origin, origin_client, batuta_id, batuta_rutina, rama, continua_de) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(s.id, s.project_id, s.parent_id, s.name, s.cwd, s.token, s.tmux_name, s.created_at, s.transcript_path, s.status,
-        s.model, s.mode, s.statusline, s.last_activity, s.seen_at, s.stopped_at, s.effort, s.archived, s.sort, s.name_auto ?? 0, s.role ?? null, s.agent ?? null, s.provider ?? null, s.origin ?? null, s.origin_client ?? null, s.batuta_id ?? null, s.batuta_rutina ?? null),
+        s.model, s.mode, s.statusline, s.last_activity, s.seen_at, s.stopped_at, s.effort, s.archived, s.sort, s.name_auto ?? 0, s.role ?? null, s.agent ?? null, s.provider ?? null, s.origin ?? null, s.origin_client ?? null, s.batuta_id ?? null, s.batuta_rutina ?? null, s.rama ?? null, s.continua_de ?? null),
   updateSession: (id: string, f: Partial<SessionRow>) => update('sessions', id, f),
   reparent: (oldParentId: string, newParentId: string) => db.prepare('UPDATE sessions SET parent_id = ? WHERE parent_id = ?').run(newParentId, oldParentId),
   /** Borra la sesión de verdad (y su rastro en la partitura); sus hijas se quedan sin madre. */
