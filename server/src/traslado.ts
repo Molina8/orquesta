@@ -296,6 +296,8 @@ async function abrir(id: string, nombres: { de?: string; a?: string }): Promise<
 const proyectoDeAqui = (id: string, ruta: string | null) => q.project(id) || (ruta ? q.projectByPath(path.join(HOME, ruta.replace(/^~\//, ''))) : undefined);
 
 async function recibirProyecto(viaje: string, p: FichaProyecto, dir: string): Promise<Hecho> {
+  if (![p.commit, p.primero].every((x) => /^[0-9a-f]{40,64}$/.test(x))) throw fallo(400, 'El paquete no es de un proyecto');
+  await run('git', ['check-ref-format', '--branch', p.rama]).catch(() => { throw fallo(400, 'La rama del proyecto no es válida'); });
   const paquete = path.join(dir, 'repo.bundle'), sub = p.sub && !p.sub.startsWith('..') ? p.sub : '';
   const ya = proyectoDeAqui(p.id, p.ruta && path.join(p.ruta, sub));
   if (ya) {

@@ -7,6 +7,7 @@ import AppKit
 
 /// Ajustes › Versión: la de la app y la del servidor, cada una con su botón si hay una nueva.
 struct VersionAjustes: View {
+    @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @State private var confirmando = false
     @State private var falloApp = ""
@@ -23,6 +24,9 @@ struct VersionAjustes: View {
             }
             fila("Servidor", tienda.actualizacion?.current ?? "…", notaServidor.0, malo: notaServidor.1) {
                 if servidorViejo, tienda.puestaAlDia != .enMarcha { Button("Actualizar") { confirmando = true }.accessibilityIdentifier("actualizar-servidor") }
+            }
+            if let m = app.local {
+                fila("Este Mac", m.actualizacion?.current ?? "…", notaMac(m).0, malo: notaMac(m).1) {}
             }
             if !(appVieja && servidorViejo) {
                 Button(tienda.puestaAlDia == .buscando ? "Buscando…" : "Buscar actualizaciones") { Task { await tienda.buscarActualizacion() } }
@@ -43,6 +47,9 @@ struct VersionAjustes: View {
         #else
         return "Hay una versión nueva: \(nueva). Se instala desde el Mac, con Xcode."
         #endif
+    }
+    private func notaMac(_ m: Tienda) -> (String, Bool) {
+        switch m.puestaAlDia { case .enMarcha: ("Actualizando…", false); case .fallo(let t): (t, true); default: ("Se actualiza solo, detrás del servidor", false) }
     }
     private var notaServidor: (String?, Bool) {
         switch tienda.puestaAlDia {

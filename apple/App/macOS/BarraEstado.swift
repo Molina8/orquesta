@@ -77,6 +77,6 @@ struct BarraEstado: View {
             }
         }.fixedSize()
     }
-    private var trayendo: String? { if case .trayendo(let p, let n, let de) = app.mudanzas.proyectos { "trayendo \(p) (\(n) de \(de))" } else { nil } }
+    private var trayendo: String? { if case .trayendo(let p, let n, let de) = app.mudanzas.proyectos { "trayendo \(p) (\(n) de \(de))" } else if case .fallo = app.mudanzas.proyectos { "faltan proyectos por traer: mira Ajustes" } else { nil } }
     private func dato(_ icono: String, _ t: String) -> some View { HStack(spacing: 5) { Icono(icono, 13).foregroundStyle(Tono.t3); Text(t) } }
 }

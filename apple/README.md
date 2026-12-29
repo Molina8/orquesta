@@ -46,6 +46,7 @@ Para probarla sin tocar tu Orquesta:
 ```bash
 (cd server && npm ci --ignore-scripts)      # una vez
 node apple/herramientas/motor-falso.mjs     # http://127.0.0.1:18990 · contraseña: demo
+node apple/herramientas/motor-falso.mjs 18991 mac   # hace de «Este Mac»; ábrela con -baseEsteMac http://127.0.0.1:18991
 ```
 
 Vale para el Mac y para el simulador. Es lo que usa la CI para las capturas.

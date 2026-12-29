@@ -204,6 +204,11 @@ struct Raiz: View {
             await app.mudanzas.terminarPendientes(app.sitios.map(\.tienda.api))
             await app.traerProyectos()
         }
+        // El motor de este Mac va detrás del servidor: con versiones distintas podrían no entenderse. Sus sesiones siguen vivas.
+        .task(id: [app.tienda?.actualizacion?.current, app.local?.actualizacion?.current]) {
+            guard let l = app.local, let suya = app.tienda?.actualizacion?.current, let mia = l.actualizacion?.current, esPosterior(suya, a: mia) else { return }
+            await l.actualizarServidor()
+        }
         #if os(macOS)
         .onChange(of: app.local?.fase == .sinAcceso) { _, fuera in if fuera { Task { await app.volverAEntrarEnEsteMac() } } }
         #endif
