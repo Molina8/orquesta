@@ -15,7 +15,15 @@ open Orquesta.xcodeproj
 
 En Xcode, arriba, elige el esquema **Orquesta-macOS** y «My Mac», y pulsa ▶ (⌘R). No hace falta cuenta de desarrollador: se firma en local.
 
-Al abrirse, escribe la dirección de tu Orquesta (la misma del navegador) y su contraseña. La contraseña no se guarda: la app recibe un acceso propio, que va al llavero y se puede quitar en Ajustes › Dispositivos con acceso.
+Al abrirse, escribe la dirección de tu Orquesta (la misma del navegador) y su contraseña. La contraseña no se guarda: la app recibe un acceso propio, que se queda en el dispositivo (en el iPhone, en el llavero; en el Mac, en un archivo que solo lee tu usuario, para que no se pierda al actualizar) y se puede quitar en Ajustes › Dispositivos con acceso.
+
+### Dejarla instalada y al día
+
+```bash
+bash scripts/actualizar-mac.sh          # o con el nombre de una rama detrás
+```
+
+Trae lo último de `main`, lo compila, lo instala como `/Applications/Orquesta nativa.app` y lo abre. Desde ahí, cuando hay una versión nueva sale el botón **Actualizar** en Ajustes › Versión, que abre la Terminal y hace lo mismo. El servidor se actualiza con el suyo, en la misma pantalla.
 
 ## En el iPhone
 
@@ -38,6 +46,7 @@ Para probarla sin tocar tu Orquesta:
 ```bash
 (cd server && npm ci --ignore-scripts)      # una vez
 node apple/herramientas/motor-falso.mjs     # http://127.0.0.1:18990 · contraseña: demo
+node apple/herramientas/motor-falso.mjs 18991 mac   # hace de «Este Mac»; ábrela con -baseEsteMac http://127.0.0.1:18991
 ```
 
 Vale para el Mac y para el simulador. Es lo que usa la CI para las capturas.

@@ -5,11 +5,15 @@ name: Apps de Apple
 on:
   push:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', 'scripts/actualizar-mac.sh', '.github/workflows/apple.yml']
   pull_request:
     branches: [main]
-    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', '.github/workflows/apple.yml']
+    paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', 'scripts/actualizar-mac.sh', '.github/workflows/apple.yml']
   workflow_dispatch:
+    inputs:
+      solo:
+        description: 'Solo estas pruebas del Mac (por ejemplo, SitiosTests); vacío, todo'
+        default: ''
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ concurrency:
 jobs:
   paquetes:
     name: Paquetes
+    if: ${{ !inputs.solo }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -31,6 +36,7 @@ jobs:
         run: &demo |
           (cd server && npm ci --ignore-scripts)
           node apple/herramientas/motor-falso.mjs > demo.log 2>&1 &
+          node apple/herramientas/motor-falso.mjs 18991 mac > demo-mac.log 2>&1 &
           for i in $(seq 20); do curl -sf http://127.0.0.1:18990/api/version && exit 0; sleep 0.5; done
           cat demo.log; exit 1
       - name: OrquestaKit
@@ -41,14 +47,43 @@ jobs:
       - name: OrquestaUI
         run: swift test --package-path apple/Paquetes/OrquestaUI
 
+  # Lo mismo que hace el botón «Actualizar» de Ajustes › Versión: del código a la app instalada y abierta.
+  actualizar:
+    name: Actualizar la app del Mac
+    if: ${{ !inputs.solo }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+      - run: bash scripts/actualizar-mac.sh "$RAMA"
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+      - name: Está instalada, abierta y sabe de dónde ha salido
+        run: |
+          app="/Applications/Orquesta nativa.app"; sleep 3
+          pgrep -fl "$app/Contents/MacOS/"
+          test "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" = "$(node -p "require('./server/package.json').version")"
+          test "$(cd "$(defaults read "$app/Contents/Info" OrquestaCodigo)" && pwd)" = "$PWD"
+          test -f "$app/Contents/Resources/actualizar-mac.sh"
+          test ! -e "$app.nueva"
+      # Con la app abierta: la cierra, la cambia y la vuelve a abrir. Con el guion de dentro de la app, como el botón.
+      - name: Y otra vez, desde la propia app
+        run: |
+          app="/Applications/Orquesta nativa.app"; antes=$(pgrep -f "$app/Contents/MacOS/")
+          ORQ_CODIGO="$PWD" ORQ_APP="$app" bash "$app/Contents/Resources/actualizar-mac.sh" "$RAMA"; sleep 3
+          ahora=$(pgrep -f "$app/Contents/MacOS/"); echo "$antes → $ahora"; test "$antes" != "$ahora"
+        env:
+          RAMA: ${{ github.head_ref || github.ref_name }}
+
   app:
     name: App ${{ matrix.destino }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { destino: iOS, prueba: 'platform=iOS Simulator,name=iPhone 17 Pro' }
-          - { destino: macOS, prueba: 'platform=macOS,arch=arm64' }
+        destino: ${{ fromJSON(inputs.solo && '["macOS"]' || '["iOS","macOS"]') }}
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -65,6 +100,7 @@ jobs:
         working-directory: apple
       # Para un dispositivo de verdad, sin firmar: que compile de principio a fin en modo Release.
       - name: Compilar
+        if: ${{ !inputs.solo }}
         run: |
           set -o pipefail
           xcodebuild build -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -configuration Release \
@@ -73,13 +109,15 @@ jobs:
         run: *demo
       - name: Recorrer la app
         env: # TEST_RUNNER_… llega a las pruebas sin el prefijo
+          SOLO: ${{ inputs.solo }}
+          DESTINO: ${{ matrix.destino == 'iOS' && 'platform=iOS Simulator,name=iPhone 17 Pro' || 'platform=macOS,arch=arm64' }}
           TEST_RUNNER_ORQ_PRUEBA_INSTALAR: 1
           TEST_RUNNER_ORQ_GIT: ${{ github.workspace }}
           TEST_RUNNER_ORQ_RAMA: ${{ github.head_ref || github.ref_name }}
         run: |
           set -o pipefail
-          xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination '${{ matrix.prueba }}' \
-            -derivedDataPath construido -resultBundlePath recorrido.xcresult | xcbeautify --renderer github-actions
+          xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination "$DESTINO" \
+            -derivedDataPath construido -resultBundlePath recorrido.xcresult ${SOLO:+-only-testing:Pruebas-macOS/$SOLO} | xcbeautify --renderer github-actions
       - name: Sacar las capturas
         if: always()
         run: xcrun xcresulttool export attachments --path recorrido.xcresult --output-path capturas || true

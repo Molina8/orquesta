@@ -117,6 +117,23 @@ final class RecorridoTests: XCTestCase {
         volver(); ir("Ajustes"); pausa(1)
         #endif
         captura("ajustes", tema)
+        // Hay una versión nueva: se actualiza el servidor, que se reinicia, y la app vuelve a entrar sola.
+        let actualizar = algo("actualizar-servidor")
+        for _ in 0..<8 where !(actualizar.exists && actualizar.isHittable) {
+            #if os(macOS)
+            app.scrollViews.element(boundBy: 0).scroll(byDeltaX: 0, deltaY: -300)
+            #else
+            app.swipeUp()
+            #endif
+        }
+        pausa(1); captura("version", tema, pantalla: true)
+        actualizar.tap()
+        let ahora = app.buttons["Actualizar ahora"].firstMatch
+        XCTAssert(ahora.waitForExistence(timeout: 10)); pausa(0.5); captura("version-pregunta", tema, pantalla: true); ahora.tap()
+        XCTAssert(textoCon("Actualizando…").waitForExistence(timeout: 5)); captura("version-actualizando", tema, pantalla: true)
+        let puesta = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'version-Servidor' AND (label == '2.0.0' OR value == '2.0.0')")).firstMatch
+        XCTAssert(puesta.waitForExistence(timeout: 30), "El servidor debería volver con la versión nueva")
+        XCTAssertFalse(algo("actualizar-servidor").exists, "Ya está al día"); captura("version-al-dia", tema, pantalla: true)
 
         // Al volver a abrirla sigue dentro: el token está en el llavero.
         app.terminate(); abrir(tema, datos: datos)
@@ -173,7 +190,9 @@ final class RecorridoTests: XCTestCase {
     }
     @MainActor private func volver() {
         #if os(iOS)
-        app.navigationBars.buttons.element(boundBy: 0).tap(); pausa(0.8)
+        // Un toque a mitad de la animación de entrar se pierde: si sigue en la misma pantalla, se repite.
+        let antes = app.navigationBars.firstMatch.identifier
+        for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap(); pausa(0.8); if app.navigationBars.firstMatch.identifier != antes { break } }
         #endif
     }
     @MainActor private func ir(_ s: String) {

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// El motor de este ordenador: siempre en el mismo sitio, y nunca visible desde fuera.
-public let baseEsteMac = URL(string: "http://127.0.0.1:18110")!
+public let baseEsteMac = UserDefaults.standard.string(forKey: "baseEsteMac").flatMap { URL(string: $0) } ?? URL(string: "http://127.0.0.1:18110")! // las pruebas ponen otro
 /// El nombre de un servidor en la app: el de su máquina, salvo el de este Mac.
 public func nombreServidor(_ base: URL, _ maquina: String) -> String { base == baseEsteMac ? "Este Mac" : maquina }
 

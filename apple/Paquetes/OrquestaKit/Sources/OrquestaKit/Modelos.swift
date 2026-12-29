@@ -86,7 +86,9 @@ public struct Congelada: Decodable, Hashable, Sendable { public let desde: Doubl
 
 public struct Sesion: Decodable, Identifiable, Hashable, Sendable {
     public let id: String
-    public let projectId, parentId: String?
+    /// El de la lista unida puede no ser el de su motor (Sitios.swift).
+    public internal(set) var projectId: String?
+    public let parentId: String?
     public let name, cwd: String
     public let estado: EstadoSesion
     public let alive: Bool
@@ -106,8 +108,11 @@ public struct Sesion: Decodable, Identifiable, Hashable, Sendable {
     public let agent: String
     public let provider: String?
     public let acp: ACP?
+    /// Por dónde ha pasado, y si la están moviendo ahora.
+    public let mudanzas: [Mudanza]
+    public let moviendo: Bool
 
-    enum K: String, CodingKey { case id, projectId, parentId, name, cwd, status, alive, createdAt, lastActivity, seenAt, stoppedAt, mode, model, effort, statusline, bgTasks, tareas, asleep, pinned, retenida, rama, sort, role, origin, batutaId, rutina, pending, queue, congelada, agent, provider, acp }
+    enum K: String, CodingKey { case id, projectId, parentId, name, cwd, status, alive, createdAt, lastActivity, seenAt, stoppedAt, mode, model, effort, statusline, bgTasks, tareas, asleep, pinned, retenida, rama, sort, role, origin, batutaId, rutina, pending, queue, congelada, agent, provider, acp, mudanzas, moviendo }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
@@ -119,6 +124,7 @@ public struct Sesion: Decodable, Identifiable, Hashable, Sendable {
         rama = c.quizas(.rama); sort = c.quizas(.sort) ?? 0; role = c.quizas(.role); origin = c.quizas(.origin); batutaId = c.quizas(.batutaId); rutina = c.quizas(.rutina)
         pending = (try? c.lista(.pending)) ?? []; queue = (try? c.lista(.queue)) ?? []; congelada = c.quizas(.congelada)
         agent = c.quizas(.agent) ?? "claude"; provider = c.quizas(.provider); acp = c.quizas(.acp)
+        mudanzas = (try? c.lista(.mudanzas)) ?? []; moviendo = bandera(c, .moviendo)
     }
     public var ocupada: Bool { estado == .trabajando || estado == .teNecesita }
     /// El chat de un bot (no una de sus rutinas).
@@ -149,6 +155,11 @@ public struct Item: Decodable, Identifiable, Hashable, Sendable {
         input = c.quizas(.input) ?? .nulo; meta = c.quizas(.meta) ?? .nulo
         done = c.quizas(.done) ?? false; error = c.quizas(.error) ?? false; add = c.quizas(.add) ?? 0; del = c.quizas(.del) ?? 0; agent = c.quizas(.agent)
     }
+    /// La línea «Movida de taller a Este Mac», que no está en la conversación.
+    init(mudanza m: Mudanza, id: String) {
+        self.id = id; ts = m.at; kind = .evento; text = "Movida de \(m.de) a \(m.a)"; event = "mudanza"
+        images = []; model = nil; name = nil; output = nil; input = .nulo; meta = .nulo; done = true; error = false; add = 0; del = 0; agent = nil
+    }
 }
 
 public struct Sistema: Decodable, Hashable, Sendable { public let cpu, ram, ramUsed, ramTotal: Double? }
@@ -161,7 +172,7 @@ public struct Cuotas: Decodable, Hashable, Sendable {
     public let claude, antigravity: Uso?
     public init(claude: Uso? = nil, antigravity: Uso? = nil) { self.claude = claude; self.antigravity = antigravity }
 }
-public struct Actualizacion: Decodable, Hashable, Sendable { public let current: String; public let latest: String?; public let newer: Bool? }
+public struct Actualizacion: Decodable, Hashable, Sendable { public let current: String; public let latest: String?; public let newer: Bool?; public let error: String? }
 
 public struct EstadoMotor: Decodable, Sendable {
     public let machine: String

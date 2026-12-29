@@ -17,6 +17,7 @@ struct ChatVista: View {
                 if tienda.fase == .caida { Text("Sin conexión con \(tienda.maquina). Reintentando…").font(Letra.nota).foregroundStyle(Tono.aviso).padding(6).frame(maxWidth: .infinity).background(Tono.avisoFondo) }
                 BarraTareas(tareas: tareas(de: tienda.items[id] ?? []), trabajando: s.estado == .trabajando)
                 mensajes(s)
+                if let m = app.mudanzas.sesiones[id] { Mudandose(id: id, m: m) }
                 Composer(s: s, soltando: soltando)
             }
             .background(Tono.fondo).modifier(Soltar(encima: $soltando) { adjuntar($0, en: app.claveBorrador + "/" + id, sesion: id, app, tienda) })
@@ -35,6 +36,9 @@ struct ChatVista: View {
                 case nil: return .discarded
                 }
             })
+        } else if let m = app.mudanzas.sesiones[id] {
+            // Entre que deja un sitio y se abre en el otro.
+            VStack(spacing: 0) { Spacer(); Mudandose(id: id, m: m); Spacer() }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else { ContentUnavailableView(tienda.lista ? "Esa sesión ya no está" : "Cargando…", systemImage: "bubble.left") }
     }
 
@@ -100,6 +104,22 @@ private struct Vista: Equatable {
     /// Cuánto falta para llegar al final, sin contar lo que tapan las barras (en el iPhone, el chat pasa por debajo de la de arriba).
     let falta: CGFloat
     init(_ g: ScrollGeometry) { y = g.contentOffset.y; alto = g.containerSize.height; contenido = g.contentSize.height + g.contentInsets.bottom; falta = g.contentSize.height - g.visibleRect.maxY }
+}
+
+/// Mientras se mueve: por dónde va, y poder dejarla donde estaba.
+private struct Mudandose: View {
+    let id: String, m: Mudanzas.EnMarcha
+    @Environment(ModeloApp.self) private var app
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text("Moviendo a \(m.a)").fontWeight(.medium).foregroundStyle(Tono.texto)
+            Text(m.paso.texto).foregroundStyle(Tono.t2).monospacedDigit()
+            Spacer(minLength: 8)
+            if m.paso.cancelable { Button("Cancelar") { app.mudanzas.cancelar(id) }.buttonStyle(Boton()) }
+        }.font(Letra.boton).padding(.horizontal, 14).padding(.vertical, 9).background(Tono.s2, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tono.borde) }
+            .frame(maxWidth: anchoColumna).padding(.horizontal, 16).accessibilityElement(children: .contain).accessibilityIdentifier("mudandose")
+    }
 }
 
 private struct Vacio: View {
@@ -273,6 +293,7 @@ private struct EventoVista: View {
     var body: some View {
         switch i.event {
         case "interrupted": fila("stop", "Interrumpido por ti")
+        case "mudanza": fila(i.text.hasSuffix("a Este Mac") ? "monitor" : "server", "\(i.text) · \(Date(timeIntervalSince1970: i.ts / 1000).formatted(date: .omitted, time: .shortened))", Tono.t2).accessibilityElement(children: .combine).accessibilityIdentifier("mudanza")
         case "compact": fila("compact", "Conversación compactada" + (i.meta["pre"].si ? " · \(k(i.meta["pre"])) → \(k(i.meta["post"])) tokens" : ""))
         case "local":
             VStack(alignment: .leading, spacing: 6) {

@@ -112,6 +112,7 @@ public enum Bloque: Identifiable, Hashable, Sendable {
 public struct Turno: Hashable, Sendable { public enum Estado: Sendable { case bien, mal, teNecesita }; public let id: String; public var estado: Estado }
 
 public func agruparChat(_ items: [Item], _ s: Sesion?) -> (bloques: [Bloque], turnos: [Turno]) {
+    let items = conMudanzas(items, s)
     var bloques: [Bloque] = [], turnos: [Turno] = [], racha: [Item] = []
     var inicio = 0.0, ultimo = 0.0, modelo: String?, hizoAlgo = false, turno = 0
     func soltar() { if !racha.isEmpty { bloques.append(.grupo(Grupo(racha))); racha = [] } }
@@ -129,6 +130,7 @@ public func agruparChat(_ items: [Item], _ s: Sesion?) -> (bloques: [Bloque], tu
             turnos.append(Turno(id: it.id, estado: .bien))
             continue
         }
+        if it.event == "mudanza" { acabarTurno(); bloques.append(.evento(it)); continue } // no cuenta como trabajo
         ultimo = max(ultimo, it.ts)
         switch it.kind {
         case .paso:

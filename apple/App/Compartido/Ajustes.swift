@@ -18,7 +18,7 @@ struct AjustesVista: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) { Text(s.nombre); Text(s.base.host() ?? "").font(Letra.nota).foregroundStyle(Tono.t2) }
                         Spacer()
-                        if s.id == app.servidores.elegido?.id { Text("En uso").font(Letra.nota).foregroundStyle(Tono.t2) } else { Button("Usar") { app.elegir(s) } }
+                        if s.id == app.servidores.elegido?.id || s.base == baseEsteMac { Text(s.base == baseEsteMac ? "Siempre a mano" : "En uso").font(Letra.nota).foregroundStyle(Tono.t2) } else { Button("Usar") { app.elegir(s) } }
                         Button("Salir", role: .destructive) { saliendo = s }.foregroundStyle(Tono.error)
                     }.buttonStyle(.borderless).filaAjustes()
                 }
@@ -28,7 +28,7 @@ struct AjustesVista: View {
             #if os(macOS)
             EsteMacAjustes()
             #endif
-            if let t = app.tienda { Section("Uso") { UsoCuentas(cuentas: usoPorCuenta(t.sesiones, t.cuotas, t.gasto)) }.filaAjustes(); Dispositivos().environment(t); Section("Versión") { LabeledContent("App", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""); LabeledContent("Servidor", value: t.actualizacion?.current ?? "…") }.filaAjustes() }
+            if let t = app.tienda { Section("Uso") { UsoCuentas(cuentas: usoPorCuenta(t.sesiones, t.cuotas, t.gasto)) }.filaAjustes(); Dispositivos().environment(t); VersionAjustes().environment(t).filaAjustes() }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden).background(Tono.fondo)
         .alert("¿Salir de «\(saliendo?.nombre ?? "")»?", isPresented: Binding { saliendo != nil } set: { if !$0 { saliendo = nil } }, presenting: saliendo) { s in
@@ -67,7 +67,7 @@ struct MenuServidor: View {
     @Environment(ModeloApp.self) private var app
     var body: some View {
         Menu {
-            ForEach(app.servidores.todos) { s in Button { app.elegir(s) } label: { if s.id == app.servidores.elegido?.id { Label(s.nombre, systemImage: "checkmark") } else { Text(s.nombre) } } }
+            ForEach(app.servidores.todos.filter { $0.base != baseEsteMac || $0.id == app.servidores.elegido?.id }) { s in Button { app.elegir(s) } label: { if s.id == app.servidores.elegido?.id { Label(s.nombre, systemImage: "checkmark") } else { Text(s.nombre) } } }
             Divider()
             Button("Añadir servidor…") { app.añadiendo = true }
         } label: {
@@ -82,7 +82,7 @@ struct MenuServidor: View {
     }
 }
 
-private extension View {
+extension View {
     /// Las filas del iPhone, con el fondo de Orquesta; en el Mac, las del sistema.
     func filaAjustes() -> some View {
         #if os(iOS)

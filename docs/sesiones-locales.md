@@ -49,7 +49,7 @@
 Maquetas hechas sobre la interfaz actual y con datos inventados.
 
 ### 3.1 Una sola lista
-Las sesiones locales llevan una pantalla delante del estado; las del servidor quedan como hoy. Abajo a la derecha, cuántas hay en el Mac y si su copia está al día. La cabecera dice dónde trabaja la sesión abierta, y el chat, cuándo se movió.
+Cada sesión lleva delante del estado el dibujo de dónde trabaja: una pantalla las de este Mac y un servidor las del servidor. (En la maqueta solo lo llevan las del Mac; usándolo se vio que así no quedaba claro dónde estaban las demás.) Abajo a la derecha, cuántas hay en el Mac y si su copia está al día. La cabecera dice dónde trabaja la sesión abierta, y el chat, cuándo se movió.
 
 ![Lista](sesiones-locales/1-lista.png)
 
@@ -99,8 +99,8 @@ Si no hay nada trabajando, no pregunta: comprueba que las copias están al día 
 
 - **Misma ruta desde la carpeta personal**: `/home/ana/proyectos/tienda` pasa a `/Users/ana/proyectos/tienda`.
 - **Mismo identificador en los dos motores**: así la app sabe que son el mismo proyecto. Si el Mac ya tenía esa carpeta, la reconoce por su remoto de git y pregunta antes de unirlas.
-- **Se traen cuando hacen falta.** Se ven todos desde el primer día, pero solo ocupan sitio los que uses.
-- **Se ponen al día al empezar una sesión.** La rama principal del Mac solo avanza si no tiene cambios propios; si los tiene, no se toca y se avisa.
+- **Se traen todos al encender «Trabajar en este Mac»**, y los nuevos según aparecen: así están ahí antes de necesitarlos.
+- **Se ponen al día al abrir la app, al empezar una sesión y al mover una.** La rama principal del Mac solo avanza si no tiene cambios propios; si los tiene, no se toca y se avisa.
 
 | Tipo de proyecto | Qué se hace |
 |---|---|
@@ -122,7 +122,7 @@ Es el mismo paquete para mover y para la copia al día.
 | Ficha de la sesión | Nombre, modelo, permisos, fijada… Conserva su identificador; el token se crea nuevo en el destino |
 | Conversación de Claude Code | Su `.jsonl` y los subagentes. Solo se cambia el campo `cwd` de cada línea; los mensajes no se tocan |
 | Rama | `git bundle` con los commits que le faltan al destino |
-| Lo que está sin commit | Dos fotos de git, lo preparado y lo de la carpeta, sin tocar el original |
+| Lo que está sin commit | Una foto de git de la carpeta, con lo nuevo y lo borrado, sin tocar el original. Llega sin commit; no se distingue lo que estaba preparado (`git add`) |
 | Fuera de git | `.env` y lo elegido |
 | Adjuntos | Su carpeta de `~/.orquesta/adjuntos` |
 | Memoria del proyecto | Las notas de Claude Code de ese proyecto. Si una cambió en los dos lados, se guardan ambas |
@@ -207,7 +207,9 @@ No hay que programar nada para él. Al instalarlo añade la skill `ego-browser` 
 
 Cada una es una pull request que ya sirve por sí sola.
 
-**Fase 1, en curso** ([PR #39](https://github.com/Molina8/orquesta/pull/39)): el motor pasa sus tests en macOS, y el instalador, de un Mac vacío a una sesión abierta. Falta comprobarlo en el Mac de verdad, con la cuenta de Claude Code y ego lite.
+**Fase 1, publicada** ([PR #39](https://github.com/Molina8/orquesta/pull/39)). **Fases 2 y 3, hechas** en la misma pull request: por separado no servían, porque sin ver dónde está cada chat no se sabía qué se estaba usando.
+
+De lo de mover quedan fuera, y la app lo dice al intentarlo: otros agentes que no sean Claude Code, directoras con hijas, bots y proyectos sin git (fase 6). La sesión que se mueve queda dormida y despierta al escribirle.
 
 | Fase | Qué trae | Terminada cuando |
 |---|---|---|
@@ -228,7 +230,7 @@ Cada una es una pull request que ya sirve por sí sola.
 - Una conversación copiada **a mitad de un turno**, justo después de pedir una orden y sin su resultado, se reanuda en otra carpeta, recuerda lo anterior y hace solo lo que faltaba. Es lo que permite seguir desde la copia si el Mac se apaga de golpe.
 
 **Por comprobar en el Mac**, lo primero de la fase 1:
-- Que la conversación se reanude también entre dos máquinas distintas.
+- Que la conversación se reanude también entre dos máquinas distintas. Entre dos motores del mismo Linux, con carpetas distintas, ya está comprobado con Claude Code de verdad: recuerda lo anterior y trabaja en la carpeta nueva.
 - Que Claude Code, arrancado por `launchd` dentro de tmux, llegue al llavero, donde macOS guarda su cuenta.
 - Que `ego-browser` funcione desde ahí.
 - Cuánto deja macOS retrasar el apagado para terminar la última copia.

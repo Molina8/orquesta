@@ -182,14 +182,15 @@ Esta tabla es la lista de comprobación: **cada fila debe estar hecha** antes de
 
 | Hoy (web) | Archivo actual | En nativo | Fase | Estado |
 |---|---|---|---|---|
-| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero**; revocable desde Ajustes | 1 | Hecho |
+| Login con contraseña y cookie | `login.html`, `config.ts` | Pantalla de alta del servidor (URL de Tailscale + contraseña) → **token por dispositivo** guardado en el **Llavero** (en el Mac, en un archivo privado mientras la app no vaya firmada con una cuenta de Apple); revocable desde Ajustes | 1 | Hecho |
 | Dispositivos con acceso: ver cuáles hay, cuándo entraron por última vez y quitarles el acceso | — (nuevo, `dispositivos.ts`) | Ajustes › Dispositivos | 1 | Hecho |
 | Tus servidores, cada uno por su cuenta (PR #30): la lista vive en el dispositivo, conexión directa por dirección o, en el escritorio, por SSH (instala Orquesta si el servidor está vacío) | `Servidores.tsx`, `desktop/src-tauri/src/{servidores,ssh}.rs` | Lista propia de la app, con el token de cada servidor en el Llavero. **Directa a cada uno, nunca por `/srv/<id>`**. Por SSH solo en el Mac (el iPhone no tiene `ssh`: allí, Tailscale) | 1 / 2 | **En marcha**: por dirección, hecho; falta por SSH en el Mac |
-| Trabajar en este Mac (nuevo, [sesiones locales](sesiones-locales.md)) | `scripts/instalar.sh`, `server/src/mac.ts` | Ajustes › Este Mac: instala el motor, lo pone en marcha y lo añade al selector (`EsteMac.swift`) | 5 | En curso: fase 1 de 6 |
+| Trabajar en este Mac (nuevo, [sesiones locales](sesiones-locales.md)) | `scripts/instalar.sh`, `server/src/mac.ts` | Ajustes › Este Mac: instala el motor, lo pone en marcha y trae los proyectos del servidor (`EsteMac.swift`) | 5 | En curso: fases 1 a 3 de 6 |
+| Chats del servidor y de este Mac en una lista, y moverlos de uno a otro (nuevo) | `server/src/traslado.ts` | Icono en cada chat, «Dónde trabaja» en la cabecera, selector en la sesión nueva (`Sitios.swift`, `Mudanzas.swift`). Solo en el Mac; desde el iPhone, en la fase 4 | 5 | Hecho |
 | Conexión en vivo con reconexión y `ping` | `store.ts` | `actor ConexionEnVivo` con `URLSessionWebSocketTask`, reconexión con espera creciente, reanudación al volver a primer plano y al cambiar de red (`NWPathMonitor`) | 1 | **En marcha**: reconecta sola y al volver a la app; falta reaccionar al cambio de red al instante |
 | Zona horaria del dispositivo para las rutinas (PR #31) | `store.ts › sendZona`, `zona.ts` | Se manda al conectar y al cambiar de zona | 1 | **En marcha**: se manda al conectar; falta al cambiar de zona |
 | Avisos en pantalla (toasts) y `notice` | `store.ts`, `ui.tsx` | Banners nativos dentro de la app | 1 | **En marcha**: solo los errores y los avisos del motor |
-| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Acerca de, con botón «Actualizar ahora» del motor | 3 | Pendiente |
+| Versión y «hay actualización» del motor | `Servidor.tsx › Version` | Ajustes › Versión, con un botón para el motor y, en el Mac, otro para la app (abre la Terminal) | 3 | Hecho |
 
 ### 4.2 Proyectos y sesiones
 

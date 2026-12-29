@@ -24,7 +24,7 @@ struct Principal: View {
                 }
                 .navigationDestination(for: Pantalla.self) { p in
                     // En el chat, el sitio de las pestañas es para escribir.
-                    Group { switch p { case .sesion(let id): ChatVista(id: id); case .nueva(let pr): NuevaVista(proyecto: pr) } }.toolbarVisibility(.hidden, for: .tabBar)
+                    Group { switch p { case .sesion(let id): if let s = app.sitio(de: id) { ChatVista(id: id).environment(s.tienda).id("\(id) \(s.esMac)") }; case .nueva(let pr): NuevaVista(proyecto: pr) } }.toolbarVisibility(.hidden, for: .tabBar)
                 }
         }
     }

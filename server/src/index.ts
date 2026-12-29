@@ -36,6 +36,7 @@ import { branchInfo, removeBranch } from './ramas.ts';
 import { salidaTarea } from './tareas.ts';
 import { PREVIEW_PORT, listPorts, startPreview } from './preview.ts';
 import { findFiles, history, listCommands, search, transcriptFile } from './extras.ts';
+import * as T from './traslado.ts';
 import { CONTRATO, acceso, crearDispositivo, listarDispositivos, revocarDispositivo, seguirConexion } from './dispositivos.ts';
 import { Intentos } from './intentos.ts';
 import { VERSION, actualizarAhora, checkUpdates, lastUpdate, startUpdateChecks } from './actualizaciones.ts';
@@ -185,7 +186,7 @@ const server = http.createServer(async (req, res) => {
     }
     return serveFile(req, res, path.join(WEB_DIST, 'index.html'), { 'Cache-Control': 'no-cache' });
   } catch (e: any) {
-    if (!res.headersSent) json(res, e.status === 409 ? 409 : 400, { error: e.message, autorizar: e.autorizar });
+    if (!res.headersSent) json(res, [404, 409, 507].includes(e.status) ? e.status : 400, { error: e.message, autorizar: e.autorizar });
     else res.end();
   }
 });
@@ -285,6 +286,24 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     const since = Date.now() - h * 3600e3;
     const names = Object.fromEntries((q.sessionsMeta() as any[]).map((r) => [r.id, r]));
     return json(res, 200, { since, now: Date.now(), before: statusBefore(since), log: statusLog(since), names });
+  }
+  // Llevar proyectos y sesiones a otra máquina: la app baja el paquete de un motor y lo sube al otro (traslado.ts).
+  if (p === '/api/traslados' && method === 'GET') return json(res, 200, await T.resumen());
+  if (p === '/api/traslados' && method === 'POST') {
+    const b = await body(req);
+    return json(res, 200, b.sesion ? await T.empaquetarSesion(String(b.sesion), { tiene: b.tiene, parar: !!b.parar }) : await T.empaquetarProyecto(String(b.proyecto), b.tiene));
+  }
+  if (p === '/api/traslados/entrada' && method === 'POST') { const b = await body(req); return json(res, 200, T.entrada(Number(b.bytes), String(b.sha256))); }
+  if ((m = p.match(/^\/api\/traslados\/([0-9a-f-]{36})(?:\/(archivo|recibir|confirmar|activar))?$/))) {
+    if (m[2] === 'archivo' && method === 'GET') return serveFile(req, res, T.paqueteDe(m[1]), { 'Cache-Control': 'no-store' });
+    if (!m[2] && method === 'PUT') return json(res, 200, await T.parte(m[1], Number(url.searchParams.get('desde')), await readBody(req, 32e6)));
+    if (!m[2] && method === 'DELETE') { await T.cancelar(m[1]); return json(res, 200, { ok: true }); }
+    if (method === 'POST') {
+      const b = await body(req);
+      if (m[2] === 'recibir') { const h = await T.recibir(m[1], { de: b.de, a: b.a }); pushProjects(); return json(res, 200, h); }
+      if (m[2] === 'confirmar') { await T.confirmar(m[1], String(b.a || 'otro sitio')); return json(res, 200, { ok: true }); }
+      if (m[2] === 'activar') { const s = await T.activar(m[1]); pushProjects(); return json(res, 200, s.view()); }
+    }
   }
   if (p === '/api/search') return json(res, 200, { results: await search(url.searchParams.get('q') || '') });
   if (p === '/api/adopt' && method === 'POST') {

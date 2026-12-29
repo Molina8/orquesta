@@ -7,7 +7,7 @@ import {
   Gamepad2, GitBranch, GitCommitHorizontal, Globe, GraduationCap, HardDrive, Hash, Headphones, Heart, Hexagon, House, Image,
   EyeOff, ExternalLink, Info, Keyboard, Layers, LayoutGrid, Leaf, Lightbulb, Link, List, ListFilter, Lock, LogIn, LogOut, Mail, Maximize2,
   MessageCircleQuestion, MessageSquare, Mic, Moon, Music, Network, Newspaper, Orbit, Package, Palette, PanelLeft, Pause, Pencil,
-  MousePointerClick, Pin, Pizza, Plug, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
+  Monitor, MousePointerClick, Pin, Pizza, Plug, Plane, Play, Plus, Power, Puzzle, Receipt, RefreshCw, Rocket, Search, Server, Settings, ShieldCheck, ShoppingCart,
   Smartphone, Sparkles, User, Square, SquareTerminal, Store, Sun, Timer, Trash2, TriangleAlert, Undo2, Wand, Wrench, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ const I: Record<string, LucideIcon> = {
   // Agentes y roles
   claude: Asterisk, batuta: Wand, antigravity: Orbit, codex: Hexagon, opencode: CodeXml, bot: Bot, codigo: CodeXml,
   // Interfaz
-  sidebar: PanelLeft, server: Server, grid: LayoutGrid, terminal: SquareTerminal, branch: GitBranch, folder: Folder,
+  sidebar: PanelLeft, server: Server, monitor: Monitor, grid: LayoutGrid, terminal: SquareTerminal, branch: GitBranch, folder: Folder,
   right: ChevronRight, left: ChevronLeft, down: ChevronDown, updown: ChevronsUpDown, check: Check, x: X, xc: CircleX,
   checkc: CircleCheck, clock: Clock, plus: Plus, up: ArrowUp, arrowdown: ArrowDown, pencil: Pencil, search: Search,
   sort: ListFilter, more: Ellipsis, question: MessageCircleQuestion, shield: ShieldCheck, image: Image, camera: Camera, mic: Mic,

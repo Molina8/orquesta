@@ -83,12 +83,13 @@ test('ramas: «si se puede» en un repositorio con commits crea la rama propia d
   const r = await ramaSiSePuede(d, 'Arreglar menú', 'abcd1234-0000');
   assert.ok(r);
   assert.equal(r.base, 'main');
-  assert.equal(r.branch, 'orquesta/orq-1');
+  const pre = process.platform === 'darwin' ? 'mac' : 'orq'; // en un Mac llevan otro nombre: así no chocan con las del servidor al mover sesiones
+  assert.equal(r.branch, `orquesta/${pre}-1`);
   assert.ok(fs.existsSync(path.join(r.cwd, 'a.txt')));
   // La siguiente es el ticket siguiente, aunque la primera ya no exista.
   git(d, 'worktree', 'remove', '--force', r.dir); git(d, 'branch', '-D', r.branch);
   const r2 = await ramaSiSePuede(d, 'Otra cosa', 'efgh5678-0000');
   assert.ok(r2);
-  assert.equal(r2.branch, 'orquesta/orq-2');
+  assert.equal(r2.branch, `orquesta/${pre}-2`);
   git(d, 'worktree', 'remove', '--force', r2.dir);
 });

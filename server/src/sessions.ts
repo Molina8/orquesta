@@ -24,6 +24,7 @@ import { apuntarModelos, apuntarVentana, relevo, valorar, ventanaDe, type HijaRe
 import { AGENTS, PROVIDERS, acpEnv, agentBin, claudeProviderEnv, marcarSesion, type AgentId, type ProviderId } from './agentes.ts';
 import { apuntarCuotaClaude, cuotasSnapshot, refrescarCuotaAntigravity } from './cuotas.ts';
 import { herramientas } from './mcp.ts';
+import type { Traslado } from './traslado.ts';
 
 const gitBranch = (cwd: string) => new Promise<string | null>((ok) =>
   execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 3000 }, (e, out) => ok(e ? null : out.trim() || null)));
@@ -92,7 +93,7 @@ export class Session {
       statusline: this.statusline, bgTasks: this.bgTasks, tareas: this.tareas, asleep: this.asleep && r.status === 'ended', branch: this.branch, rama: this.rama ? { branch: this.rama.branch, base: this.rama.base } : null, sort: r.sort, pinned: !!r.pinned, role: r.role || null, origin: r.origin || null, nameAuto: !!r.name_auto, batutaId: r.batuta_id || null, rutina: r.batuta_rutina || null,
       pending: [...this.pending.values()].map((p) => p.view),
       queue: this.queue.map((x) => ({ id: x.id, text: x.text })), retenida: this.retenida && brake.hard, congelada: this.congelada,
-      agent: this.agent, provider: r.provider || null, continuaDe: r.continua_de || null,
+      agent: this.agent, moviendo: moviendose(r), mudanzas: trasladoDe(r)?.mudanzas || [], provider: r.provider || null, continuaDe: r.continua_de || null,
       acp: this.isAcp ? {
         context: this.acpInfo?.context ?? null, models: this.acpInfo?.models || [], model: this.acpInfo?.model || r.model,
         modes: this.acpInfo?.modes || [],
@@ -104,6 +105,10 @@ export class Session {
 }
 
 export const sessions = new Map<string, Session>();
+const trasladoDe = (r: SessionRow): Traslado | null => { try { return r.traslado ? JSON.parse(r.traslado) : null; } catch { return null; } };
+/** ¿La están llevando a otra máquina? Si se quedó a medias hace rato, no: hasta que aquí no se confirma, sigue siendo de aquí. */
+export const moviendose = (r: SessionRow) => { const t = trasladoDe(r); return t?.estado === 'saliendo' && Date.now() - t.at < 30 * 60e3; };
+const sinMover = (s: Session) => { if (moviendose(s.row)) throw Object.assign(new Error('Se está moviendo a otro sitio: espera un momento'), { status: 409 }); };
 const byToken = new Map<string, Session>();
 export const tokenSession = (t: string) => byToken.get(t);
 
@@ -274,13 +279,17 @@ export function hookSettings(s: Session) {
   };
 }
 
+function mudanzaDe(r: SessionRow) {
+  const t = trasladoDe(r), m = t?.mudanzas.at(-1);
+  return t?.estado === 'aqui' && t.antes && m ? { ...m, antes: t.antes, cwd: r.cwd, casa: HOME, so: process.platform } : null;
+}
 /** Instrucciones añadidas al prompt de sistema: convenciones, reparto o papel de directora y, si es hija, quién la creó. */
 function systemPrompt(s: Session, o: { cuaderno?: boolean } = {}) {
   const parent = s.row.parent_id ? q.session(s.row.parent_id) : undefined;
   const b = s.row.batuta_id ? batutaDe(s.row.batuta_id) : undefined;
   const chat = esChatDeBatuta(s.row);
   const batuta = b ? instruccionesDeBatuta(b, b.proyectos.map((id) => q.project(id)).filter((p) => !!p).map((p) => ({ name: p!.name, path: p!.path })), { chat, cuaderno: o.cuaderno }) : null;
-  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta, delega: !!b && chat });
+  return componerInstrucciones({ role: s.row.role || null, padre: parent ? parent.name : null, rama: s.rama || null, batuta, delega: !!b && chat, mudanza: mudanzaDe(s.row) });
 }
 
 /**
@@ -314,7 +323,7 @@ export function tramo<T extends { id: string }>(items: T[], antesDe?: string, n 
   return { items: items.slice(ini, fin), antes: ini };
 }
 
-function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
+export function register(s: Session) { sessions.set(s.id, s); byToken.set(s.row.token, s); }
 
 export type CreateOpts = { projectId?: string; cwd?: string; name?: string; model?: string; effort?: string; mode?: string; prompt?: string; attachments?: string[]; parentId?: string; role?: string; /** true: rama propia (error si no hay git); 'auto': rama propia si la carpeta es un repositorio git. */ branch?: boolean | 'auto'; agent?: string; provider?: string; origin?: 'externo'; originClient?: string | null; batutaId?: string; rutina?: string; rama?: string | null; continuaDe?: string | null };
 export const startQueued = (s: Session) => { s.retenida = false; return launch(s, false); };
@@ -363,6 +372,7 @@ export async function createSession(o: CreateOpts) {
 
 const hasSystemdRun = fs.existsSync('/usr/bin/systemd-run') && !!process.env.XDG_RUNTIME_DIR;
 async function launch(s: Session, resume: boolean) {
+  sinMover(s);
   s.asleep = false;
   s.arrancadaEn = Date.now();
   const dir = path.join(SESS_DIR, s.id);
@@ -376,7 +386,8 @@ async function launch(s: Session, resume: boolean) {
   const promptFile = path.join(dir, 'instrucciones.md');
   writePrivate(promptFile, systemPrompt(s));
   apuntarHuella(s);
-  const args = [resume ? '--resume' : '--session-id', s.id, '--name', s.row.name, '--settings', settingsFile, '--add-dir', ADJ_DIR,
+  // Sin haberle escrito nunca, aún no hay conversación que retomar.
+  const args = [resume && conversacionDe(s.row).length ? '--resume' : '--session-id', s.id, '--name', s.row.name, '--settings', settingsFile, '--add-dir', ADJ_DIR,
     '--mcp-config', mcpFile, '--append-system-prompt-file', promptFile];
   if (!s.row.model && s.statusline.model) s.save({ model: s.statusline.model.toLowerCase().match(/^[a-z]+/)?.[0] || null });
   if (s.row.model) args.push('--model', s.row.model);
@@ -577,6 +588,7 @@ async function sendText(s: Session, text: string) {
 export async function send(s: Session, text: string, attachments: string[] = [], how: 'ahora' | 'cola' | 'parar' = 'ahora') {
   const full = composeText(text, attachments);
   if (!full) return;
+  sinMover(s);
   s.retenida = false; // un mensaje expreso la pone en marcha aunque haya parada
   soltar(s, 'Descongelada porque le has escrito.');
   if (s.status === 'queued') { enqueue(s, full); return; }
@@ -690,7 +702,7 @@ function carpetaDeChat(cwd: string): string | null {
 }
 
 /** Cómo llama Claude Code a la carpeta donde guarda las conversaciones de un directorio. */
-const conversDe = (cwd: string) => path.join(CLAUDE_PROYECTOS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+export const conversDe = (cwd: string) => path.join(CLAUDE_PROYECTOS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
 
 function moverCarpeta(de: string, a: string) {
@@ -735,7 +747,7 @@ export async function convertirEnProyecto(s: Session, nombre: string) {
 }
 
 /** El historial de Claude Code de una sesión (.jsonl y su carpeta de subagentes), solo si está donde Claude Code los guarda. */
-function conversacionDe(row: SessionRow): string[] {
+export function conversacionDe(row: SessionRow): string[] {
   const raiz = path.resolve(CLAUDE_PROYECTOS);
   const dentro = (f: string) => path.resolve(f).startsWith(raiz + path.sep);
   let jsonl = row.transcript_path && row.transcript_path.endsWith('.jsonl') && dentro(row.transcript_path) ? path.resolve(row.transcript_path) : null;
@@ -802,6 +814,9 @@ export function unarchive(id: string) {
   if (live) return live;
   const row = q.session(id);
   if (!row) throw new Error('Esa sesión no existe');
+  const t = trasladoDe(row);
+  if (t?.estado === 'movida') throw Object.assign(new Error('Esa sesión se ha movido a otro sitio: tráela desde allí'), { status: 409 });
+  if (t?.estado === 'llegando') throw Object.assign(new Error('Esa sesión aún no ha terminado de llegar'), { status: 409 });
   q.updateSession(id, { archived: 0, status: 'ended' });
   const s = new Session({ ...row, archived: 0, status: 'ended' });
   register(s); changed();

@@ -13,7 +13,9 @@ export const leerTextos = (): Textos => ({ convenciones: leer(CONVENTIONS), repa
  * la directora explícita (recetas) recibe el papel completo; las hijas no reparten y saben quién las creó; el chat de una batuta
  * delega el código (lo dice su propio texto) en lugar del «por defecto, hazlo tú».
  */
-export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null; batuta?: string | null; /** Chat de una batuta: su texto ya dice que el código se delega. */ delega?: boolean }, t: Textos = leerTextos()) {
+export type Mudada = { de: string; a: string; at: number; antes: { cwd: string; casa: string; so: string }; cwd: string; casa: string; so: string };
+const SISTEMA: Record<string, string> = { darwin: 'macOS', linux: 'Linux' };
+export function componerInstrucciones(o: { role: string | null; padre: string | null; rama: Rama | null; batuta?: string | null; /** Chat de una batuta: su texto ya dice que el código se delega. */ delega?: boolean; mudanza?: Mudada | null }, t: Textos = leerTextos()) {
   const parts = [t.convenciones];
   if (o.role === 'directora') parts.push(t.directora);
   else if (!o.padre && !o.delega) parts.push(t.reparto);
@@ -30,6 +32,14 @@ Esta sesión tiene su propia copia del proyecto: la rama \`${r.branch}\` en \`${
 - Si el repositorio no tiene remoto en GitHub, en lugar de la pull request explícale al usuario los commits y fusiona en local solo cuando lo valide.
 
 Las dependencias (node_modules, entornos virtuales…) no se copian: si hacen falta para probar, instálalas aquí. Los archivos .env sí se han copiado.`);
+  const m = o.mudanza;
+  if (m) parts.push(`# Esta conversación se ha movido de máquina
+
+Empezó en otra máquina y desde el ${new Date(m.at).toISOString().slice(0, 10)} trabaja en «${m.a}» (${SISTEMA[m.so] || m.so}); antes estaba en «${m.de}» (${SISTEMA[m.antes.so] || m.antes.so}). Lo dicho antes en la conversación pasó allí: comprueba cómo están las cosas aquí antes de darlo por bueno.
+
+- Tu carpeta es \`${m.cwd}\`. Las rutas de antes ya no valen: \`${m.antes.cwd}\` es ahora esa, y lo que estaba en \`${m.antes.casa}\` puede no existir en \`${m.casa}\`.
+- Los archivos del proyecto y sus \`.env\` han venido contigo. Las dependencias (node_modules, entornos virtuales…) no: instálalas si te hacen falta.
+- Los programas y servidores que arrancaste allí no están en marcha aquí, y las herramientas instaladas pueden ser otras. Si antes algo no estaba (un navegador, por ejemplo), vuelve a mirarlo.`);
   if (o.batuta) parts.push(o.batuta);
   return parts.filter(Boolean).join('\n\n');
 }

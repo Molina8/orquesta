@@ -21,7 +21,7 @@ struct Composer: View {
         VStack(spacing: 8) {
             if s.congelada != nil { Bandeja { HStack { Text("Congelada por el gestor de memoria: seguirá sola cuando haya sitio, o al escribirle."); Spacer(minLength: 4); Button("Descongelar") { hacer("descongelar") } } } }
             if !s.queue.isEmpty, s.estado != .arrancando { Cola(s: s) { t, a in app.borradores.devolver(t, a, a: clave); enfocar += 1 } }
-            CajaEscribir(clave: clave, sesion: s.id, pista: "Escribe a \(destinatario)", soltando: soltando, ocupada: s.ocupada, enfocar: enfocar) { c in
+            CajaEscribir(clave: clave, sesion: s.id, pista: "Escribe a \(destinatario)", soltando: soltando, ocupada: s.ocupada, bloqueada: s.moviendo || (app.mudanzas.sesiones[s.id].map { $0.paso != .esperando } ?? false), enfocar: enfocar) { c in
                 Task { await app.borradores.enviar(clave, a: s, como: c, por: tienda) }
             } parar: { hacer("stop") } izquierda: {
                 ModeloSesion(s: s)

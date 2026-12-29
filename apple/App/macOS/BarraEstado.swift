@@ -4,6 +4,7 @@ import SwiftUI
 
 /// La barra de abajo, como en la web (StatusBar.tsx): a la izquierda, el uso de cada cuenta; a la derecha, cómo va la máquina.
 struct BarraEstado: View {
+    @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     @State private var detalle = false
     var body: some View {
@@ -69,8 +70,13 @@ struct BarraEstado: View {
                 if let m = s.ramUsed { dato("disk", tamaño(m)).foregroundStyle((s.ram ?? 0) >= 85 ? Tono.aviso : Tono.t2).help("Memoria: \(tamaño(m)) de \(tamaño(s.ramTotal ?? 0))") }
             }
             dato("terminal", trabajando > 0 ? "\(trabajando)/\(vivas)" : "\(vivas)").help("\(vivas) sesiones abiertas, \(trabajando) trabajando")
-            if !tienda.maquina.isEmpty { dato("server", tienda.maquina) }
+            ForEach(app.sitios) { s in
+                let n = s.tienda.sesiones.count { $0.batutaId == nil }
+                dato(s.icono, s.esMac ? "Este Mac · \(s.tienda.fase == .caida ? "sin conexión" : trayendo ?? "\(n)")" : s.nombre)
+                    .foregroundStyle(s.tienda.fase == .caida ? Tono.aviso : Tono.t2).help("\(n) sesiones en \(s.nombre)").accessibilityIdentifier(s.esMac ? "estado-mac" : "estado-servidor")
+            }
         }.fixedSize()
     }
+    private var trayendo: String? { if case .trayendo(let p, let n, let de) = app.mudanzas.proyectos { "trayendo \(p) (\(n) de \(de))" } else if case .fallo = app.mudanzas.proyectos { "faltan proyectos por traer: mira Ajustes" } else { nil } }
     private func dato(_ icono: String, _ t: String) -> some View { HStack(spacing: 5) { Icono(icono, 13).foregroundStyle(Tono.t3); Text(t) } }
 }

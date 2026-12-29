@@ -41,6 +41,7 @@ for (const sql of [
   'ALTER TABLE sessions ADD COLUMN origin_client TEXT',
   'ALTER TABLE sessions ADD COLUMN batuta_id TEXT',
   'ALTER TABLE sessions ADD COLUMN batuta_rutina TEXT',
+  'ALTER TABLE sessions ADD COLUMN traslado TEXT',
 ]) { try { db.exec(sql); } catch { /* ya existe */ } }
 
 export type ProjectRow = { id: string; name: string; path: string; icon: string; color: string; sort: number; collapsed: number; created_at: number };
@@ -58,6 +59,8 @@ export type SessionRow = {
   batuta_id?: string | null;
   /** Si es una rutina (tarea programada) de la batuta: el id de la tarea. */
   batuta_rutina?: string | null;
+  /** Si se está moviendo a otra máquina, o por dónde ha pasado (traslado.ts). */
+  traslado?: string | null;
 };
 
 export const q = {

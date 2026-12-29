@@ -11,8 +11,8 @@ struct ListaSesiones: View {
     @State private var plegadas: Set<String> = []
 
     var body: some View {
-        let rango: (Sesion) -> Int = { tienda.indicador($0).rango }
-        let l = ordenar(tienda.ordenadas, orden, rango: rango), proyectos = ordenar(tienda.proyectos, l, orden, rango: rango), arbol = Arbol(l)
+        let todo = app.lista, rango: (Sesion) -> Int = { app.indicador($0).rango }
+        let l = ordenar(ordenadas(todo.sesiones), orden, rango: rango), proyectos = ordenar(todo.proyectos, l, orden, rango: rango), arbol = Arbol(l)
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Selector("Agrupar", $porEstado, [(false, "Proyectos"), (true, "Estado")], estirado: false)
@@ -25,14 +25,14 @@ struct ListaSesiones: View {
             }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !tienda.lista { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                    if !app.sitios.contains(where: \.tienda.lista) { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     else if porEstado { PorEstado(sesiones: l, proyectos: proyectos) }
                     else {
                         ForEach(proyectos) { p in
                             let suyas = l.filter { $0.projectId == p.id }
                             VStack(alignment: .leading, spacing: 0) {
-                                CabeceraProyecto(p: p, sesiones: suyas)
-                                if !p.collapsed { ForEach(aplanar(arbol.raices(p.id), arbol)) { n in FilaSesion(s: n.s, nivel: n.nivel, hijas: arbol.hijas(n.s.id).count, plegada: plegadas.contains(n.s.id)) { plegadas.formSymmetricDifference([n.s.id]) } } }
+                                CabeceraProyecto(p: p, sesiones: suyas).environment(app.sitios.first { $0.tienda.proyectos.contains { $0.id == p.id } }?.tienda ?? tienda)
+                                if !p.collapsed { ForEach(aplanar(arbol.raices(p.id), arbol)) { n in FilaSesion(s: n.s, nivel: n.nivel, hijas: arbol.hijas(n.s.id).count, plegada: plegadas.contains(n.s.id)) { plegadas.formSymmetricDifference([n.s.id]) }.environment(app.sitio(de: n.s.id)?.tienda ?? tienda) } }
                             }
                             .padding(.top, 3).padding(.bottom, p.collapsed || suyas.isEmpty ? 3 : 9)
                             .overlay(alignment: .top) { if p.id != proyectos.first?.id { Tono.borde.frame(height: 1) } }
@@ -49,14 +49,15 @@ struct ListaSesiones: View {
 
 private struct PorEstado: View {
     let sesiones: [Sesion], proyectos: [Proyecto]
+    @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     private let grupos: [(String, [Indicador])] = [("Te necesitan", [.teNecesita]), ("Trabajando", [.trabajando, .arrancando]), ("En pausa", [.enPausa]), ("Por revisar", [.porRevisar, .fallo]), ("En reposo", [.reposo]), ("Cerradas", [.cerrada])]
     var body: some View {
         ForEach(grupos, id: \.0) { titulo, cuales in
-            let l = sesiones.filter { cuales.contains(tienda.indicador($0)) }.sorted { ($0.lastActivity ?? 0) > ($1.lastActivity ?? 0) }
+            let l = sesiones.filter { cuales.contains(app.indicador($0)) }.sorted { ($0.lastActivity ?? 0) > ($1.lastActivity ?? 0) }
             if !l.isEmpty {
                 RotuloGrupo(titulo, l.count)
-                ForEach(l) { s in FilaSesion(s: s, proyecto: proyectos.first { $0.id == s.projectId }?.name) }
+                ForEach(l) { s in FilaSesion(s: s, proyecto: proyectos.first { $0.id == s.projectId }?.name).environment(app.sitio(de: s.id)?.tienda ?? tienda) }
             }
         }
     }
@@ -72,7 +73,7 @@ private struct CabeceraProyecto: View {
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     /// Con el proyecto plegado, lo más urgente de dentro.
-    private var urgente: Punto? { let i = sesiones.map(tienda.indicador); return [Indicador.teNecesita, .fallo, .trabajando, .porRevisar].first(where: i.contains)?.punto }
+    private var urgente: Punto? { let i = sesiones.map(app.indicador); return [Indicador.teNecesita, .fallo, .trabajando, .porRevisar].first(where: i.contains)?.punto }
     @State private var encima = false
     var body: some View {
         Button { if sesiones.isEmpty { app.abrir(.nueva(p.id)) } else { plegar() } } label: {
@@ -109,7 +110,8 @@ struct FilaSesion: View {
     @Environment(ModeloApp.self) private var app
     @Environment(Tienda.self) private var tienda
     var body: some View {
-        let ind = tienda.indicador(s), abierta = app.abierta == .sesion(s.id)
+        let ind = tienda.indicador(s), abierta = app.abierta == .sesion(s.id), mudanza = app.mudanzas.sesiones[s.id]
+        let linea = mudanza.map { "Moviendo a \($0.a): " + $0.paso.texto } ?? subtituloSesion(s, ind)
         let borrador = !abierta && s.pending.isEmpty && app.borradores.claves.contains(app.claveBorrador + "/" + s.id)
         Button { app.abrir(.sesion(s.id)) } label: {
             HStack(spacing: 9) {
@@ -120,7 +122,10 @@ struct FilaSesion: View {
                         if s.role == "directora" { Icono("batuta", 12).foregroundStyle(Tono.cola) }
                         Text(s.name).font(Letra.fila.weight(.medium)).lineLimit(1)
                     }
-                    Text("\(Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3))\(Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso))\(subtituloSesion(s, ind))").font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
+                    HStack(spacing: 5) {
+                        if esMac || app.sitios.count > 1, let sitio = app.sitio(de: s.id) { IconoSitio(sitio) }
+                        Text("\(Text(proyecto.map { $0 + " · " } ?? "").foregroundStyle(Tono.t3))\(Text(borrador ? "Borrador · " : "").foregroundStyle(Tono.aviso))\(linea)").font(Letra.nota).foregroundStyle(Tono.t2).lineLimit(1)
+                    }
                 }.foregroundStyle(s.estado == .cerrada ? Tono.t3 : Tono.texto)
                 Spacer(minLength: 0)
                 if hijas > 0 { Color.clear.frame(width: 34, height: 1) }
@@ -136,6 +141,15 @@ struct FilaSesion: View {
         .padding(.vertical, 1).padding(.leading, nivel.map { 18 + CGFloat($0) * 23 } ?? 0)
         .background(alignment: .leading) { if let nivel { Ramas(nivel: nivel, elegida: abierta && esMac) } }
         .modifier(MenuSesion(s: s, sitio: .contextual))
+    }
+}
+/// Dónde trabaja una sesión, en pequeño: una pantalla si es en este Mac, un servidor si es en el servidor.
+struct IconoSitio: View {
+    let sitio: Sitio
+    init(_ s: Sitio) { sitio = s }
+    var body: some View {
+        Icono(sitio.icono, 12).foregroundStyle(sitio.esMac ? Tono.trabajo : Tono.t3).help("Trabaja en \(sitio.nombre)")
+            .accessibilityElement().accessibilityLabel("En \(sitio.nombre)").accessibilityIdentifier(sitio.esMac ? "en-el-mac" : "en-el-servidor")
     }
 }
 /// Las líneas que unen una sesión con su proyecto y con su madre; en la abierta, la marca.
@@ -168,6 +182,7 @@ struct MenuSesion: ViewModifier {
     @State private var archivando = false
     @State private var borrando = false
     @State private var trabajoSinLlevar: String?
+    @State private var parando = false
 
     func body(content: Content) -> some View {
         Group {
@@ -190,6 +205,10 @@ struct MenuSesion: ViewModifier {
             Button("Cancelar", role: .cancel) {}
             Button("Borrar", role: .destructive) { borrar(false) }
         } message: { Text("Se borra de Orquesta y también la conversación guardada del agente." + (s.projectId == idChats ? " También su carpeta, con lo que haya dentro." : "") + " No se puede deshacer.") }
+        .alert("¿Parar sus tareas para moverla?", isPresented: $parando) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Parar y mover") { app.mover(s) }
+        } message: { Text(avisoTareas(s)) }
         .alert("¿Borrar también su trabajo?", isPresented: Binding { trabajoSinLlevar != nil } set: { if !$0 { trabajoSinLlevar = nil } }) {
             Button("Cancelar", role: .cancel) {}
             Button("Borrar igualmente", role: .destructive) { borrar(true) }
@@ -201,6 +220,10 @@ struct MenuSesion: ViewModifier {
         if s.estado == .enPausa { Button("Empezar ya", systemImage: "play") { hacer("start") } }
         else if s.alive { Button("Cerrar \(nombreAgente(s.agent))", systemImage: "stop") { hacer("kill") } }
         else { Button("Reanudar", systemImage: "play") { hacer("resume") } }
+        if let de = app.sitio(de: s.id), let a = app.otroSitio(que: de), porQueNoSeMueve(s, entre: tienda.sesiones) == nil {
+            Divider()
+            Button("Mover a \(a.nombre)", systemImage: a.simbolo) { if s.bgTasks > 0 { parando = true } else { app.mover(s) } }.disabled(app.mudanzas.sesiones[s.id] != nil)
+        }
         Divider()
         Button("Archivar", systemImage: "archivebox") { archivando = true }
         Button("Borrar", systemImage: "trash", role: .destructive) { borrando = true }
@@ -214,6 +237,8 @@ struct MenuSesion: ViewModifier {
         }
     }
 }
+
+func avisoTareas(_ s: Sesion) -> String { "Tiene \(s.bgTasks == 1 ? "una tarea" : "\(s.bgTasks) tareas") en segundo plano, y no se pueden llevar a otro ordenador: se paran. La conversación y los archivos van enteros." }
 
 // ---------- bots ----------
 struct ListaBotsVista: View {

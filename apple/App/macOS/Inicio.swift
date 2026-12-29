@@ -5,9 +5,8 @@ import SwiftUI
 /// Sin nada abierto (App.tsx › Welcome): la marca, lo que te necesita y por dónde empezar.
 struct Inicio: View {
     @Environment(ModeloApp.self) private var app
-    @Environment(Tienda.self) private var tienda
     var body: some View {
-        let l = tienda.sesiones, esperan = l.filter { !$0.pending.isEmpty }, trabajan = l.count { $0.estado == .trabajando }, n = proyectosVisibles(tienda.proyectos, []).count
+        let todo = app.lista, l = todo.sesiones, esperan = l.filter { !$0.pending.isEmpty }, trabajan = l.count { $0.estado == .trabajando }, n = proyectosVisibles(todo.proyectos, []).count
         ScrollView {
             VStack(spacing: 14) {
                 Logo().frame(width: 84, height: 84)

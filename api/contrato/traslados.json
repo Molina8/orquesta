@@ -1,0 +1,28 @@
+{
+  "formato": 1,
+  "so": "linux",
+  "claude": {
+    "sesion": true,
+    "cuenta": "0123456789abcdef"
+  },
+  "proyectos": [
+    {
+      "id": "tienda",
+      "nombre": "Tienda de discos",
+      "ruta": "~/proyectos/tienda-discos",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rama": "main",
+      "refs": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
+    },
+    {
+      "id": "notas",
+      "nombre": "Notas",
+      "ruta": null,
+      "commit": null,
+      "rama": null,
+      "refs": []
+    }
+  ]
+}

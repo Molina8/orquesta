@@ -13,7 +13,7 @@ struct Principal: View {
                 if lateral { Group { if app.seccion == .bots { ListaBotsVista().padding(.top, 8) } else { ListaSesiones() } }.frame(width: anchoLateral).frame(maxHeight: .infinity).background(Tono.lateral, ignoresSafeAreaEdges: []) }
                 Group {
                     switch app.abierta {
-                    case .sesion(let id): ChatVista(id: id).id(id)
+                    case .sesion(let id): if let s = app.sitio(de: id) { ChatVista(id: id).environment(s.tienda).id("\(id) \(s.esMac)") }
                     case .nueva(let p): NuevaVista(proyecto: p).id(p)
                     case nil: if app.seccion == .bots { EligeBot() } else { Inicio() }
                     }
