@@ -127,9 +127,9 @@ test('una sesión con rama va al Mac con su conversación y lo que tenía sin co
   assert.equal(fs.readFileSync(path.join(n.cwd, 'precios.txt'), 'utf8'), 'uno\ndos\ntres\ncuatro\n');
   assert.equal(fs.readFileSync(path.join(n.cwd, '.env'), 'utf8'), 'CLAVE=1\n');
   const lineas = fs.readFileSync(convers(mac, n.cwd, s.id), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(lineas.map((l) => l.cwd), [n.cwd, n.cwd]);
+  assert.deepEqual(lineas.map((l) => l.cwd), [fs.realpathSync(n.cwd), fs.realpathSync(n.cwd)]);
   assert.equal(lineas[1].message.content, `[Imagen adjunta: ${mac.m.datos}/adjuntos/${s.id.slice(0, 8)}/foto.png]`);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(convers(mac, n.cwd, s.id).slice(0, -6), 'subagents', 'a.jsonl'), 'utf8')).cwd, n.cwd);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(convers(mac, n.cwd, s.id).slice(0, -6), 'subagents', 'a.jsonl'), 'utf8')).cwd, fs.realpathSync(n.cwd));
   assert.ok(fs.existsSync(path.join(mac.m.datos, 'adjuntos', s.id.slice(0, 8), 'foto.png')));
   assert.ok(!(await sesiones(servidor)).some((x) => x.id === s.id));
   assert.ok((await sesiones(mac)).some((x) => x.id === s.id));

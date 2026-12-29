@@ -36,7 +36,7 @@ const antecesor = (cwd: string, a: string, b: string) => git(cwd, ['merge-base',
 // Sin COPYFILE_DISABLE, el tar de macOS mete un archivo «._algo» por cada uno.
 const tar = (args: string[]) => run('tar', args, { maxBuffer: 8e6, env: { ...process.env, COPYFILE_DISABLE: '1' } });
 const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
-const desdeCasa = (p: string) => (inside(p, HOME) ? '~/' + path.relative(HOME, p) : null);
+const desdeCasa = (p: string) => { const h = [HOME, real(HOME)].find((x) => inside(p, x)); return h ? '~/' + path.relative(h, p) : null; };
 
 // ---------- la ficha de cada traslado, en ~/.orquesta/traslados/<id> ----------
 type Ficha = { tipo: 'salida' | 'entrada'; at: number; sesion?: string; bytes?: number; sha256?: string; confirmado?: boolean; hecho?: Hecho };
@@ -164,7 +164,9 @@ async function fotografiar(dir: string): Promise<Foto> {
   const indice = path.join(os.tmpdir(), `orquesta-indice-${crypto.randomUUID()}`), env = { GIT_INDEX_FILE: indice };
   try {
     const suyo = await intenta(dir, ['rev-parse', '--path-format=absolute', '--git-path', 'index']);
-    if (suyo && fs.existsSync(suyo)) fs.copyFileSync(suyo, indice);
+    // Con su misma hora: git la usa para saber qué archivos tiene que volver a leer. Con la de ahora, un cambio del mismo tamaño
+    // hecho en el mismo segundo pasaría por no tocado.
+    if (suyo && fs.existsSync(suyo)) { fs.copyFileSync(suyo, indice); const h = fs.statSync(suyo); fs.utimesSync(indice, h.atime, h.mtime); }
     await git(dir, ['add', '-A'], env);
     const arbol = await git(dir, ['write-tree'], env), head = await git(dir, ['rev-parse', 'HEAD']);
     if (arbol === await git(dir, ['rev-parse', 'HEAD^{tree}'])) return { head, foto: head, arbol };
@@ -213,7 +215,7 @@ export async function empaquetarSesion(sid: string, o: { tiene?: string[]; parar
       chat: chat ? path.basename(chat) : null, rama: rama?.branch || null, base: rama?.base || git_?.rama || null, sub: path.relative(real(git_?.raiz || chat!), real(r.cwd)),
       foto, mudanzas, cuenta: (await claudeDeAqui()).cuenta, so: process.platform, maquina: os.hostname(),
     } });
-    s.save({ traslado: JSON.stringify({ id, estado: 'saliendo', at: Date.now(), mudanzas, foto: foto || undefined, dir: git_?.raiz } satisfies Traslado) });
+    s.save({ traslado: JSON.stringify({ id, estado: 'saliendo', at: Date.now(), mudanzas, foto: foto || undefined, dir: rama?.dir || git_?.raiz } satisfies Traslado) });
     S.changed();
     return { ...paquete, sesion: s.view() };
   } catch (e) {
