@@ -121,7 +121,7 @@ import Observation
     public func sesion(_ id: String?) -> Sesion? { id.flatMap { i in sesiones.first { $0.id == i } } }
     public func indicador(_ s: Sesion) -> Indicador { s.estado == .cerrada ? .cerrada : OrquestaKit.indicador(s, ultimo: ultimos[s.id]) }
     /// Las de los proyectos, sin los trabajos de los bots; las fijadas, arriba.
-    public var ordenadas: [Sesion] { sesiones.filter { $0.batutaId == nil }.sorted { $0.pinned == $1.pinned ? $0.sort < $1.sort : $0.pinned } }
+    public var ordenadas: [Sesion] { OrquestaKit.ordenadas(sesiones) }
 
     // ---------- acciones ----------
     public func fallar(_ e: any Error) { aviso = Aviso(texto: e.localizedDescription, malo: true, sesion: nil) }

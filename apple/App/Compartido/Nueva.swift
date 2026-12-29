@@ -6,7 +6,7 @@ import SwiftUI
 struct NuevaVista: View {
     let proyecto: String?
     @Environment(ModeloApp.self) private var app
-    @Environment(Tienda.self) private var tienda
+    @Environment(Tienda.self) private var elegida
     @AppStorage("nuevaAgente") private var agente = "claude"
     @AppStorage("nuevaModo") private var permisos = "auto"
     @AppStorage("nuevaModelo") private var modelo = ""
@@ -17,10 +17,17 @@ struct NuevaVista: View {
     @State private var agentes: [Agente] = []
     @State private var ocupado = false
     @State private var soltando = false
+    /// En el Mac, siempre empieza elegido este Mac.
+    @State private var enMac = true
+
+    private var sitio: Sitio? { app.sitios.first { $0.esMac == enMac } ?? app.sitios.first }
+    private var tienda: Tienda { sitio?.tienda ?? elegida }
+    /// Lo adjuntado está subido a un sitio concreto: cada uno lleva su borrador.
+    private func borrador(_ mac: Bool) -> String { app.claveBorrador + (mac ? "/nueva-mac" : "/nueva") }
 
     var body: some View {
-        let clave = app.claveBorrador + "/nueva"
-        let reales = proyectosVisibles(tienda.proyectos, []), elegido = agentes.first { $0.id == agente }, p = reales.first { $0.id == donde }
+        let clave = borrador(sitio?.esMac == true)
+        let reales = proyectosVisibles(app.lista.proyectos, []), elegido = agentes.first { $0.id == agente }, p = reales.first { $0.id == donde }
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 8) {
@@ -30,11 +37,14 @@ struct NuevaVista: View {
                     eleccion("Dónde", $donde) { ForEach(reales) { Text($0.name).tag($0.id) }; Divider(); Text("Chat suelto, sin proyecto").tag(idChats) } etiqueta: {
                         if let p { IconoProyecto(p); Text(p.name) } else { Icono("message", 15); Text("Chat suelto, sin proyecto") }
                     }
+                    if app.sitios.count > 1 {
+                        HStack(spacing: 2) { ForEach(app.sitios.reversed()) { opcion($0) } }.padding(3).background(Tono.s1, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tono.borde) }
+                    }
                     eleccion("Agente", $agente) { if agentes.isEmpty { Text(nombreAgente(agente)).tag(agente) }; ForEach(agentes) { Text($0.installed ? $0.label : "\($0.label) (no instalado)").tag($0.id) } } etiqueta: {
                         Marca(agente).foregroundStyle(Tono.agente(agente)).frame(width: 15, height: 15); Text(nombreAgente(agente))
                     }
-                    if elegido?.installed == false { Text("\(elegido!.label) no está instalado en el servidor.").font(Letra.nota).foregroundStyle(Tono.aviso) }
-                    else if elegido?.loggedIn == false { Text("\(elegido!.label) no tiene la sesión iniciada en el servidor: hazlo desde la web, en Servidor › Agentes.").font(Letra.nota).foregroundStyle(Tono.aviso).multilineTextAlignment(.center) }
+                    if elegido?.installed == false { Text("\(elegido!.label) no está instalado en \(sitio?.nombre ?? "el servidor").").font(Letra.nota).foregroundStyle(Tono.aviso) }
+                    else if elegido?.loggedIn == false { Text("\(elegido!.label) no tiene la sesión iniciada en \(sitio?.nombre ?? "el servidor"): \(sitio?.esMac == true ? "abre la Terminal y escribe claude auth login" : "hazlo desde la web, en Servidor › Agentes").").font(Letra.nota).foregroundStyle(Tono.aviso).multilineTextAlignment(.center) }
                     TextField("Título", text: $nombre, prompt: Text("Título (opcional: si no, sale de tu primer mensaje)")).campo().font(Letra.boton)
                     if donde != idChats {
                         Toggle(isOn: $rama) {
@@ -45,7 +55,7 @@ struct NuevaVista: View {
                             }
                         }.toggleStyle(.switch).tint(Tono.t2).padding(.top, 8)
                     }
-                    if ocupado { HStack(spacing: 8) { PuntoEstado(.trabaja); Text("Arrancando \(nombreAgente(agente))…") }.font(Letra.boton).foregroundStyle(Tono.t2).padding(.top, 8) }
+                    if ocupado { HStack(spacing: 8) { PuntoEstado(.trabaja); Text(app.mudanzas.trayendoUno.map { "Trayendo \($0)…" } ?? "Arrancando \(nombreAgente(agente))…") }.font(Letra.boton).foregroundStyle(Tono.t2).padding(.top, 8) }
                 }.padding(20).frame(maxWidth: 420).frame(maxWidth: .infinity)
             }.defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)
             CajaEscribir(clave: clave, sesion: nil, pista: "¿Qué hacemos?", soltando: soltando, bloqueada: ocupado || elegido?.installed == false, enfocar: 0) { _ in empezar(clave) } izquierda: {
@@ -60,8 +70,23 @@ struct NuevaVista: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onAppear { donde = proyecto ?? reales.first?.id ?? idChats }
-        .task { agentes = (try? await tienda.api.agentes()) ?? [] }
+        .task(id: sitio?.esMac) { agentes = (try? await tienda.api.agentes()) ?? [] }
+        .environment(tienda)
         .accessibilityElement(children: .contain).accessibilityIdentifier("nueva")
+    }
+    /// En qué ordenador trabajará.
+    private func opcion(_ s: Sitio) -> some View {
+        let elegida = s.esMac == sitio?.esMac
+        return Button {
+            guard !elegida else { return }
+            // Lo escrito se viene contigo.
+            let de = borrador(!s.esMac), a = borrador(s.esMac)
+            if app.borradores[a].isEmpty { app.borradores[a] = app.borradores[de]; app.borradores[de] = "" }
+            enMac = s.esMac
+        } label: {
+            HStack(spacing: 7) { Icono(s.icono, 14); Text(s.nombre).lineLimit(1) }.font(Letra.boton.weight(elegida ? .medium : .regular)).foregroundStyle(elegida ? Tono.texto : Tono.t2)
+                .frame(maxWidth: .infinity).padding(.vertical, 7).background(elegida ? Tono.s3 : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityLabel("Trabajar en \(s.nombre)").accessibilityIdentifier(s.esMac ? "nueva-en-mac" : "nueva-en-servidor").accessibilityAddTraits(elegida ? .isSelected : [])
     }
     /// Una elección a todo el ancho (`.pick` de la web).
     private func eleccion(_ titulo: String, _ v: Binding<String>, @ViewBuilder _ opciones: () -> some View, @ViewBuilder etiqueta: () -> some View) -> some View {
@@ -81,8 +106,13 @@ struct NuevaVista: View {
             if !modelo.isEmpty { o["model"] = .texto(modelo) }
             if !razonamiento.isEmpty { o["effort"] = .texto(razonamiento) }
         }
+        let tienda = tienda, sitio = sitio, pedido = o
         Task {
-            await tienda.hacer { let s = try await $0.crearSesion(.objeto(o)); app.borradores.vaciar(clave); app.sustituir(por: .sesion(s.id)) }
+            await tienda.hacer {
+                var o = pedido
+                if let sitio { o["projectId"] = .texto(try await app.proyecto(donde, en: sitio)) }
+                let s = try await $0.crearSesion(.objeto(o)); app.borradores.vaciar(clave); app.sustituir(por: .sesion(s.id))
+            }
             ocupado = false
         }
     }

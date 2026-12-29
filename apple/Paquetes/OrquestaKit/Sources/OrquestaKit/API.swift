@@ -108,9 +108,25 @@ public struct ClienteAPI: Sendable {
         default: throw ErrorAPI.servidor(r.statusCode, texto ?? "El servidor respondió \(r.statusCode)")
         }
     }
-    private func pedir<T: Decodable>(_ ruta: String, _ metodo: String = "GET", _ cuerpo: JSON? = nil) async throws -> T {
-        let d = try await datos(ruta, metodo, cuerpo)
+    /// `espera`: segundos sin noticias antes de darlo por perdido, para lo que tarda en contestar.
+    func pedir<T: Decodable>(_ ruta: String, _ metodo: String = "GET", _ cuerpo: JSON? = nil, espera: TimeInterval? = nil) async throws -> T {
+        var r = try peticion(ruta, metodo, cuerpo)
+        if let espera { r.timeoutInterval = espera }
+        let d = try await mandar(r)
         do { return try JSONDecoder().decode(T.self, from: d) } catch { throw ErrorAPI.servidor(200, "El servidor respondió algo que esta app no entiende") }
+    }
+
+    /// Un trozo de un archivo, de `desde` a `hasta` sin incluirlo.
+    func bajar(_ ruta: String, desde: Int, hasta: Int) async throws -> Data {
+        var r = try peticion(ruta, "GET", nil)
+        r.setValue("bytes=\(desde)-\(hasta - 1)", forHTTPHeaderField: "Range"); r.timeoutInterval = 120
+        return try await mandar(r)
+    }
+    func subirCrudo(_ ruta: String, _ d: Data) async throws {
+        var r = try peticion(ruta, "PUT", nil)
+        r.httpBody = d; r.timeoutInterval = 120
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        _ = try await mandar(r)
     }
 
     /// Cambia la contraseña por un token de este dispositivo. Antes comprueba que hay una Orquesta que lo entiende: si no, no le manda la contraseña.

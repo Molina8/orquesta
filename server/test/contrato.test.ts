@@ -13,7 +13,7 @@ const DIR = path.resolve(import.meta.dirname, '..', '..', 'api', 'contrato');
 const ejemplo = (f: string) => JSON.parse(fs.readFileSync(path.join(DIR, f + '.json'), 'utf8'));
 
 // Libres o que dependen de la máquina: su contenido no es parte del contrato.
-const LIBRES = new Set(['input', 'suggestions', 'statusline', 'update', 'cuotas', 'gasto', 'meta', 'acp', 'temp']);
+const LIBRES = new Set(['input', 'claude', 'suggestions', 'statusline', 'update', 'cuotas', 'gasto', 'meta', 'acp', 'temp']);
 const tipo = (v: unknown) => (v === null || v === undefined ? 'nada' : Array.isArray(v) ? 'lista' : typeof v);
 /** Qué le falta o qué tiene de otro tipo `real` respecto al ejemplo. Lo opcional es lo que no está en todos los del ejemplo. */
 function faltas(ej: unknown[], real: unknown, donde: string): string[] {

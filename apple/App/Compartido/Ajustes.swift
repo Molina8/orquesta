@@ -18,7 +18,7 @@ struct AjustesVista: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) { Text(s.nombre); Text(s.base.host() ?? "").font(Letra.nota).foregroundStyle(Tono.t2) }
                         Spacer()
-                        if s.id == app.servidores.elegido?.id { Text("En uso").font(Letra.nota).foregroundStyle(Tono.t2) } else { Button("Usar") { app.elegir(s) } }
+                        if s.id == app.servidores.elegido?.id || s.base == baseEsteMac { Text(s.base == baseEsteMac ? "Siempre a mano" : "En uso").font(Letra.nota).foregroundStyle(Tono.t2) } else { Button("Usar") { app.elegir(s) } }
                         Button("Salir", role: .destructive) { saliendo = s }.foregroundStyle(Tono.error)
                     }.buttonStyle(.borderless).filaAjustes()
                 }
@@ -67,7 +67,7 @@ struct MenuServidor: View {
     @Environment(ModeloApp.self) private var app
     var body: some View {
         Menu {
-            ForEach(app.servidores.todos) { s in Button { app.elegir(s) } label: { if s.id == app.servidores.elegido?.id { Label(s.nombre, systemImage: "checkmark") } else { Text(s.nombre) } } }
+            ForEach(app.servidores.todos.filter { $0.base != baseEsteMac || $0.id == app.servidores.elegido?.id }) { s in Button { app.elegir(s) } label: { if s.id == app.servidores.elegido?.id { Label(s.nombre, systemImage: "checkmark") } else { Text(s.nombre) } } }
             Divider()
             Button("Añadir servidor…") { app.añadiendo = true }
         } label: {

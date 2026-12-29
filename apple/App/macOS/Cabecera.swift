@@ -34,21 +34,63 @@ struct Cabecera: View {
     }
 
     @ViewBuilder private var titulo: some View {
-        if case .sesion(let id) = app.abierta, let s = tienda.sesion(id) {
+        if case .sesion(let id) = app.abierta, let sitio = app.sitio(de: id), let s = sitio.tienda.sesion(id) {
             let bot = tienda.bots?.first { $0.id == s.batutaId }
             HStack(spacing: 9) {
                 if let bot { Muneco(bot, pose: .reposo, lado: 24) } else { IconoSesion(s, punto: nil, lado: 20) }
                 Text(s.name).font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).lineLimit(1).contentShape(.rect)
-                    .modifier(MenuSesion(s: s, sitio: .propio)).help("Renombrar, fijar, archivar…").accessibilityIdentifier("mas").layoutPriority(1)
-                if bot == nil, let p = tienda.proyectos.first(where: { $0.id == s.projectId }) { Text("· \(p.name)").font(Letra.de(13.5)).foregroundStyle(Tono.t3).lineLimit(1).allowsHitTesting(false) }
+                    .modifier(MenuSesion(s: s, sitio: .propio)).environment(sitio.tienda).help("Renombrar, fijar, archivar…").accessibilityIdentifier("mas").layoutPriority(1)
+                if bot == nil, let p = sitio.tienda.proyectos.first(where: { $0.id == s.projectId }) { Text("· \(p.name)").font(Letra.de(13.5)).foregroundStyle(Tono.t3).lineLimit(1).allowsHitTesting(false) }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 5) { Text(nombreAgente(s.agent)); Text("·").foregroundStyle(Tono.t3); Text(cuentaSesion(s)) }.fixedSize()
                         .font(Letra.nota.weight(.medium)).foregroundStyle(Tono.t2).padding(.horizontal, 8).padding(.vertical, 3).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.s2) }
                         .help("Agente y cuenta con los que trabaja esta sesión")
                     Color.clear.frame(width: 0, height: 0)
                 }
+                DondeTrabaja(s: s, sitio: sitio).layoutPriority(2)
             }
         } else if case .nueva = app.abierta { Text("Nueva sesión").font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).allowsHitTesting(false) }
+    }
+
+    /// Dónde trabaja la sesión abierta, siempre a la vista. Al pulsarla, se cambia de sitio.
+    private struct DondeTrabaja: View {
+        let s: Sesion, sitio: Sitio
+        @Environment(ModeloApp.self) private var app
+        @Environment(\.openSettings) private var abrirAjustes
+        @State private var parando = false
+        var body: some View {
+            let mudanza = app.mudanzas.sesiones[s.id]
+            Menu {
+                Section("Dónde trabaja") {
+                    Button {} label: { Image(systemName: sitio.simbolo); Text("\(sitio.nombre) ✓"); Text(rutaCorta(s.cwd)) }.disabled(true)
+                    if let m = mudanza {
+                        Button("Dejarla en \(sitio.nombre)", systemImage: "xmark") { app.mudanzas.cancelar(s.id) }.disabled(!m.paso.cancelable)
+                    } else if let otro = app.otroSitio(que: sitio) {
+                        if let motivo = porQueNoSeMueve(s, entre: sitio.tienda.sesiones) {
+                            Button {} label: { Image(systemName: otro.simbolo); Text("No se puede mover a \(otro.nombre)"); Text(motivo) }.disabled(true)
+                        } else {
+                            Button { if s.bgTasks > 0, !s.ocupada { parando = true } else { app.mover(s) } } label: { Image(systemName: otro.simbolo); Text("Mover a \(otro.nombre)"); Text(s.ocupada ? "Al acabar lo que está haciendo" : "Con su conversación y sus archivos") }
+                            if s.ocupada { Button("Parar y mover ahora", systemImage: "stop") { app.mover(s, parando: true) } }
+                        }
+                    } else if !sitio.esMac {
+                        Button("Trabajar en este Mac…", systemImage: "desktopcomputer") { abrirAjustes() }
+                    }
+                }
+                if sitio.esMac { Divider(); Button("Abrir la carpeta en el Finder", systemImage: "folder") { NSWorkspace.shared.open(URL(fileURLWithPath: s.cwd, isDirectory: true)) } }
+            } label: {
+                HStack(spacing: 6) {
+                    Icono(sitio.icono, 14).foregroundStyle(sitio.esMac ? Tono.trabajo : Tono.t2)
+                    Text(mudanza.map { "Moviendo a \($0.a)…" } ?? sitio.nombre).lineLimit(1)
+                    Icono("down", 12).foregroundStyle(Tono.t3)
+                }.font(Letra.nota.weight(.medium)).foregroundStyle(Tono.texto).padding(.horizontal, 8).padding(.vertical, 4).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.borde2) }.contentShape(.rect)
+                    .accessibilityElement().accessibilityLabel("Trabaja en \(sitio.nombre)")
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Dónde trabaja esta sesión").accessibilityIdentifier("donde-trabaja")
+            .alert("¿Parar sus tareas para moverla?", isPresented: $parando) {
+                Button("Cancelar", role: .cancel) {}
+                Button("Parar y mover") { app.mover(s) }
+            } message: { Text(avisoTareas(s)) }
+        }
     }
 
     /// Código o bots (`.modo`). Si un bot te necesita mientras estás en lo otro, lo dice el punto azul.

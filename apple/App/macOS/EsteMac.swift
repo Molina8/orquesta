@@ -21,6 +21,7 @@ struct EsteMacAjustes: View {
             if case .enMarcha = mac.estado {
                 // Instalado desde la Terminal, o quitado de la lista.
                 if app.servidores.esteMac == nil { fila("Tus servidores", "Este Mac aún no está en la lista") { Button("Añadir") { Task { await entrar() } } } }
+                if let s = app.servidor { fila("Proyectos de \(s.nombre)", proyectos) { Button("Poner al día") { Task { await app.traerProyectos() } }.disabled(trayendo) } }
                 fila("Carpeta de proyectos", "~/proyectos") { Button("Abrir en el Finder") { NSWorkspace.shared.open(mac.proyectos) } }
                 ForEach(agentes.filter { $0.id == "claude" || $0.installed }) { a in
                     fila(a.label, cuenta(a)) { EmptyView() }
@@ -29,7 +30,7 @@ struct EsteMacAjustes: View {
                     if !mac.hayEgoLite { Link("Descargar", destination: URL(string: "https://lite.ego.app")!) }
                 }
             }
-        } header: { Text("Este Mac") } footer: { Text("Instala el motor de Orquesta en tu carpeta personal, sin contraseña de administrador. Solo se puede usar desde este ordenador.").foregroundStyle(Tono.t2) }
+        } header: { Text("Este Mac") } footer: { Text("Instala el motor de Orquesta en tu carpeta personal, sin contraseña de administrador. Al encenderlo se copian aquí los proyectos de tu servidor, y las sesiones nuevas se crean en este Mac; puedes moverlas de un sitio a otro cuando quieras.").foregroundStyle(Tono.t2) }
         .buttonStyle(.borderless)
         .task { await mac.mirar() }
         // Cuando está en marcha y la app ya ha entrado en él, que es un momento después.
@@ -42,6 +43,17 @@ struct EsteMacAjustes: View {
             Button("Cancelar", role: .cancel) {}
             Button("Apagar", role: .destructive) { Task { await apagar() } }
         } message: { Text("Se cierran las sesiones que tenga abiertas. Sus conversaciones y tus archivos no se borran.") }
+    }
+    private var trayendo: Bool { if case .trayendo = app.mudanzas.proyectos { true } else { false } }
+    private var proyectos: String {
+        let sin = app.mudanzas.sinTraer
+        let t = switch app.mudanzas.proyectos {
+        case .sinMirar: "Se copian a este Mac y se ponen al día solos"
+        case .trayendo(let p, let n, let de): "Trayendo \(p) (\(n) de \(de))…"
+        case .alDia(let n): n == 1 ? "1 proyecto copiado y al día" : "\(n) proyectos copiados y al día"
+        case .fallo(let e): e
+        }
+        return t + (sin.isEmpty ? "" : ". No usan git y no se pueden copiar: " + sin.joined(separator: ", "))
     }
     private var falla: Bool { if case .fallo = mac.estado { true } else { !error.isEmpty } }
     private var detalle: String {
@@ -69,7 +81,7 @@ struct EsteMacAjustes: View {
         }
     }
     private func fila(_ titulo: String, _ nota: String, @ViewBuilder _ boton: () -> some View) -> some View {
-        HStack { VStack(alignment: .leading, spacing: 2) { Text(titulo); Text(nota).font(Letra.nota).foregroundStyle(Tono.t2) }; Spacer(); boton() }
+        HStack { VStack(alignment: .leading, spacing: 2) { Text(titulo); Text(nota).font(Letra.nota).foregroundStyle(Tono.t2).fixedSize(horizontal: false, vertical: true) }; Spacer(); boton() }
     }
     private func encender() async {
         error = ""

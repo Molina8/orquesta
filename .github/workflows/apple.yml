@@ -31,6 +31,7 @@ jobs:
         run: &demo |
           (cd server && npm ci --ignore-scripts)
           node apple/herramientas/motor-falso.mjs > demo.log 2>&1 &
+          node apple/herramientas/motor-falso.mjs 18991 mac > demo-mac.log 2>&1 &
           for i in $(seq 20); do curl -sf http://127.0.0.1:18990/api/version && exit 0; sleep 0.5; done
           cat demo.log; exit 1
       - name: OrquestaKit

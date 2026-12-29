@@ -2,7 +2,9 @@
 // Un motor de mentira para ver las apps con datos inventados, sin tocar ningún Orquesta de verdad. Contraseña: «demo».
 //   (una vez) cd server && npm ci --ignore-scripts
 //   node apple/herramientas/motor-falso.mjs [puerto]      → http://127.0.0.1:18990
+//   node apple/herramientas/motor-falso.mjs 18991 mac     → otro que hace de «Este Mac»: empieza vacío y recibe lo que se le lleve
 // Los datos son los ejemplos de api/contrato con las horas puestas al día, y vuelven a empezar cada vez que alguien entra.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -11,6 +13,7 @@ import { createRequire } from 'node:module';
 const RAIZ = path.resolve(import.meta.dirname, '../..');
 const { WebSocketServer } = createRequire(path.join(RAIZ, 'server/package.json'))('ws');
 const PUERTO = Number(process.argv[2] || 18990);
+const MAC = process.argv[3] === 'mac';
 const ANTES = 1766000000000; // el «ahora» de los ejemplos
 const alDia = (v, d) => typeof v === 'number' && v > 1.7e12 && v < 1.8e12 ? v + d : Array.isArray(v) ? v.map((x) => alDia(x, d)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, alDia(x, d)])) : v;
 const leer = (f) => alDia(JSON.parse(fs.readFileSync(path.join(RAIZ, 'api/contrato', f), 'utf8')), Date.now() - ANTES);
@@ -32,7 +35,8 @@ function empezar() {
   Object.assign(e.sessions.find((s) => s.id === n(6)), { bgTasks: 2, tareas: [
     { id: 'b7x2', tipo: 'shell', estado: 'running', descripcion: 'Comprobar que ninguna receta se corta', comando: 'npm run comprobar -- --todas' },
     { id: 'b9k4', tipo: 'shell', estado: 'running', descripcion: 'Esperar a las pruebas en el móvil', comando: 'gh run watch --exit-status' }] });
-  S = { estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0, version: { ...leer('ws/update.json').update, latest: '2.0.0', newer: true } };
+  if (MAC) Object.assign(e, { machine: 'mac-de-ana', sessions: [], projects: e.projects.filter((p) => p.id === 'chats') });
+  S = { traslados: new Map(), estado: e, items, desde: Date.now(), bots: leer('batutas.json'), dispositivos: [], cuenta: 0, version: { ...leer('ws/update.json').update, latest: '2.0.0', newer: true } };
 }
 empezar();
 
@@ -83,7 +87,7 @@ const servidor = http.createServer(async (req, res) => {
   const responder = (codigo, o) => { res.writeHead(codigo, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
   try {
     const trozos = []; for await (const t of req) trozos.push(t);
-    const crudo = Buffer.concat(trozos), url = new URL(req.url, 'http://x'), ruta = url.pathname, b = crudo.length && ruta !== '/api/upload' ? JSON.parse(crudo) : {}, m = req.method, yo = quien(req);
+    const crudo = Buffer.concat(trozos), url = new URL(req.url, 'http://x'), ruta = url.pathname, b = crudo.length && ruta !== '/api/upload' && req.method !== 'PUT' ? JSON.parse(crudo) : {}, m = req.method, yo = quien(req);
     if (ruta === '/api/dispositivos' && m === 'POST') {
       if (b.password !== 'demo') return responder(401, { error: 'Contraseña incorrecta' });
       empezar();
@@ -102,13 +106,45 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/actualizaciones') return responder(200, S.version);
     // «Se reinicia»: corta las conexiones y vuelve con la versión nueva.
     if (ruta === '/api/actualizaciones/instalar' && m === 'POST') { const e = S; setTimeout(() => { Object.assign(e.version, { current: e.version.latest, newer: false }); for (const c of conexiones) c.terminate(); }, 3000); return responder(200, { log: '/demo/actualizacion.log' }); }
+    // Llevar cosas de un sitio a otro, con los mismos pasos que el motor de verdad (server/src/traslado.ts).
+    const COMMIT = 'a'.repeat(40);
+    if (ruta === '/api/traslados' && m === 'GET') return responder(200, { formato: 1, so: MAC ? 'darwin' : 'linux', claude: { sesion: true, cuenta: 'demo' }, proyectos: S.estado.projects.filter((p) => p.id !== 'chats').map((p) => ({ id: p.id, nombre: p.name, ruta: p.path.replace(/^\/(home|Users)\/ana/, '~'), commit: COMMIT, rama: 'main', refs: [COMMIT] })) });
+    if (ruta === '/api/traslados' && m === 'POST') {
+      const s = S.estado.sessions.find((y) => y.id === b.sesion), p = S.estado.projects.find((y) => y.id === b.proyecto), id = crypto.randomUUID();
+      if (s) { s.moviendo = true; sesiones(); }
+      const datos = Buffer.from(JSON.stringify(s ? { sesion: { ...s, moviendo: false }, items: S.items[s.id] } : { proyecto: p }).padEnd(s ? 9e6 : 1000)); // lo bastante grande para que se vea avanzar
+      S.traslados.set(id, { datos, sesion: s?.id });
+      return responder(200, { id, bytes: datos.length, sha256: crypto.createHash('sha256').update(datos).digest('hex') });
+    }
+    if (ruta === '/api/traslados/entrada') { const id = crypto.randomUUID(); S.traslados.set(id, { datos: Buffer.alloc(0) }); return responder(200, { id }); }
+    const tr = ruta.match(/^\/api\/traslados\/([^/]+)(?:\/(\w+))?$/), t = tr && S.traslados.get(tr[1]);
+    if (tr && !t) return responder(404, { error: 'Ese traslado no existe' });
+    if (t) {
+      const mia = S.estado.sessions.find((y) => y.id === t.sesion);
+      if (tr[2] === 'archivo') { const [, i, j] = req.headers.range.match(/bytes=(\d+)-(\d+)/).map(Number); await new Promise((r) => setTimeout(r, 700)); res.writeHead(206); return res.end(t.datos.subarray(i, j + 1)); }
+      if (m === 'PUT') { t.datos = Buffer.concat([t.datos.subarray(0, Number(url.searchParams.get('desde'))), crudo]); return responder(200, { bytes: t.datos.length }); }
+      if (m === 'DELETE') { if (mia) { mia.moviendo = false; sesiones(); } S.traslados.delete(tr[1]); return responder(200, { ok: true }); }
+      if (tr[2] === 'confirmar') { S.estado.sessions = S.estado.sessions.filter((y) => y !== mia); sesiones(); return responder(200, { ok: true }); }
+      const casa = (r) => r.replace(/^\/(home|Users)\/ana/, MAC ? '/Users/ana' : '/home/ana');
+      if (tr[2] === 'recibir') {
+        Object.assign(t, JSON.parse(t.datos), { datos: null, nombres: b });
+        if (!t.proyecto) return responder(200, { sesion: t.sesion.id });
+        const p = { ...t.proyecto, path: casa(t.proyecto.path) };
+        if (!S.estado.projects.some((y) => y.id === p.id)) { S.estado.projects.unshift(p); difundir({ t: 'projects', list: S.estado.projects }); }
+        return responder(200, { proyecto: p, como: 'nuevo' });
+      }
+      if (tr[2] === 'activar') {
+        const s = t.sesion; Object.assign(s, { cwd: casa(s.cwd), mudanzas: [...(s.mudanzas || []), { ...t.nombres, at: Date.now() }], status: 'idle', bgTasks: 0, tareas: [] });
+        S.items[s.id] = t.items; if (!S.estado.sessions.includes(s)) S.estado.sessions.push(s); sesiones(); return responder(200, s);
+      }
+    }
     if (ruta === '/api/agentes') return responder(200, leer('agentes.json'));
     let x = ruta.match(/^\/api\/batutas\/([^/]+)\/chat$/);
     if (x) { const s = S.estado.sessions.find((y) => y.batutaId === x[1] && S.bots.batutas.some((bot) => bot.chatId === y.id)) ?? S.estado.sessions.find((y) => y.batutaId === x[1]); return s ? responder(200, { id: s.id }) : responder(404, { error: 'En la demostración solo tienen chat Timbal y Corchea' }); }
     x = ruta.match(/^\/api\/projects\/([^/]+)$/);
     if (x && m === 'PATCH') { const p = S.estado.projects.find((y) => y.id === x[1]); p.collapsed = b.collapsed ? 1 : 0; difundir({ t: 'projects', list: S.estado.projects }); return responder(200, { ok: true }); }
     if (ruta === '/api/sessions' && m === 'POST') {
-      const s = { ...structuredClone(S.estado.sessions.find((y) => y.id === n(3))), id: n(100 + ++S.cuenta), projectId: b.projectId, parentId: null, name: b.prompt.slice(0, 40) || 'Sin título', model: b.model ?? null, effort: b.effort ?? null, agent: b.agent, queue: [], pending: [], pinned: false };
+      const s = { ...structuredClone(leer('ws/sessions.json').list.find((y) => y.id === n(3))), id: crypto.randomUUID(), projectId: b.projectId, parentId: null, name: b.prompt.slice(0, 40) || 'Sin título', model: b.model ?? null, effort: b.effort ?? null, agent: b.agent, queue: [], pending: [], pinned: false };
       S.estado.sessions.push(s); S.items[s.id] = []; ACCIONES.send(s, { text: b.prompt, attachments: b.attachments }); return responder(200, s);
     }
     x = ruta.match(/^\/api\/sessions\/([^/]+)(?:\/(\w+))?$/);

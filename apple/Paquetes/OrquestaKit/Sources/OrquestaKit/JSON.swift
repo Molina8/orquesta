@@ -53,6 +53,11 @@ extension KeyedDecodingContainer {
     /// Lo que no es imprescindible: si falta o ha cambiado de forma, se queda sin ello en vez de fallar entero.
     func quizas<T: Decodable>(_ k: Key) -> T? { (try? decodeIfPresent(T.self, forKey: k)) ?? nil }
 }
+extension JSON: ExpressibleByArrayLiteral, ExpressibleByBooleanLiteral, ExpressibleByIntegerLiteral {
+    public init(arrayLiteral l: JSON...) { self = .lista(l) }
+    public init(booleanLiteral b: Bool) { self = .bool(b) }
+    public init(integerLiteral n: Int) { self = .numero(Double(n)) }
+}
 extension JSON: ExpressibleByDictionaryLiteral, ExpressibleByStringLiteral {
     public init(dictionaryLiteral e: (String, JSON)...) { self = .objeto(Dictionary(e) { $1 }) }
     public init(stringLiteral s: String) { self = .texto(s) }
