@@ -10,6 +10,10 @@ on:
     branches: [main]
     paths: ['apple/**', 'api/contrato/**', 'scripts/instalar.sh', 'scripts/actualizar-mac.sh', '.github/workflows/apple.yml']
   workflow_dispatch:
+    inputs:
+      solo:
+        description: 'Solo estas pruebas del Mac (por ejemplo, SitiosTests); vacío, todo'
+        default: ''
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ concurrency:
 jobs:
   paquetes:
     name: Paquetes
+    if: ${{ !inputs.solo }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -45,6 +50,7 @@ jobs:
   # Lo mismo que hace el botón «Actualizar» de Ajustes › Versión: del código a la app instalada y abierta.
   actualizar:
     name: Actualizar la app del Mac
+    if: ${{ !inputs.solo }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -77,9 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { destino: iOS, prueba: 'platform=iOS Simulator,name=iPhone 17 Pro' }
-          - { destino: macOS, prueba: 'platform=macOS,arch=arm64' }
+        destino: ${{ fromJSON(inputs.solo && '["macOS"]' || '["iOS","macOS"]') }}
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -96,6 +100,7 @@ jobs:
         working-directory: apple
       # Para un dispositivo de verdad, sin firmar: que compile de principio a fin en modo Release.
       - name: Compilar
+        if: ${{ !inputs.solo }}
         run: |
           set -o pipefail
           xcodebuild build -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -configuration Release \
@@ -104,13 +109,15 @@ jobs:
         run: *demo
       - name: Recorrer la app
         env: # TEST_RUNNER_… llega a las pruebas sin el prefijo
+          SOLO: ${{ inputs.solo }}
+          DESTINO: ${{ matrix.destino == 'iOS' && 'platform=iOS Simulator,name=iPhone 17 Pro' || 'platform=macOS,arch=arm64' }}
           TEST_RUNNER_ORQ_PRUEBA_INSTALAR: 1
           TEST_RUNNER_ORQ_GIT: ${{ github.workspace }}
           TEST_RUNNER_ORQ_RAMA: ${{ github.head_ref || github.ref_name }}
         run: |
           set -o pipefail
-          xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination '${{ matrix.prueba }}' \
-            -derivedDataPath construido -resultBundlePath recorrido.xcresult | xcbeautify --renderer github-actions
+          xcodebuild test -project apple/Orquesta.xcodeproj -scheme Orquesta-${{ matrix.destino }} -destination "$DESTINO" \
+            -derivedDataPath construido -resultBundlePath recorrido.xcresult ${SOLO:+-only-testing:Pruebas-macOS/$SOLO} | xcbeautify --renderer github-actions
       - name: Sacar las capturas
         if: always()
         run: xcrun xcresulttool export attachments --path recorrido.xcresult --output-path capturas || true

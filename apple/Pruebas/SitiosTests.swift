@@ -59,7 +59,11 @@ final class SitiosTests: XCTestCase {
     }
     @MainActor private func opcion(_ t: String) -> XCUIElement { app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", t, t)).firstMatch }
     @MainActor private func entrar(_ u: String) {
-        let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20)); d.tap(); d.typeText(u)
+        let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20))
+        // La hoja entra con una animación: hasta que no termina, no se puede tocar.
+        for _ in 0..<20 where !d.isHittable { pausa(0.3) }
+        if !d.isHittable { captura("no-se-toca", "fallo", pantalla: true) }
+        d.tap(); d.typeText(u)
         let c = algo("clave"); c.tap(); c.typeText("demo"); app.buttons["entrar"].firstMatch.tap()
         XCTAssert(d.waitForNonExistence(timeout: 15), "Debería entrar en \(u)")
     }
