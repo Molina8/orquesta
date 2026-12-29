@@ -288,7 +288,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, method: 
     return json(res, 200, { since, now: Date.now(), before: statusBefore(since), log: statusLog(since), names });
   }
   // Llevar proyectos y sesiones a otra máquina: la app baja el paquete de un motor y lo sube al otro (traslado.ts).
-  if (p === '/api/traslados' && method === 'GET') return json(res, 200, await T.resumen());
+  if (p === '/api/traslados' && method === 'GET') { if ((await T.recoger()).algo) pushProjects(); return json(res, 200, await T.resumen()); }
+  if (p === '/api/traslados/carpeta' && method === 'POST') { const c = await T.elegir(String((await body(req)).ruta || '')); pushProjects(); return json(res, 200, c); }
   if (p === '/api/traslados' && method === 'POST') {
     const b = await body(req);
     return json(res, 200, b.sesion ? await T.empaquetarSesion(String(b.sesion), { tiene: b.tiene, parar: !!b.parar }) : await T.empaquetarProyecto(String(b.proyecto), b.tiene));

@@ -1,10 +1,10 @@
-// Proyectos = carpetas del servidor. Nuevos en ~/proyectos/<nombre>; también se pueden añadir carpetas existentes.
+// Proyectos = carpetas del servidor. Nuevos en ~/proyectos/<nombre> (en un Mac, ~/Projects); también se pueden añadir carpetas existentes.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { CHATS_DIR, HOME, PROJECTS_DIR, inside } from './config.ts';
+import { CHATS_DIR, HOME, PROJECTS_DIR, discoPuesto, inside } from './config.ts';
 import { q, type ProjectRow } from './db.ts';
 
 const run = promisify(execFile);
@@ -28,11 +28,14 @@ export function proyectoChats(): ProjectRow {
 export function carpetaNueva(nombre: string) {
   const name = nombre.trim();
   if (!name) throw new Error('Ponle un nombre al proyecto');
+  discoPuesto(PROJECTS_DIR);
   const dir = path.join(PROJECTS_DIR, slug(name) || 'proyecto');
   if (fs.existsSync(dir)) throw new Error(`Ya existe la carpeta ${dir}`);
   return dir;
 }
-export const iniciarGit = (dir: string) => run('git', ['init', '-q', '-b', 'main'], { cwd: dir }).catch(() => {});
+/** La marca dice que la carpeta la ha hecho Orquesta: al elegir otra carpeta de proyectos, se va con ella; las tuyas no se tocan. */
+export const MARCA = 'orquesta.creado';
+export const iniciarGit = (dir: string) => run('git', ['init', '-q', '-b', 'main'], { cwd: dir }).then(() => run('git', ['config', MARCA, 'true'], { cwd: dir })).catch(() => {});
 
 export async function createProject(o: { name?: string; path?: string; icon?: string; color?: string; git?: boolean }) {
   let dir: string;

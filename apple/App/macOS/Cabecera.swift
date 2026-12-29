@@ -41,6 +41,8 @@ struct Cabecera: View {
                 Text(s.name).font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).lineLimit(1).contentShape(.rect)
                     .modifier(MenuSesion(s: s, sitio: .propio)).environment(sitio.tienda).help("Renombrar, fijar, archivar…").accessibilityIdentifier("mas").layoutPriority(1)
                 if bot == nil, let p = sitio.tienda.proyectos.first(where: { $0.id == s.projectId }) { Text("· \(p.name)").font(Letra.de(13.5)).foregroundStyle(Tono.t3).lineLimit(1).allowsHitTesting(false) }
+                // Con qué y dónde trabaja, a la derecha. Con menos prioridad que lo demás: el hueco es lo que sobra.
+                Spacer(minLength: 0).layoutPriority(-1)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 5) { Text(nombreAgente(s.agent)); Text("·").foregroundStyle(Tono.t3); Text(cuentaSesion(s)) }.fixedSize()
                         .font(Letra.nota.weight(.medium)).foregroundStyle(Tono.t2).padding(.horizontal, 8).padding(.vertical, 3).background(Tono.s1, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tono.s2) }
@@ -48,7 +50,7 @@ struct Cabecera: View {
                     Color.clear.frame(width: 0, height: 0)
                 }
                 DondeTrabaja(s: s, sitio: sitio).layoutPriority(2)
-            }
+            }.padding(.trailing, 12) // con el margen de los botones, 30 hasta el «+»
         } else if case .nueva = app.abierta { Text("Nueva sesión").font(Letra.de(13.5, .medium)).foregroundStyle(Tono.texto).allowsHitTesting(false) }
     }
 

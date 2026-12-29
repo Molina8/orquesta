@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { arrancarMotor, type Motor } from './motor.ts';
 
 type Lado = { m: Motor; token: string; casa: string };
@@ -69,7 +70,7 @@ before(async () => {
 });
 after(async () => { await Promise.all([servidor?.m.parar(), mac?.m.parar()]); });
 
-test('un proyecto llega con el mismo identificador, en la misma ruta desde la carpeta personal, con su historia y su .env', async () => {
+test('un proyecto llega con el mismo identificador, a la carpeta de proyectos, con su historia y su .env', async () => {
   const antes = await api(servidor, '/api/traslados');
   assert.equal(antes.formato, 1);
   const mio = antes.proyectos.find((p: any) => p.id === tienda.id);
@@ -109,6 +110,98 @@ test('una carpeta que ya estaba en el Mac y es de otra cosa no se toca', async (
   const { proyecto } = await llevarProyecto(servidor, mac, p.id);
   assert.equal(proyecto.path, mia + '-2');
   assert.deepEqual(fs.readdirSync(mia), ['mio.txt']);
+});
+
+/** Un repositorio con un commit, suelto en la carpeta personal, y su proyecto. */
+async function suelto(l: Lado, nombre: string) {
+  const dir = path.join(l.casa, nombre);
+  fs.mkdirSync(dir); git(dir, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(dir, 'a.txt'), nombre); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', nombre);
+  return api(l, '/api/projects', { path: dir });
+}
+/** Como lo dejaba la 1.33.0: en la misma ruta que en el servidor. */
+async function copiadoAntes(l: Lado, p: any) {
+  const dir = path.join(l.casa, path.basename(p.path)), sha = git(p.path, 'rev-parse', 'HEAD');
+  fs.mkdirSync(dir); git(dir, 'init', '-q', '-b', 'main'); git(dir, 'fetch', '-q', p.path, 'main:refs/orquesta/x');
+  git(dir, 'update-ref', 'refs/heads/main', sha); git(dir, 'reset', '-q', '--hard', sha); git(dir, 'update-ref', '-d', 'refs/orquesta/x');
+  return api(l, '/api/projects', { path: dir });
+}
+const proyectoDe = async (l: Lado, id: string) => (await api(l, '/api/state')).projects.find((p: any) => p.id === id);
+
+test('todos van a la carpeta de proyectos, también los que en el servidor están sueltos en la carpeta personal', async () => {
+  const p = await suelto(servidor, 'taller-web'), { proyecto } = await llevarProyecto(servidor, mac, p.id);
+  assert.equal(proyecto.path, path.join(mac.casa, 'proyectos', 'taller-web'));
+  assert.ok(!fs.existsSync(path.join(mac.casa, 'taller-web')));
+});
+
+test('si en la carpeta de proyectos ya está ese repositorio, se usa ese; y si ya era un proyecto, no sale dos veces', async () => {
+  const p = await suelto(servidor, 'recetas'), mia = path.join(mac.casa, 'proyectos', 'recetas');
+  execFileSync('git', ['clone', '-q', p.path, mia]);
+  const ya = await api(mac, '/api/projects', { path: mia }), s = await api(mac, '/api/sessions', { projectId: ya.id, name: 'Sopa' });
+  const { proyecto } = await llevarProyecto(servidor, mac, p.id), estado = await api(mac, '/api/state');
+  assert.equal(proyecto.id, p.id); assert.equal(proyecto.path, mia);
+  assert.deepEqual(estado.projects.filter((x: any) => x.path === mia).map((x: any) => x.id), [p.id]);
+  assert.equal(estado.sessions.find((x: any) => x.id === s.id).projectId, p.id);
+});
+
+test('los que se copiaron sueltos se recogen en la carpeta de proyectos, con sus sesiones y sus ramas', async () => {
+  const p = await copiadoAntes(mac, await suelto(servidor, 'huerto')), nueva = path.join(mac.casa, 'proyectos', 'huerto');
+  const dentro = await api(mac, '/api/sessions', { projectId: p.id, name: 'Riego', branch: false }), rama = await api(mac, '/api/sessions', { projectId: p.id, name: 'Semillas', branch: true });
+  assert.equal(dentro.cwd, p.path); assert.ok(rama.cwd.includes('/ramas/'));
+  charla(mac, dentro, ['hola huerto']);
+  // Lo que apunta el motor cuando Claude Code empieza a escribirla.
+  const db = new DatabaseSync(path.join(mac.m.datos, 'orquesta.db')); db.prepare('UPDATE sessions SET transcript_path = ? WHERE id = ?').run(convers(mac, dentro.cwd, dentro.id), dentro.id); db.close();
+  fs.writeFileSync(path.join(p.path, 'mio.txt'), 'sin commit');
+  // Hasta que no se elige una carpeta, no se mueve nada.
+  assert.equal((await api(mac, '/api/traslados')).carpeta.elegida, false); assert.ok(fs.existsSync(p.path));
+  assert.deepEqual(await api(mac, '/api/traslados/carpeta', { ruta: '~/proyectos' }), { ruta: '~/proyectos', elegida: true, quedan: [] });
+  const r = await api(mac, '/api/traslados');
+  assert.equal(r.proyectos.find((x: any) => x.id === p.id).ruta, '~/proyectos/huerto');
+  assert.equal((await proyectoDe(mac, p.id)).path, nueva);
+  assert.ok(!fs.existsSync(p.path)); assert.equal(fs.readFileSync(path.join(nueva, 'mio.txt'), 'utf8'), 'sin commit');
+  const s = (await sesiones(mac)).find((x) => x.id === dentro.id);
+  assert.equal(s.cwd, nueva); assert.ok(fs.existsSync(convers(mac, nueva, dentro.id)));
+  let leida = ''; for (let i = 0; i < 40 && !leida.includes('hola huerto'); i++) { await new Promise((r) => setTimeout(r, 100)); leida = JSON.stringify(await api(mac, `/api/sessions/${dentro.id}/mensajes`)); }
+  assert.match(leida, /hola huerto/);
+  // La rama propia sigue funcionando, y a partir de la carpeta nueva.
+  assert.equal(git(rama.cwd, 'status', '--porcelain'), '');
+  assert.equal(fs.realpathSync(git(rama.cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir')), fs.realpathSync(path.join(nueva, '.git')));
+});
+
+test('al recogerlos no se toca lo que no copió Orquesta, ni se pisa lo que ya hay', async () => {
+  const propio = await suelto(mac, 'mis-cosas'), clon = path.join(mac.casa, 'clonado');
+  execFileSync('git', ['clone', '-q', propio.path, clon]); const c = await api(mac, '/api/projects', { path: clon });
+  const otra = await copiadoAntes(mac, await suelto(servidor, 'coro')); // en su sitio ya hay una carpeta que es de otra cosa
+  fs.mkdirSync(path.join(mac.casa, 'proyectos', 'coro')); fs.writeFileSync(path.join(mac.casa, 'proyectos', 'coro', 'letra.txt'), 'la');
+  const orig = await suelto(servidor, 'app'), igual = await copiadoAntes(mac, orig), mia = path.join(mac.casa, 'proyectos', 'app'); // y aquí, el mismo repositorio
+  execFileSync('git', ['clone', '-q', orig.path, mia]); fs.writeFileSync(path.join(mia, 'a.txt'), 'a medias');
+  await api(mac, '/api/traslados');
+  assert.equal((await proyectoDe(mac, propio.id)).path, propio.path); assert.equal((await proyectoDe(mac, c.id)).path, clon);
+  assert.equal((await proyectoDe(mac, otra.id)).path, path.join(mac.casa, 'proyectos', 'coro-2'));
+  assert.deepEqual(fs.readdirSync(path.join(mac.casa, 'proyectos', 'coro')), ['letra.txt']);
+  assert.equal((await proyectoDe(mac, igual.id)).path, mia); assert.ok(!fs.existsSync(igual.path));
+  assert.equal(fs.readFileSync(path.join(mia, 'a.txt'), 'utf8'), 'a medias');
+});
+
+test('se puede elegir una carpeta de otro disco, y se llevan ahí todos los de Orquesta con sus chats', { skip: !fs.existsSync('/dev/shm') && 'sin otro disco' }, async () => {
+  const disco = fs.mkdtempSync('/dev/shm/orquesta-disco-'), nueva = path.join(disco, 'Proyectos');
+  try {
+    const antes = (await api(mac, '/api/state')).projects, huerto = antes.find((p: any) => p.name === 'huerto'), propio = antes.find((p: any) => p.name === 'mis-cosas');
+    const s = (await sesiones(mac)).find((x) => x.name === 'Riego'), rama = (await sesiones(mac)).find((x) => x.name === 'Semillas');
+    for (const [ruta, dice] of [['~', /carpeta personal/], [mac.m.datos, /por dentro/], [huerto.path, /es un proyecto/], ['', /Falta/], ['/proc/nada', /No se puede escribir/]] as const) await assert.rejects(api(mac, '/api/traslados/carpeta', { ruta }), dice);
+    assert.equal((await proyectoDe(mac, huerto.id)).path, huerto.path);
+    const r = await api(mac, '/api/traslados/carpeta', { ruta: nueva });
+    assert.deepEqual(r, { ruta: nueva, elegida: true, quedan: [] });
+    assert.equal((await proyectoDe(mac, huerto.id)).path, path.join(nueva, 'huerto')); assert.ok(!fs.existsSync(huerto.path));
+    assert.equal(fs.readFileSync(path.join(nueva, 'huerto', 'mio.txt'), 'utf8'), 'sin commit');
+    assert.equal((await sesiones(mac)).find((x) => x.id === s.id).cwd, path.join(nueva, 'huerto')); assert.ok(fs.existsSync(convers(mac, path.join(nueva, 'huerto'), s.id)));
+    assert.equal(git(rama.cwd, 'status', '--porcelain'), '');
+    assert.equal((await proyectoDe(mac, propio.id)).path, propio.path);
+    // Lo que llega después y los proyectos nuevos, también ahí.
+    assert.equal((await llevarProyecto(servidor, mac, (await suelto(servidor, 'faro')).id)).proyecto.path, path.join(nueva, 'faro'));
+    assert.equal((await api(mac, '/api/projects', { name: 'Uno nuevo' })).path, path.join(nueva, 'uno-nuevo'));
+  } finally { await api(mac, '/api/traslados/carpeta', { ruta: '~/proyectos' }); fs.rmSync(disco, { recursive: true, force: true }); }
+  assert.ok(fs.existsSync(path.join(mac.casa, 'proyectos', 'uno-nuevo', '.git')), 'y se puede volver a la de antes');
 });
 
 test('una sesión con rama va al Mac con su conversación y lo que tenía sin commit, y vuelve', async () => {

@@ -13,6 +13,7 @@ Un ejemplo JSON por cada respuesta y mensaje que usan las apps nativas. La **for
 | `modelos.json`, `agentes.json` | `GET /api/models`, `GET /api/agentes` |
 | `batutas.json`, `batutas-chat.json` | `GET /api/batutas`, `POST /api/batutas/:id/chat` |
 | `traslados.json` | `GET /api/traslados`: qué proyectos hay y por dónde van, para llevar lo que falte a otra máquina |
+| `traslados-carpeta.json` | `POST /api/traslados/carpeta` con `{ "ruta" }`: elige dónde van los proyectos y lleva ahí los que hizo o copió Orquesta; en `quedan`, los que no ha podido mover todavía |
 | `traslados-paquete.json` | `POST /api/traslados` con `{ "proyecto" }` o `{ "sesion" }`, y lo que falta en el otro lado en `tiene` |
 | `traslados-recibir.json` | `POST /api/traslados/:id/recibir`: con `sesion`, su identificador en vez de `como` |
 | `error.json`, `ok.json` | Cualquier error, y las acciones que no devuelven nada |
