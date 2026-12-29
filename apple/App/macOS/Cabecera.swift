@@ -62,14 +62,15 @@ struct Cabecera: View {
             let mudanza = app.mudanzas.sesiones[s.id]
             Menu {
                 Section("Dónde trabaja") {
-                    Button {} label: { Image(systemName: sitio.simbolo); Text("\(sitio.nombre) ✓"); Text(rutaCorta(s.cwd)) }.disabled(true)
+                    Button("\(sitio.nombre) ✓", systemImage: sitio.simbolo) {}.disabled(true)
                     if let m = mudanza {
                         Button("Dejarla en \(sitio.nombre)", systemImage: "xmark") { app.mudanzas.cancelar(s.id) }.disabled(!m.paso.cancelable)
                     } else if let otro = app.otroSitio(que: sitio) {
                         if let motivo = porQueNoSeMueve(s, entre: sitio.tienda.sesiones) {
-                            Button {} label: { Image(systemName: otro.simbolo); Text("No se puede mover a \(otro.nombre)"); Text(motivo) }.disabled(true)
+                            Button("No se puede mover a \(otro.nombre)", systemImage: otro.simbolo) {}.disabled(true)
+                            Text(motivo)
                         } else {
-                            Button { if s.bgTasks > 0, !s.ocupada { parando = true } else { app.mover(s) } } label: { Image(systemName: otro.simbolo); Text("Mover a \(otro.nombre)"); Text(s.ocupada ? "Al acabar lo que está haciendo" : "Con su conversación y sus archivos") }
+                            Button(s.ocupada ? "Mover a \(otro.nombre) cuando acabe" : "Mover a \(otro.nombre)", systemImage: otro.simbolo) { if s.bgTasks > 0, !s.ocupada { parando = true } else { app.mover(s) } }
                             if s.ocupada { Button("Parar y mover ahora", systemImage: "stop") { app.mover(s, parando: true) } }
                         }
                     } else if !sitio.esMac {
