@@ -709,7 +709,8 @@ function carpetaDeChat(cwd: string): string | null {
 
 /** Cómo llama Claude Code a la carpeta donde guarda las conversaciones de un directorio. */
 export const conversDe = (cwd: string) => path.join(CLAUDE_PROYECTOS, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
-const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
+/** La ruta sin enlaces. Si la carpeta ya no está, la de lo que queda por encima: así es como la apuntó Claude Code cuando existía. */
+const real = (p: string): string => { try { return fs.realpathSync(p); } catch { const d = path.dirname(p); return d === p ? p : path.join(real(d), path.basename(p)); } };
 
 async function moverCarpeta(de: string, a: string) {
   fs.mkdirSync(path.dirname(a), { recursive: true });
