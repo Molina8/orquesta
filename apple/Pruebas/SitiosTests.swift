@@ -19,10 +19,10 @@ final class SitiosTests: XCTestCase {
 
         // Sin el Mac encendido ya se ve dónde está cada chat, y la cabecera lo dice.
         cocina.tap(); XCTAssert(trabaja(en: "taller")); pausa(1); captura("solo-servidor", tema)
-        donde.tap(); XCTAssert(app.menuItems["Trabajar en este Mac…"].firstMatch.waitForExistence(timeout: 5)); captura("solo-servidor-menu", tema, pantalla: true); app.typeKey(.escape, modifierFlags: [])
+        donde.tap(); XCTAssert(app.menuItems["Trabajar en este Mac…"].firstMatch.waitForExistence(timeout: 5)); captura("solo-servidor-menu", tema, pantalla: true); app.typeKey(.escape, modifierFlags: []); pausa(1)
 
         // Se añade este Mac: el servidor sigue siendo el elegido, sus chats siguen ahí y sus proyectos se traen solos.
-        app.descendants(matching: .any).matching(identifier: "servidor").firstMatch.tap(); app.menuItems["Añadir servidor…"].firstMatch.tap()
+        algo("servidor").tap(); let añadir = app.menuItems["Añadir servidor…"].firstMatch; XCTAssert(añadir.waitForExistence(timeout: 5)); pausa(0.5); añadir.tap()
         entrar("http://127.0.0.1:18991")
         XCTAssert(algo("estado-mac").waitForExistence(timeout: 15), "Este Mac debería estar abajo"); XCTAssert(cocina.exists, "Los chats del servidor deberían seguir en la lista")
         pausa(3); app.typeKey(",", modifierFlags: .command); pausa(1)
@@ -59,14 +59,12 @@ final class SitiosTests: XCTestCase {
     }
     @MainActor private func opcion(_ t: String) -> XCUIElement { app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", t, t)).firstMatch }
     @MainActor private func entrar(_ u: String) {
-        let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20))
-        // Dentro de la hoja, XCUITest no da los campos por tocables aunque lo sean: se pulsa en su sitio, con el ratón.
-        pausa(1); pulsar(d); d.typeText(u)
-        let c = algo("clave"); for _ in 0..<4 { pulsar(c); pausa(0.5); if c.value(forKey: "hasKeyboardFocus") as? Bool == true { break }; captura("sin-foco", "aviso", pantalla: true) }; c.typeText("demo"); pausa(0.3); pulsar(app.buttons["entrar"].firstMatch)
+        let d = algo("direccion"); XCTAssert(d.waitForExistence(timeout: 20), "Debería abrirse la entrada")
+        pausa(1); d.tap(); d.typeText(u)
+        algo("clave").tap(); algo("clave").typeText("demo"); app.buttons["entrar"].firstMatch.tap()
         if !d.waitForNonExistence(timeout: 15) { captura("no-entra", "fallo", pantalla: true) }
         XCTAssert(!d.exists, "Debería entrar en \(u)")
     }
-    @MainActor private func pulsar(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     @MainActor private func algo(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     @MainActor private func pausa(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
     @MainActor private func captura(_ n: String, _ tema: String, pantalla: Bool = false) {
