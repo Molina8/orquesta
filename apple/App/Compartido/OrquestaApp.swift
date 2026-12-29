@@ -1,6 +1,9 @@
 import OrquestaKit
 import OrquestaUI
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 @main struct OrquestaApp: App {
     @State private var app = ModeloApp()
