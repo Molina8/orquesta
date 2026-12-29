@@ -181,7 +181,10 @@ public struct Extremo: Sendable {
         for p in pendientes where sesiones[p.sesion] == nil {
             guard let de = apis.first(where: { $0.base == p.de }), let a = apis.first(where: { $0.base == p.a }) else { continue }
             if p.lista { try? await rematar(p, de: de, a: a); continue }
-            if (try? await de.tirarTraslado(p.paquete)) != nil || (try? await de.traslados()) != nil { try? await a.tirarTraslado(p.entrada); apuntar { $0.removeAll { $0 == p } } }
+            // No llegó entera: el origen la suelta. Si no contesta, se deja para la próxima vez.
+            do { try await de.tirarTraslado(p.paquete) } catch ErrorAPI.servidor { /* ya no la tenía bloqueada */ } catch { continue }
+            try? await a.tirarTraslado(p.entrada)
+            apuntar { $0.removeAll { $0 == p } }
         }
     }
 
