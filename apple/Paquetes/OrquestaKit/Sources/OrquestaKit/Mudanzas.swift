@@ -104,6 +104,8 @@ public struct Extremo: Sendable {
             proyectos = fallos.isEmpty ? .alDia(alli.proyectos.count - sinTraer.count) : .fallo(fallos.joined(separator: "\n"))
         } catch { proyectos = .fallo(error.localizedDescription) }
     }
+    /// Para enseñarla en Ajustes aunque no haya otro sitio del que traer nada.
+    public func mirarCarpeta(en a: Extremo) async { if let c = try? await a.api.traslados().carpeta { carpeta = c } }
     /// Elige dónde van los proyectos y lleva ahí los que ya hubiera copiado Orquesta, con sus sesiones. Lo que venga después también va ahí.
     public func elegirCarpeta(_ ruta: String, en a: Extremo) async throws {
         if let t = trayendo { await t.value }

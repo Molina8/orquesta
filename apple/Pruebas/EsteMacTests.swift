@@ -22,6 +22,7 @@ final class EsteMacTests: XCTestCase {
         interruptor.tap(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 4)); captura("instalando")
         XCTAssert(estado("En marcha").waitForExistence(timeout: 300), "No se enciende: \(algo("este-mac-estado").value ?? "")")
         XCTAssert(estado("Claude Code").waitForExistence(timeout: 20))
+        XCTAssert(algo("cambiar-carpeta").waitForExistence(timeout: 20), "Debería poderse elegir la carpeta de proyectos")
         // En este Mac nadie ha entrado en Claude: tiene que decirlo, no darlo por hecho.
         XCTAssert(estado("Sin iniciar sesión: abre la Terminal y escribe claude auth login").waitForExistence(timeout: 30)); captura("encendido")
         // Sin ningún otro servidor, la app se queda en este.

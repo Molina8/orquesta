@@ -40,6 +40,7 @@ struct EsteMacAjustes: View {
         .task { await mac.mirar() }
         // Cuando está en marcha y la app ya ha entrado en él, que es un momento después.
         .task(id: mac.estado == .enMarcha ? app.servidores.esteMac?.dispositivo : nil) {
+            if mac.estado == .enMarcha, app.mudanzas.carpeta == nil, let m = app.mac { await app.mudanzas.mirarCarpeta(en: m.extremo) }
             await mirarAgentes()
         }
         // Al volver de la Terminal, por si acabas de iniciar sesión.
