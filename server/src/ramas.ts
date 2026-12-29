@@ -6,15 +6,19 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA } from './config.ts';
+import { MAC } from './mac.ts';
 
 const run = promisify(execFile);
 const git = async (cwd: string, ...args: string[]) => (await run('git', ['-C', cwd, ...args], { maxBuffer: 8e6 })).stdout.trim();
 export const RAMAS_DIR = path.join(DATA, 'ramas');
 
+/** Las nacidas en un Mac llevan otro nombre: cada máquina cuenta por su lado y dos sesiones acabarían con la misma rama en GitHub. */
+const PREFIJO = MAC ? 'mac' : 'orq';
+
 /** Siguiente número de ticket del repositorio: nunca repite uno ya usado, aunque su rama se haya borrado (contador en ~/.orquesta/ramas). */
 async function siguienteTicket(root: string) {
-  const ramas = (await git(root, 'branch', '--list', '--format=%(refname:short)', 'orquesta/orq-*')).split('\n');
-  const enGit = Math.max(0, ...ramas.map((b) => Number(/^orquesta\/orq-(\d+)$/.exec(b)?.[1] || 0)));
+  const ramas = (await git(root, 'branch', '--list', '--format=%(refname:short)', `orquesta/${PREFIJO}-*`)).split('\n');
+  const enGit = Math.max(0, ...ramas.map((b) => Number(/^orquesta\/(?:orq|mac)-(\d+)$/.exec(b)?.[1] || 0)));
   const f = path.join(RAMAS_DIR, `.tickets-${path.basename(root)}`);
   let guardado = 0;
   try { guardado = Number(fs.readFileSync(f, 'utf8')) || 0; } catch { /* primera vez */ }
@@ -24,20 +28,25 @@ async function siguienteTicket(root: string) {
   return n;
 }
 
+/** El nombre y la carpeta de la próxima rama, sin crearla. */
+export async function ramaNueva(root: string) {
+  const ticket = await siguienteTicket(root);
+  return { branch: `orquesta/${PREFIJO}-${ticket}`, dir: path.join(RAMAS_DIR, `${path.basename(root)}-${PREFIJO}-${ticket}`) };
+}
+/** Los .env no están en git pero suelen hacer falta para arrancar el proyecto. */
+export function copiarEnv(de: string, a: string) {
+  for (const f of fs.readdirSync(de)) if (/^\.env(\..+)?$/.test(f) && fs.statSync(path.join(de, f)).isFile()) fs.copyFileSync(path.join(de, f), path.join(a, f));
+}
+
 /** Crea la rama y su carpeta a partir de la rama actual del proyecto. */
 export async function createBranch(projectPath: string, name: string, id: string) {
   let root: string;
   try { root = await git(projectPath, 'rev-parse', '--show-toplevel'); } catch { throw new Error('Para trabajar en una rama propia, la carpeta del proyecto tiene que ser un repositorio git'); }
   try { await git(root, 'rev-parse', '--verify', 'HEAD'); } catch { throw new Error('El repositorio no tiene ningún commit todavía: haz el primero antes de abrir ramas'); }
   const base = (await git(root, 'branch', '--show-current')) || (await git(root, 'rev-parse', '--short', 'HEAD'));
-  const ticket = await siguienteTicket(root);
-  const branch = `orquesta/orq-${ticket}`;
-  const dir = path.join(RAMAS_DIR, `${path.basename(root)}-orq-${ticket}`);
+  const { branch, dir } = await ramaNueva(root);
   await git(root, 'worktree', 'add', '-b', branch, dir, 'HEAD');
-  // Los .env no están en git pero suelen hacer falta para arrancar el proyecto.
-  for (const f of fs.readdirSync(root)) {
-    if (/^\.env(\..+)?$/.test(f) && fs.statSync(path.join(root, f)).isFile()) fs.copyFileSync(path.join(root, f), path.join(dir, f));
-  }
+  copiarEnv(root, dir);
   // Si la sesión trabajaba en una subcarpeta del repositorio, sigue en la misma subcarpeta dentro de la rama.
   const rel = path.relative(root, projectPath);
   return { root, base, branch, cwd: rel && !rel.startsWith('..') ? path.join(dir, rel) : dir, dir };

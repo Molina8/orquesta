@@ -58,6 +58,7 @@ test('rutas sueltas: versión, dispositivos, modelos, agentes y errores', async 
   igualForma('dispositivos', await api('/api/dispositivos'));
   igualForma('modelos', await api('/api/models'));
   igualForma('agentes', await api('/api/agentes'));
+  igualForma('traslados', await api('/api/traslados'));
   igualForma('error', await api('/api/sessions/no-existe/stop', {}));
 });
 

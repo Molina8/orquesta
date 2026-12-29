@@ -12,6 +12,9 @@ Un ejemplo JSON por cada respuesta y mensaje que usan las apps nativas. La **for
 | `sesiones-tarea.json` | `GET /api/sessions/:id/tarea?id=<tarea>&max=<caracteres>`: una tarea en segundo plano |
 | `modelos.json`, `agentes.json` | `GET /api/models`, `GET /api/agentes` |
 | `batutas.json`, `batutas-chat.json` | `GET /api/batutas`, `POST /api/batutas/:id/chat` |
+| `traslados.json` | `GET /api/traslados`: qué proyectos hay y por dónde van, para llevar lo que falte a otra máquina |
+| `traslados-paquete.json` | `POST /api/traslados` con `{ "proyecto" }` o `{ "sesion" }`, y lo que falta en el otro lado en `tiene` |
+| `traslados-recibir.json` | `POST /api/traslados/:id/recibir`: con `sesion`, su identificador en vez de `como` |
 | `error.json`, `ok.json` | Cualquier error, y las acciones que no devuelven nada |
 | `ws/*.json` | Mensajes que manda `/ws`. `ws/state.json` es también `GET /api/state` (sin `t`), y el `update` de `ws/update.json`, `GET /api/actualizaciones` |
 

@@ -42,5 +42,7 @@
   "agent": "claude",
   "provider": null,
   "continuaDe": null,
+  "moviendo": false,
+  "mudanzas": [],
   "acp": null
 }
